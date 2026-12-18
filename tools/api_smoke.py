@@ -74,7 +74,9 @@ def test(root, home):
             headers={"Content-Type":"multipart/form-data; boundary=local-check"})
         req("/v1/audio/speech", {"input":"test", "response_format":"mp3"}, status=400)
         req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
-        assert {r["id"] for r in req()["data"]} == {"auto","qwen3-06-4bit","whisper-base","macos-speech"}
+        present = b.state()["installed"]
+        selected = "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit"
+        assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech"}
         assert b.state()["workers"] == {}
         print("PASS off by default, loopback, auth, bad format, no file paths or admin routes", flush=True)
         b.send("rotateKey")
@@ -85,7 +87,7 @@ def test(root, home):
                 "messages":[{"role":"user","content":"中国的首都是哪里？只回答城市名。"}]}
         out = req(CHAT,chat)
         assert "北京" in out["choices"][0]["message"]["content"]
-        assert out["usage"]["total_tokens"] > 0 and out["model"]=="qwen3-06-4bit"
+        assert out["usage"]["total_tokens"] > 0 and out["model"]==selected
         pid = b.state(warm=out["model"])["workers"]["chat"]
         ask(b,"desktop","What is 8 times 9?")
         desktop = b.done("desktop")

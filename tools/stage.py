@@ -27,10 +27,22 @@ def copy(src, dest):
     dest.chmod(0o755 if src.stat().st_mode & 0o111 else 0o644)
 
 
-def notices(dest, site):
+def weights(model):
+    name = model["id"]
+    default = BUILD / "models" / name
+    if not model["bundled"]:
+        # A successful developer smoke download can be reused without fetching twice.
+        cache = BUILD / ("optional-" + name) / "support/models" / name
+        if valid(model, cache):
+            return cache
+    return default
+
+
+def notices(dest, site, catalog):
     shutil.copytree(ROOT / "licenses", dest)
-    for name in ["LICENSE", "requirements.lock", "resources/catalog.json"]:
+    for name in ["LICENSE", "requirements.lock"]:
         copy(ROOT / name, dest / Path(name).name)
+    copy(catalog, dest / "catalog.json")
     entries = []
     for pkg in importlib.metadata.distributions(path=[str(site)]):
         meta = pkg.metadata
@@ -50,8 +62,23 @@ def notices(dest, site):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
+    parser.add_argument("--full", action="store_true", help="Bundle every catalog model")
+    parser.add_argument("--fetch-extras", action="store_true", help="Cache all optional models and stop")
     args = parser.parse_args()
-    target = (BUILD / "desktop-check" if args.qa else ROOT / "dist") / "MicaRun.app"
+    registry = read_catalog(ROOT / "resources/catalog.json")
+    if args.fetch_extras:
+        from micarun.catalog import fetch_files
+        import threading
+        for model in registry.values():
+            if not model["bundled"]:
+                path = weights(model)
+                if not valid(model, path):
+                    print("Downloading",model["id"],flush=True)
+                    fetch_files(model,path,lambda n,t:print(f"\r{n}/{t}",end="",flush=True),threading.Event())
+                print("Verified",model["id"])
+        return
+    target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
+    target = target / ("full" if args.full else "") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)
     icons = BUILD / "MicaRun.icns"
     cache = BUILD / "swift-cache"
@@ -59,7 +86,6 @@ def main():
         run("swiftc", "-module-cache-path", cache, "tools/Icon.swift", "-o", BUILD / "icon")
         run(BUILD / "icon", BUILD / "MicaRun.iconset")
         run("iconutil", "-c", "icns", BUILD / "MicaRun.iconset", "-o", icons)
-    registry = read_catalog(ROOT / "resources/catalog.json")
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         app = Path(tmp) / target.name
         executable = app / "Contents/MacOS/MicaRun"
@@ -75,19 +101,23 @@ def main():
         ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
         shutil.copytree(ROOT / "app/web", resources / "web", ignore=ignore)
         shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
-        copy(ROOT / "resources/catalog.json", engine / "catalog.json")
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
-            if not model["bundled"]:
+            if not model["bundled"] and not args.full:
                 continue
-            src = BUILD / "models" / model["id"]
+            src = weights(model)
+            model["bundled"] = True
             dst = engine / "models" / model["id"]
             for f in model["files"]:
                 copy(src / f["name"], dst / f["name"])
             if not valid(model, dst):
                 raise ValueError("Re-fetch invalid model " + model["id"])
-        notices(resources / "ThirdParty", engine / "python/lib/python3.13/site-packages")
+        catalog = engine / "catalog.json"
+        catalog.write_text(json.dumps(list(registry.values()), indent=2)+"\n")
+        notices(resources / "ThirdParty", engine / "python/lib/python3.13/site-packages", catalog)
         # Keep the development copy intact until the replacement is assembled and verified.
         run("xattr", "-cr", app)
         run("codesign", "--force", "--sign", "-", app)

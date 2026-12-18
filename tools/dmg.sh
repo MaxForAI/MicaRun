@@ -2,12 +2,18 @@
 # Create a read-only drag-to-install image. No privileged installer or daemon.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 -B tools/verify.py dist/MicaRun.app
-version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" dist/MicaRun.app/Contents/Info.plist)
-name="MicaRun-${version}-arm64"
+source_app=dist/MicaRun.app
+variant=""
+if [[ "${1:-}" == full ]]; then
+  source_app=dist/full/MicaRun.app
+  variant=-full
+fi
+python3 -B tools/verify.py "$source_app"
+version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$source_app/Contents/Info.plist")
+name="MicaRun-${version}${variant}-arm64"
 tmp=$(mktemp -d .build/image.XXXXXXXX)
 mkdir -p "$tmp/volume"
-ditto dist/MicaRun.app "$tmp/volume/MicaRun.app"
+ditto "$source_app" "$tmp/volume/MicaRun.app"
 ln -s /Applications "$tmp/volume/Applications"
 hdiutil create -quiet -volname "MicaRun $version" -srcfolder "$tmp/volume" -fs HFS+ \
   -format UDZO -imagekey zlib-level=6 "$tmp/$name.dmg"

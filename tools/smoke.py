@@ -86,6 +86,7 @@ def smoke(python, root, home, rounds):
     try:
         state = b.state()
         assert not state["workers"] and "whisper-base" in state["installed"]
+        selected = "qwen3-4b-instruct" if "qwen3-4b-instruct" in state["installed"] else "qwen3-06-4bit"
         print("launch", state["chip"], state["installed"], flush=True)
         b.send("settings", idle=120)
         audio = {}
@@ -115,7 +116,7 @@ def smoke(python, root, home, rounds):
                 chunks = "".join(e["text"] for e in b.events if e.get("id") == i and e["event"] == "delta")
                 assert chunks == r["text"]
                 print("chat", i, r["text"].strip(), "cold", r["cold"], "TTFT ms", r["visibleMs"], flush=True)
-        idle = b.state(warm="qwen3-06-4bit")
+        idle = b.state(warm=selected)
         pid = idle["workers"]["chat"]
         ask(b, "long", "List all whole numbers from one through one thousand, one number per line.", 1800)
         b.wait(lambda e: e.get("id") == "long" and e["event"] == "delta")

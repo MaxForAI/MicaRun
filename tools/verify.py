@@ -34,11 +34,19 @@ def verify(app):
     bundle = app / "Contents"
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
     engine = bundle / "Resources/engine"
-    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "python/bin/python3.13",
+    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/video-worker",
+                  engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]
     targets = Counter(check_macho(f) for f in components)
     print("Mac targets", info["CFBundleShortVersionString"], "arm64", dict(targets))
     registry = read_catalog(engine / "catalog.json")
+    standard = read_catalog(BASE / "resources/catalog.json")
+    full = {k:dict(v,bundled=True) for k,v in standard.items()}
+    if registry not in (standard,full):
+        raise ValueError("Packaged catalog does not match the project registry")
+    print("Edition", "full" if registry == full else "standard")
+    if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
+        raise ValueError("Incorrect notice catalog")
     for model in registry.values():
         folder = engine / "models" / model["id"]
         if model["bundled"]:
