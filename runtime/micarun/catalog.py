@@ -60,16 +60,27 @@ def matches(file, spec, *, full=True, cancel=None):
         return False
 
 
+def expected_files(model, folder):
+    """The loader may pick up extra weights, templates, or tokenizer overrides."""
+    try:
+        if folder.is_symlink() or folder.parent.is_symlink() or not folder.is_dir():
+            return False
+        allowed = {spec["name"] for spec in model["files"]} | {".DS_Store", ".micarun"}
+        return all(f.name in allowed and not f.is_symlink() and f.is_file()
+                   for f in folder.iterdir())
+    except OSError:
+        return False
+
+
 def valid(model, folder, **kwargs):
-    return not folder.is_symlink() and all(
-        matches(folder / f["name"], f, **kwargs) for f in model["files"]
-    )
+    return expected_files(model, folder) and all(
+        matches(folder / f["name"], f, **kwargs) for f in model["files"])
 
 
 def fetch_files(model, folder, progress, cancel):
     """Download only missing or invalid files. Never expose partial files."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if folder.is_symlink():
+    if not expected_files(model, folder):
         raise ValueError("Refusing symlink")
     completed = 0
     total = model["bytes"]
@@ -85,11 +96,15 @@ def fetch_files(model, folder, progress, cancel):
             with tempfile.NamedTemporaryFile(dir=folder, delete=False, prefix=".fetch-") as tmp:
                 temp = Path(tmp.name)
             try:
+                # curl also applies its transfer limit to HTTPS redirect responses.
+                # Their body may be larger than the tiny final JSON configuration.
+                transfer_limit = max(file["bytes"], 64 * 1024)
                 with subprocess.Popen(
                     ["/usr/bin/curl", "--disable", "--fail", "--silent", "--location",
                      "--proto", "=https", "--proto-redir", "=https", "--retry", "2",
+                     "--retry-all-errors", "--retry-max-time", "120", "--max-time", "3600",
                      "--connect-timeout", "15", "--speed-limit", "1024", "--speed-time", "45",
-                     "--max-filesize", str(file["bytes"]), "--output", str(temp), url],
+                     "--max-filesize", str(transfer_limit), "--output", str(temp), url],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 ) as p:
                     try:

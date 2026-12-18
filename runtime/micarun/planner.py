@@ -116,6 +116,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
 
     if job.kind != "chat":
+        if job.kind == "asr" and "whisper-base" not in installed:
+            return Decision("reject", "语音识别模型缺失或损坏，请重新安装应用。")
         cost = (models["whisper-base"]["estimateMiB"] if job.kind == "asr" else 192)*MIB
         if cost <= room:
             return Decision("run", "独立语音通道", cost)
@@ -132,8 +134,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     else:
         if not choices:
             return Decision("reject", "未找到可用的文本模型。")
-        choices.sort(key=lambda k: models[k]["bytes"], reverse=preference != "compact")
-        if preference == "balanced" and warm in choices:
+        compact = preference == "compact" or pressure == "warning"
+        choices.sort(key=lambda k: models[k]["bytes"], reverse=not compact)
+        if not compact and preference == "balanced" and warm in choices:
             choices.remove(warm)
             choices.insert(0, warm)
     # Always leave capacity for foreground transcription. The active ASR slot already counts.
@@ -153,6 +156,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         physical = available is None or extra + reserve <= available-pending-384*MIB
         if physical:
             reason = ("手动指定" if selected != "auto" else
+                      "内存紧张，优先轻量版" if pressure == "warning" else
                       "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
             return Decision("run", reason, cost, model)
     if all(models[i]["estimateMiB"]*MIB + reserve > cap for i in choices):

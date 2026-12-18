@@ -1,0 +1,149 @@
+import hashlib
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+
+from test_core import Simulation, Machine, MODELS, DEFAULT_MODEL, PROMPT
+from micarun.catalog import valid, Cancelled
+from micarun.controller import Controller
+from micarun.engines import IntegrityError, RunError
+from micarun.store import Store
+
+LARGE = "qwen3-06-8bit"
+WEIGHT = "model.safetensors"
+SAMPLE = dict(MODELS[LARGE], bytes=4,
+              files=[dict(name=WEIGHT, bytes=4, sha256=hashlib.sha256(b"test").hexdigest())])
+
+
+def fetch(model, folder, progress, cancel):
+    folder.mkdir()
+    (folder / WEIGHT).write_bytes(b"test")
+    progress(4, 4)
+
+
+class ModelLibrary(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.events = []
+        self.e = Simulation()
+        self.e.models = dict(MODELS, **{LARGE:SAMPLE})
+        self.e.paths = {i:self.home / "models" / i for i in MODELS}
+        self.dest = self.e.paths[LARGE]
+        self.c = Controller(Machine(), self.e, self.events.append)
+        self.addCleanup(self.c.close)
+        self.s = Store(self.c, fetch)
+        self.addCleanup(self.s.stop, closing=True)
+
+    def install(self, result="installed"):
+        self.s.start(LARGE)
+        self.s.thread.join(timeout=3)
+        self.assertFalse(self.s.thread.is_alive())
+        matches = [e for e in self.events if "result" in e]
+        self.assertEqual(matches[-1]["result"], result)
+        self.assertFalse(list(self.dest.parent.glob(".install-*")))
+
+    def test_publish_rediscovery_and_remove(self):
+        self.install()
+        self.assertIn(LARGE, self.c.installed)
+        self.assertIn(LARGE, self.c.discover())
+        self.assertEqual(self.s.describe()["items"][LARGE], "managed")
+        with self.assertRaises(RunError):
+            self.s.start(LARGE)
+        self.s.remove(LARGE)
+        self.assertFalse(self.dest.exists())
+        self.assertNotIn(LARGE, self.c.installed)
+
+    def test_cancel_does_not_publish(self):
+        entered = threading.Event()
+
+        def stall(model, folder, progress, cancel):
+            fetch(model, folder, progress, cancel)
+            entered.set()
+            cancel.wait(2)
+            raise Cancelled
+
+        self.s.fetch = stall
+        self.s.start(LARGE)
+        self.assertTrue(entered.wait(2))
+        with self.assertRaises(RunError):
+            self.s.start(LARGE)
+        self.assertFalse(self.dest.exists())
+        self.assertNotIn(LARGE, self.c.discover())
+        self.s.stop()
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(list(self.dest.parent.iterdir()))
+        self.assertTrue(any(e.get("result") == "cancelled" for e in self.events))
+
+    def test_bad_data_and_repair(self):
+        def damaged(*args):
+            fetch(*args)
+            (args[1] / WEIGHT).write_bytes(b"oops")
+        self.s.fetch = damaged
+        self.install("failed")
+        self.assertFalse(self.dest.exists())
+        self.s.fetch = fetch
+        self.install()
+        (self.dest / WEIGHT).write_bytes(b"oops")
+        self.c.installed = self.c.discover()
+        self.assertNotIn(LARGE, self.c.installed)
+        self.s.fetch = damaged
+        self.install("failed")
+        self.assertEqual((self.dest / WEIGHT).read_bytes(), b"oops")
+        self.s.fetch = fetch
+        self.install()
+        self.assertTrue(valid(SAMPLE, self.dest))
+
+    def test_foreign_or_extra_files_are_never_removed(self):
+        self.install()
+        custom = self.dest / "custom.py"
+        custom.write_text("do not load")
+        self.assertNotIn(LARGE, self.c.discover())
+        self.assertFalse(valid(SAMPLE, self.dest, full=False))
+        with self.assertRaises(RunError):
+            self.s.remove(LARGE)
+        self.assertTrue(custom.is_file())
+        custom.unlink()
+        (self.dest / ".micarun").unlink()
+        with self.assertRaises(RunError):
+            self.s.remove(LARGE)
+        self.assertTrue(self.dest.is_dir())
+
+    def test_busy_then_unload(self):
+        self.install()
+        self.c.submit("active", "chat", dict(PROMPT, model=LARGE))
+        with self.assertRaises(RunError):
+            self.s.remove(LARGE)
+        self.e.allow.set()
+        with self.c.condition:
+            self.assertTrue(self.c.condition.wait_for(lambda: not self.c.busy and not self.c.queue, 2))
+        self.assertEqual(self.e.model, LARGE)
+        self.s.remove(LARGE)
+        self.assertFalse(self.e.model)
+
+    def test_integrity_failure_excludes_from_automatic_routing(self):
+        self.install()
+        def broken(task, emit):
+            raise IntegrityError(LARGE)
+        self.e.run = broken
+        self.c.submit("invalid", "chat", PROMPT)
+        with self.c.condition:
+            self.assertTrue(self.c.condition.wait_for(lambda: LARGE not in self.c.installed, 2))
+
+    def test_immutable_and_symlink_protection(self):
+        for model in [DEFAULT_MODEL, "whisper-base", "unknown", "../escape", None]:
+            with self.assertRaises(RunError):
+                self.s.start(model)
+            with self.assertRaises(RunError):
+                self.s.remove(model)
+        self.dest.parent.symlink_to(self.home)
+        with self.assertRaises(RunError):
+            self.s.start(LARGE)
+        self.assertFalse((self.home / LARGE).exists())
+
+    def test_pause_blocks_download(self):
+        self.c.pause()
+        with self.assertRaises(RunError):
+            self.s.start(LARGE)

@@ -6,7 +6,7 @@ import time
 import traceback
 
 from .catalog import Cancelled, valid
-from .engines import RunError
+from .engines import IntegrityError, RunError
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
 
 
@@ -32,13 +32,15 @@ class Controller:
         self.thread.start()
 
     def discover(self):
-        return [i for i, m in self.engines.models.items() if valid(m, self.engines.paths[i], full=False)]
+        return [i for i, m in self.engines.models.items()
+                if valid(m, self.engines.paths[i], full=not m["bundled"])]
 
     def settings(self, config):
         with self.condition:
             idle = config.get("idle", self.idle)
             preference = config.get("preference", self.preference)
-            if type(idle) is not int or idle not in IDLE or preference not in PRESETS:
+            if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
+                    or preference not in PRESETS):
                 raise RunError("设置无效。")
             self.idle, self.preference = idle, preference
             self.condition.notify_all()
@@ -154,6 +156,11 @@ class Controller:
             result = self.engines.run(job, progress)
         except Cancelled:
             status = "cancelled"
+        except IntegrityError as exc:
+            with self.condition:
+                if exc.model in self.installed:
+                    self.installed.remove(exc.model)
+            status, result = "failed", {"message": str(exc)}
         except RunError as exc:
             status, result = "failed", {"message": str(exc)}
         except Exception:

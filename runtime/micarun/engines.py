@@ -20,6 +20,12 @@ class RunError(Exception):
     pass
 
 
+class IntegrityError(RunError):
+    def __init__(self, model):
+        super().__init__("校验未通过。请在模型库修复该版本，内置模型请重新安装应用。")
+        self.model = model
+
+
 def stop_child(p):
     """Reap before reporting a stop. Never kill by name or reuse a numeric pid."""
     if p is None:
@@ -99,7 +105,7 @@ class Chat:
             self.unload()
             emit("stage", label="校验并加载模型")
             if not valid(model, path, cancel=task.cancel):
-                raise RunError("模型不完整或校验未通过，无法加载。")
+                raise IntegrityError(model["id"])
             remaining(task.cancel, started + 90)
             self.p = subprocess.Popen(
                 [str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
@@ -188,7 +194,7 @@ class Engines:
         if duration > 1800:
             raise RunError("单次最多转写 30 分钟，请分段处理。")
         if not valid(self.models["whisper-base"], self.paths["whisper-base"], cancel=task.cancel):
-            raise RunError("语音识别模型校验失败。")
+            raise IntegrityError("whisper-base")
         emit("stage", label="离线转写中")
         model = self.paths["whisper-base"] / "ggml-base.bin"
         text = self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],

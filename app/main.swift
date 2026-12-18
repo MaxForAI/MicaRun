@@ -131,7 +131,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "submit":
             if msg["kind"] as? String == "asr" { audio.submit(msg) }
             else { bridge.send(msg) }
-        case "status","cancel","resume","settings","download","stopDownload","api","rotateKey":
+        case "status","cancel","resume","settings","download","stopDownload","removeModel","api","rotateKey":
             bridge.send(msg)
         case "pause":
             audio.stopRecording(discard:true)
@@ -149,6 +149,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 NSPasteboard.general.setString(text, forType:.string)
                 deliver(["event":"notice","message":"已复制"])
             }
+        case "modelFolder":
+            let folder = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/MicaRun/models")
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
         case "licenses":
             NSWorkspace.shared.open(resources.appendingPathComponent("ThirdParty"))
         default: break

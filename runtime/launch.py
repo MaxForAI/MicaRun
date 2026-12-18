@@ -14,6 +14,7 @@ from micarun.catalog import read_catalog
 from micarun.controller import Controller
 from micarun.engines import Engines, RunError
 from micarun.machine import Mac
+from micarun.store import Store
 
 lock = threading.Lock()
 
@@ -36,9 +37,9 @@ def config(data):
 
 def save(data, settings):
     dest = data / "settings.json"
-    staging = dest.with_suffix(".tmp")
-    staging.write_text(json.dumps(settings))
-    staging.replace(dest)
+    with tempfile.NamedTemporaryFile(dir=data, delete=False, mode="w") as f:
+        json.dump(settings, f)
+    Path(f.name).replace(dest)
 
 
 def main():
@@ -57,6 +58,7 @@ def main():
             control = Controller(Mac(), engines, emit, settings=config(data))
         except RunError:
             control = Controller(Mac(), engines, emit)
+        store = Store(control)
         try:
             emit({"event": "ready", "version": VERSION, "models": [
                 {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
@@ -73,12 +75,20 @@ def main():
                         control.cancel(task_id)
                     elif op == "pause":
                         control.pause()
+                        store.stop()
+                    elif op == "download":
+                        store.start(msg.get("model"))
+                    elif op == "stopDownload":
+                        store.stop()
+                    elif op == "removeModel":
+                        store.remove(msg.get("model"))
                     elif op == "resume":
                         control.resume()
                     elif op == "settings":
                         save(data, control.settings(msg))
                     elif op == "status":
                         emit({"event": "state", **control.snapshot()})
+                        emit(store.describe())
                     elif op == "pressure":
                         if msg.get("level") in ("normal", "warning", "critical"):
                             with control.condition:
@@ -92,6 +102,7 @@ def main():
                     emit({"event": "failed" if task_id else "error", "id": task_id,
                           "message": str(e) if isinstance(e, RunError) else "无法完成本次操作。"})
         finally:
+            store.stop(closing=True)
             control.close()
 
 
