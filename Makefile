@@ -6,7 +6,7 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
-.PHONY: extras full full-app full-dmg check-full-image video-test
+.PHONY: extras full full-app full-dmg check-full-image video-test offline-test launch-test
 
 build: deps test app
 
@@ -51,6 +51,13 @@ api-test:
 
 video-test:
 	$(PYTHON) -B tools/video_smoke.py
+
+offline-test:
+	$(PYTHON) -B tools/offline_test.py
+
+launch-test:
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache tools/LaunchProbe.swift -o .build/launch-probe
+	.build/launch-probe dist/$(UI_VARIANT)MicaRun.app
 
 recovery:
 	$(PYTHON) -B tools/recovery.py
