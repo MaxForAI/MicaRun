@@ -13,7 +13,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private var window: NSWindow!
     private var web: WKWebView!
     private let bridge = Bridge()
-    private var audio: Audio!
+    private var media: Media!
     private let resources = Bundle.main.resourceURL!
     private let cache = FileManager.default.temporaryDirectory
         .appendingPathComponent("MicaRun-" + UUID().uuidString, isDirectory: true)
@@ -31,14 +31,15 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 attributes: [.posixPermissions: 0o700])
         } catch { NSApp.presentError(error); NSApp.terminate(nil); return }
         setupMenu()
-        audio = Audio(cache: cache)
-        audio.send = { [weak self] msg in self?.deliver(msg) }
-        audio.push = { [weak self] msg in self?.bridge.send(msg) }
+        media = Media(cache: cache)
+        media.send = { [weak self] msg in self?.deliver(msg) }
+        media.push = { [weak self] msg in self?.bridge.send(msg) }
         bridge.receive = { [weak self] item in
             guard let self else { return }
             var safe = item
-            if item["kind"] as? String == "tts" && item["event"] as? String == "done" {
-                self.audio.register(item)
+            if let kind = item["kind"] as? String, ["tts","video"].contains(kind),
+               item["event"] as? String == "done" {
+                self.media.register(item)
                 safe.removeValue(forKey:"path")
             }
             if item["event"] as? String == "api" {
@@ -135,20 +136,28 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         let id = msg["id"] as? String ?? ""
         switch op {
         case "submit":
-            if msg["kind"] as? String == "asr" { audio.submit(msg) }
+            if let kind = msg["kind"] as? String, ["asr","video"].contains(kind) { media.submit(msg) }
             else { bridge.send(msg) }
         case "status","cancel","resume","settings","download","stopDownload","removeModel","api","rotateKey":
             bridge.send(msg)
         case "pause":
-            audio.stopRecording(discard:true)
-            audio.stopPlaying()
+            media.stopRecording(discard:true)
+            media.stopPlaying()
             bridge.send(msg)
-        case "pick": audio.filePanel(in:window, id:id)
-        case "record": audio.startRecording(id)
-        case "stopRecord": audio.stopRecording()
-        case "play": audio.play(id)
-        case "stop": audio.stopPlaying()
-        case "export": audio.export(id, in:window)
+        case "pick": media.filePanel(in:window, id:id)
+        case "pickVideo": media.filePanel(in:window, id:id, movie:true)
+        case "saveText": media.exportText(msg, in:window)
+        #if UI_CHECKS
+        case "checkVideo":
+            if let file = ProcessInfo.processInfo.environment["MICARUN_TEST_CLIP"] {
+                media.choose(URL(fileURLWithPath:file), id:id, movie:true)
+            }
+        #endif
+        case "record": media.startRecording(id)
+        case "stopRecord": media.stopRecording()
+        case "play": media.play(id)
+        case "stop": media.stopPlaying()
+        case "export": media.export(id, in:window)
         case "copyKey":
             guard let key = apiKey else { return }
             let pasteboard = NSPasteboard.general
@@ -180,8 +189,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
         pressure?.cancel()
-        audio?.stopPlaying()
-        audio?.stopRecording(discard: true)
+        media?.stopPlaying()
+        media?.stopRecording(discard: true)
         bridge.close()
         try? FileManager.default.removeItem(at:cache)
     }

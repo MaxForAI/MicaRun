@@ -2,12 +2,13 @@ import AppKit
 import AVFoundation
 import UniformTypeIdentifiers
 
-final class Audio: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
+final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     private var recorder: AVAudioRecorder?
     private var recordingID = ""
     private var wantsRecording = false
     private var player: AVAudioPlayer?
-    private var audio: [String: URL] = [:]
+    private var files: [String: URL] = [:]
+    private var movies = Set<String>()
     private let cache: URL
     var send: ((Message) -> Void)?
     var push: ((Message) -> Void)?
@@ -17,27 +18,34 @@ final class Audio: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     func register(_ item: Message) {
         guard let id = item["id"] as? String, let path = item["path"] as? String else { return }
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        if url.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/") { audio[id] = url }
+        if url.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/") { files[id] = url }
     }
 
-    func filePanel(in window: NSWindow, id: String) {
+    func choose(_ url: URL, id: String, movie: Bool) {
+        guard url.isFileURL, !id.isEmpty else { return }
+        files[id] = url
+        if movie { movies.insert(id) }
+        send?(["event":movie ? "videoFile":"file", "id":id, "name":url.lastPathComponent])
+    }
+
+    func filePanel(in window: NSWindow, id: String, movie: Bool = false) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .wav, .mp3, .mpeg4Audio, .aiff]
+        panel.allowedContentTypes = movie ? [.mpeg4Movie, .quickTimeMovie, UTType(filenameExtension:"m4v") ?? .mpeg4Movie]
+                                          : [.audio, .wav, .mp3, .mpeg4Audio, .aiff]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "选择在本机转写的音频文件"
+        panel.message = movie ? "选择在本机分析的视频" : "选择在本机转写的音频文件"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
-            self?.audio[id] = url
-            self?.send?(["event":"file", "id":id, "name":url.lastPathComponent])
+            self?.choose(url, id:id, movie:movie)
         }
     }
 
     func submit(_ message: Message) {
         var request = message
         guard var args = message["args"] as? Message, let file = args["file"] as? String,
-              let url = audio[file] else {
-            send?(["event":"failed", "id":message["id"] as? String ?? "", "message":"请重新选择音频。"])
+              let url = files[file], movies.contains(file) == (message["kind"] as? String == "video") else {
+            send?(["event":"failed", "id":message["id"] as? String ?? "", "message":"请重新选择媒体文件。"])
             return
         }
         args["path"] = url.path
@@ -94,13 +102,13 @@ final class Audio: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
         send?(["event":"recordStopped"])
         guard !id.isEmpty else { return }
         guard flag else { failure("录音没有保存，请重试。"); return }
-        audio[id] = recorder.url
+        files[id] = recorder.url
         send?(["event":"file", "id":id, "name":"麦克风录音.m4a", "recorded":true])
     }
 
     func play(_ id: String) {
         stopPlaying()
-        guard let url = audio[id] else { failure("音频已失效，请重新合成。"); return }
+        guard let url = files[id] else { failure("音频已失效，请重新合成。"); return }
         do {
             player = try AVAudioPlayer(contentsOf: url)
             player?.delegate = self
@@ -121,8 +129,26 @@ final class Audio: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
         send?(["event":"playing","id":""])
     }
 
+    func exportText(_ request:Message, in window:NSWindow) {
+        guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 2*1024*1024,
+              let ext = request["format"] as? String, ["srt","md"].contains(ext) else {
+            failure("没有可保存的内容。")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension:ext) ?? .plainText]
+        panel.nameFieldStringValue = ext == "srt" ? "MicaRun.srt" : "MicaRun.md"
+        panel.beginSheetModal(for:window) { [weak self] result in
+            guard result == .OK, let target = panel.url else { return }
+            do {
+                try text.write(to:target,atomically:true,encoding:.utf8)
+                self?.send?(["event":"notice","message":"文件已保存"])
+            } catch { self?.failure("文本保存失败，请检查目录权限和磁盘空间。") }
+        }
+    }
+
     func export(_ id: String, in window: NSWindow) {
-        guard let url = audio[id], url.pathExtension == "wav" else { failure("没有可以保存的音频。"); return }
+        guard let url = files[id], url.pathExtension == "wav" else { failure("没有可以保存的音频。"); return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.wav]
         panel.nameFieldStringValue = "MicaRun.wav"

@@ -46,7 +46,7 @@ aside{background:var(--side);display:flex;flex-direction:column;gap:14px;min-hei
 .recent{display:block;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:13px;color:var(--muted);border-radius:8px;padding:8px 13px;width:100%}
 .recent.selected{color:var(--text);background:var(--hover)}
 .sidefoot{margin-top:auto}
-#machine{display:block;text-align:left;border-radius:13px;border:1px solid var(--edge);padding:14px;margin:8px auto 11px;background:color-mix(in srgb,var(--paper) 70%,transparent);width:calc(100% - 4px)}
+#machine{display:block;text-align:left;border-radius:13px;border:1px solid var(--edge);padding:14px;margin:8px auto 11px;background:var(--faint);width:calc(100% - 4px);transition:none}
 #machine:hover{background:var(--paper);box-shadow:0 3px 12px var(--shadow)}
 .mac,.machine-info{display:flex;align-items:center;font-size:13px;font-weight:570;gap:6px}
 .mac small{margin-left:auto;font-size:11px;font-weight:480;font-variant-numeric:tabular-nums}
@@ -95,6 +95,7 @@ header{display:flex;align-items:center;min-height:92px;justify-content:space-bet
 .iconbutton,.send{width:37px;height:37px;min-height:0;border-radius:50%;padding:0}
 .iconbutton{color:var(--sub)}
 .iconbutton.recording{color:var(--red);background:var(--hover)}
+.send{transition:transform .12s}
 .send svg{stroke-width:2.25}
 .send:disabled{opacity:1;background:var(--control);color:var(--muted);border:1px solid var(--edge)}
 .privacy{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;color:var(--muted);margin-top:12px}

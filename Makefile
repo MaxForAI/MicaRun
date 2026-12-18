@@ -1,5 +1,9 @@
 SHELL := /bin/bash
 PYTHON := python3
+ifeq ($(FULL),1)
+UI_FLAGS := --full
+UI_VARIANT := full/
+endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
 .PHONY: extras full full-app full-dmg check-full-image video-test
@@ -52,9 +56,11 @@ recovery:
 	$(PYTHON) -B tools/recovery.py
 
 ui-test:
-	$(PYTHON) -B tools/stage.py --qa
+	$(PYTHON) -B tools/stage.py --qa $(UI_FLAGS)
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -parse-as-library -O -module-cache-path .build/swift-cache tools/MakeClip.swift -o .build/make-clip
 	@set -e; out=$$(mktemp -d "$$PWD/.build/ui.XXXXXXXX"); \
-	 MICARUN_UI_CHECK="$$out" .build/desktop-check/MicaRun.app/Contents/MacOS/MicaRun; \
+	 .build/make-clip "$$out"; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_CLIP="$$out/演示 01.mov" .build/desktop-check/$(UI_VARIANT)MicaRun.app/Contents/MacOS/MicaRun; \
 	 grep -qx PASS "$$out/result.txt"; echo "Screenshots: $$out"
 
 check: test

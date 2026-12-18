@@ -68,13 +68,15 @@ function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const available=models.filter(m=>m.bundled||state.installed.includes(m.id));
   const extra=models.filter(m=>!m.bundled&&!state.installed.includes(m.id));
+  const note=models.every(m=>m.bundled)?"完整离线版已内置全部模型，无需下载。":
+      "可选模型从 Hugging Face 下载，校验后保存在本机。";
   panel(detailBar("本机模型","管理对话模型与精度。转写和朗读可与对话同时运行。")+
     '<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
     '</div><h3 class="sectionTitle">本机可用</h3><div class="box controls">'+
     available.map(modelRow).join("")+
     field('<span class="modelicon">'+icon("tts")+'</span>macOS 系统语音',"语音合成 · 使用本机声音",button("goTts","开始朗读","right","control"))+
     '</div>'+(extra.length?'<h3 class="sectionTitle">可选下载</h3><div class="box controls">'+extra.map(modelRow).join("")+'</div>':"")+
-    '<p class="description">可选模型从 Hugging Face 下载，校验后保存在本机。推理可离线运行。切换版本会重新加载模型，并重新处理当前对话的历史内容。</p>');
+    '<p class="description">'+note+'切换版本会重新加载模型，并重新处理当前对话的历史内容。</p>');
   preferences();
   refreshProgress();
   $("page").querySelector(".scroll").scrollTop=scroll;

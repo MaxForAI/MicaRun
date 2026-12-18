@@ -12,7 +12,8 @@ BASE = Path(__file__).resolve().parents[1]
 
 def generate(folder):
     target = BASE/".build/make-clip"
-    subprocess.run(["swiftc","-swift-version","5","-module-cache-path",str(BASE/".build/swift-cache"),
+    subprocess.run(["swiftc","-swift-version","5","-target","arm64-apple-macosx14.0",
+                    "-module-cache-path",str(BASE/".build/swift-cache"),
                     "-parse-as-library","-O",str(BASE/"tools/MakeClip.swift"),"-o",target],check=True)
     subprocess.run([target,folder], check=True, timeout=40)
 
