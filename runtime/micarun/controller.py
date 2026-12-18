@@ -6,7 +6,7 @@ import time
 import traceback
 
 from .catalog import Cancelled, valid
-from .engines import IntegrityError, RunError
+from .engines import IntegrityError, RunError, Yielded
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
 
 
@@ -79,7 +79,7 @@ class Controller:
     def submit(self, task_id, kind, args, background=False, sink=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
-        job = Task(task_id, kind, validate(kind, args), bool(background), sink)
+        job = Task(task_id, kind, validate(kind, args), kind == "video" or bool(background), sink)
         with self.condition:
             if self.paused or self.stopping:
                 raise RunError("已暂停，请先恢复接单。")
@@ -147,6 +147,7 @@ class Controller:
                     raise Cancelled
                 if event == "stage":
                     job.stage = info["label"]
+                    self.condition.notify_all()
                 self._send(job, event, **info)
 
         status, result = "done", {}
@@ -156,6 +157,8 @@ class Controller:
             result = self.engines.run(job, progress)
         except Cancelled:
             status = "cancelled"
+        except Yielded:
+            status = "deferred"
         except IntegrityError as exc:
             with self.condition:
                 if exc.model in self.installed:
@@ -169,13 +172,24 @@ class Controller:
             status, result = "failed", {"message": "执行失败，请检查本地资源后重试。"}
         with self.condition:
             if job.cancel.is_set():
-                if job.kind == "tts" and "path" in result:
+                if job.kind in ("tts","video") and "path" in result:
                     try:
-                        (self.engines.temp / (job.id + ".wav")).unlink(missing_ok=True)
+                        extension = ".wav" if job.kind == "tts" else ".m4a"
+                        (self.engines.temp / (job.id + extension)).unlink(missing_ok=True)
                     except OSError:
                         pass
                 status, result = "cancelled", {}
             self.busy.pop(job.kind)
+            if status == "deferred":
+                job.started = job.charge = 0
+                job.resumed += 1
+                job.requeued = time.monotonic()
+                job.yield_requested.clear()
+                job.stage = f"已完成 {job.cursor} 帧，等待资源"
+                self.queue.append(job)
+                self._send(job,"stage", label=job.stage, deferred=True)
+                self.condition.notify_all()
+                return
             self._send(job, status, **result)
             self.condition.notify_all()
 
@@ -201,10 +215,18 @@ class Controller:
             self.emit(dict(event="released", **self.last_release))
         if self.paused:
             return
+        video = self.busy.get("video")
+        if video and pressure in ("warning", "critical"):
+            video.yield_requested.set()
+            video.stage = "因内存压力暂时退出"
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
-            if now-task.created > self.wait_seconds:
+            if now-(task.requeued or task.created) > self.wait_seconds:
                 self.queue.remove(task)
                 self._send(task, "failed", message="排队超时 · " + task.stage)
+                continue
+            if task.kind == "video" and any(not t.background and t.kind not in self.busy
+                                            for t in self.queue):
+                task.stage = "等待前台任务"
                 continue
             decision = plan(task, models=self.engines.models, installed=self.installed,
                             preference=self.preference, cap=self.cap, available=available,
@@ -215,6 +237,9 @@ class Controller:
                 self.reason = decision.reason
                 return  # resample, then reconsider the same queue
             if decision.action == "wait":
+                if video and not task.background and decision.reason == "等待可用内存":
+                    video.yield_requested.set()
+                    video.stage = "正在为前台请求让出内存"
                 task.stage = decision.reason
                 continue
             self.queue.remove(task)
@@ -227,6 +252,7 @@ class Controller:
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
             self.busy[task.kind] = task
+            self.condition.notify_all()
             self._send(task, "started", choice=decision.reason, model=decision.model,
                        waitMs=round((now-task.created)*1000))
             threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()

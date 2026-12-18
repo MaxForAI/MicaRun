@@ -11,13 +11,17 @@ import time
 import wave
 
 from .catalog import Cancelled, valid
-from .language import has_han, simplify
+from .language import has_han
 
 DEVNULL = subprocess.DEVNULL
 
 
 class RunError(Exception):
     pass
+
+
+class Yielded(Exception):
+    """The background engine exited after saving its last acknowledged frame."""
 
 
 class IntegrityError(RunError):
@@ -153,6 +157,7 @@ class Engines:
         self.temp, self.models, self.paths = temp, models, paths
         self.chat = Chat(python, root / "worker.py")
         self.whisper = root / "bin" / "whisper-cli"
+        self.video = root / "bin" / "video-worker"
         self._children = {}
         self._lock = threading.Lock()
 
@@ -203,13 +208,15 @@ class Engines:
             raise IntegrityError("whisper-base")
         emit("stage", label="离线转写中")
         model = self.paths["whisper-base"] / "ggml-base.bin"
-        text = self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],
-                                "-t", "4", "-ng", "-np", "-nt", "-f", str(wav)],
-                          max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
+        self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],
+                          "-t", "4", "-ng", "-np", "-oj", "-of", str(work/"captions"), "-f", str(wav)],
+                   max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
+        from .subtitles import read_segments
+        segments = read_segments(work/"captions.json", duration, task.args["simplified"])
+        text = "\n".join(segment["text"] for segment in segments)
         if not text:
             raise RunError("未识别到语音，请换一段更清晰的音频。")
-        return {"text": simplify(text) if task.args["simplified"] else text,
-                "duration": duration, "model": "whisper-base"}
+        return {"text": text, "segments": segments, "duration": duration, "model": "whisper-base"}
 
     def _tts(self, task, emit, work):
         emit("stage", label="合成语音")
@@ -237,6 +244,9 @@ class Engines:
                 self.chat.unload()
                 raise
         with tempfile.TemporaryDirectory(dir=self.temp) as path:
+            if task.kind == "video":
+                from .video import run_video
+                return run_video(self, task, emit, Path(path))
             if task.kind == "tts":
                 return self._tts(task, emit, Path(path))
             if task.kind == "asr":

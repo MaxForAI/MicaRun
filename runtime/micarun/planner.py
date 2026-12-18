@@ -11,6 +11,7 @@ DEFAULT_MODEL = "qwen3-06-4bit"
 PRESETS = {"balanced", "quality", "compact"}
 ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,72}")
 IDLE = (0, 30, 120, 300, 900)
+VIDEO_RESERVE = 1536*MIB
 
 
 def validate(kind, args):
@@ -52,6 +53,14 @@ def validate(kind, args):
         if type(rate) is not int or not 100 <= rate <= 310:
             raise RunError("朗读语速超出范围。")
         return dict(text=text.strip(), voice=voice, rate=rate)
+    if kind == "video":
+        path = args.get("path")
+        step = args.get("step", 5)
+        audio = args.get("audio", True)
+        if (not isinstance(path, str) or not path.startswith("/") or "\0" in path
+                or type(step) is not int or step not in (1,2,5,10,30) or type(audio) is not bool):
+            raise RunError("请检查视频文件和采样间隔。")
+        return dict(path=path, step=step, audio=audio)
     if kind == "asr":
         language, path = args.get("language", "auto"), args.get("path")
         if language not in ("auto", "zh", "en", "ja", "ko", "fr", "de", "es"):
@@ -71,6 +80,11 @@ class Task:
     sink: object = None
     created: float = field(default_factory=time.monotonic)
     cancel: threading.Event = field(default_factory=threading.Event)
+    yield_requested: threading.Event = field(default_factory=threading.Event)
+    cursor: int = 0
+    fingerprint: tuple = ()
+    resumed: int = 0
+    requeued: float = 0
     stage: str = "等待调度"
     charge: int = 0
     started: float = 0
@@ -78,12 +92,13 @@ class Task:
 
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
-        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1}[self.kind]
+        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3}[self.kind]
         return (max(0, tier - int((now-self.created) // 10)), self.created)
 
     def view(self):
         return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
-                "running": bool(self.started), "charge": self.charge, "choice": self.choice}
+                "running": bool(self.started), "charge": self.charge, "choice": self.choice,
+                "cursor": self.cursor, "resumed": self.resumed}
 
 
 @dataclass(frozen=True)
@@ -114,6 +129,20 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
+
+    if job.kind == "video":
+        if pressure == "warning":
+            return Decision("wait", "内存紧张，等待恢复")
+        voice = 0 if "asr" in busy else models["whisper-base"]["estimateMiB"]*MIB
+        desired = VIDEO_RESERVE + voice
+        if desired > cap:
+            return Decision("reject", "预算不足以同时容纳视频和转写预留。")
+        if desired <= room:
+            return Decision("run", "从已完成的画面继续" if job.resumed else "后台画面分析",
+                            VIDEO_RESERVE)
+        if warm and "chat" not in busy and not job.resumed:
+            return Decision("evict", "为视频分析释放闲置文本模型")
+        return Decision("wait", "等待视频分析空间")
 
     if job.kind != "chat":
         if job.kind == "asr" and "whisper-base" not in installed:
