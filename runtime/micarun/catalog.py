@@ -1,0 +1,122 @@
+"""Curated weights. No repository code or arbitrary URLs are executed."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+
+
+class Cancelled(Exception):
+    pass
+
+
+def read_catalog(path):
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    models = {}
+    for row in rows:
+        if (row["id"] in models or not re.fullmatch(r"[a-z0-9][a-z0-9-]+", row["id"])
+                or not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+", row["repository"])
+                or not re.fullmatch(r"[0-9a-f]{40}", row["revision"])):
+            raise ValueError("Invalid manifest entry")
+        names = set()
+        for spec in row["files"]:
+            name = spec["name"]
+            if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]+", name)
+                    or name in names or spec["bytes"] <= 0
+                    or not (re.fullmatch(r"[a-f0-9]{64}", spec.get("sha256", ""))
+                            or re.fullmatch(r"[a-f0-9]{40}", spec.get("gitBlob", "")))):
+                raise ValueError("Invalid model file")
+            names.add(name)
+        if not names:
+            raise ValueError("Empty model")
+        row["bytes"] = sum(f["bytes"] for f in row["files"])
+        models[row["id"]] = row
+    return models
+
+
+def matches(file, spec, *, full=True, cancel=None):
+    try:
+        if file.is_symlink() or not file.is_file() or file.stat().st_size != spec["bytes"]:
+            return False
+        if not full:
+            return True
+        if "sha256" in spec:
+            digest = hashlib.sha256()
+        else:
+            digest = hashlib.sha1(usedforsecurity=False)
+            digest.update(f"blob {spec['bytes']}\0".encode())
+        with file.open("rb") as source:
+            while chunk := source.read(1024 * 1024):
+                if cancel and cancel.is_set():
+                    raise Cancelled
+                digest.update(chunk)
+        return digest.hexdigest() == spec.get("sha256", spec.get("gitBlob"))
+    except OSError:
+        return False
+
+
+def valid(model, folder, **kwargs):
+    return not folder.is_symlink() and all(
+        matches(folder / f["name"], f, **kwargs) for f in model["files"]
+    )
+
+
+def fetch_files(model, folder, progress, cancel):
+    """Download only missing or invalid files. Never expose partial files."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if folder.is_symlink():
+        raise ValueError("Refusing symlink")
+    completed = 0
+    total = model["bytes"]
+    for file in model["files"]:
+        if cancel.is_set():
+            raise Cancelled
+        dst = folder / file["name"]
+        if not matches(dst, file, cancel=cancel):
+            if shutil.disk_usage(folder).free < file["bytes"] + 128 * 1024**2:
+                raise RuntimeError("磁盘空间不足，请释放空间后重试。")
+            url = ("https://huggingface.co/" + model["repository"]
+                   + "/resolve/" + model["revision"] + "/" + file["name"])
+            with tempfile.NamedTemporaryFile(dir=folder, delete=False, prefix=".fetch-") as tmp:
+                temp = Path(tmp.name)
+            try:
+                with subprocess.Popen(
+                    ["/usr/bin/curl", "--disable", "--fail", "--silent", "--location",
+                     "--proto", "=https", "--proto-redir", "=https", "--retry", "2",
+                     "--connect-timeout", "15", "--speed-limit", "1024", "--speed-time", "45",
+                     "--max-filesize", str(file["bytes"]), "--output", str(temp), url],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                ) as p:
+                    try:
+                        while p.poll() is None:
+                            if cancel.wait(.2):
+                                raise Cancelled
+                            progress(completed + min(file["bytes"], temp.stat().st_size), total)
+                    finally:
+                        if p.poll() is None:
+                            p.kill()
+                            p.wait()
+                if p.returncode or not matches(temp, file, cancel=cancel):
+                    raise RuntimeError(f"下载或校验失败 · {file['name']} · curl {p.returncode}")
+                os.replace(temp, dst)
+            finally:
+                temp.unlink(missing_ok=True)
+        completed += file["bytes"]
+        progress(completed, total)
+
+
+if __name__ == "__main__":
+    import sys
+    registry = read_catalog(sys.argv[1])
+    for entry in registry.values():
+        if entry["id"] in sys.argv[3:] or (len(sys.argv) == 3 and entry["bundled"]):
+            target = Path(sys.argv[2]) / entry["id"]
+            print(entry["id"], flush=True)
+            fetch_files(entry, target, lambda n, d: print(f"\r{n}/{d}", end="", flush=True),
+                        threading.Event())
+            print(" OK")
