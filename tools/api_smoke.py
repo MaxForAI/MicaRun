@@ -34,6 +34,11 @@ def test(root, home):
     try:
         b.send("status")
         assert not b.wait(lambda e:e["event"]=="api")["enabled"]
+        with socket.socket() as occupied:
+            occupied.bind((HOST, 0))
+            occupied.listen(1)
+            b.send("api", enabled=True, port=occupied.getsockname()[1])
+            assert "端口" in b.wait(lambda e:e["event"]=="error")["message"]
         b.send("api", enabled=True, port=0)
         evt = b.wait(lambda e:e["event"]=="api" and e["enabled"])
         port, key = evt["port"], evt.pop("key")
@@ -116,9 +121,23 @@ def test(root, home):
         req(CHAT,chat,status=503)
         b.send("resume")
         b.state(paused=False)
+        ask(b, "keep-desktop", "Count from 1 to 1000 on separate lines.", tokens=1900)
+        b.wait(lambda e:e.get("id")=="keep-desktop" and e["event"]=="delta")
+        pid = b.state()["workers"]["chat"]
+        pending = HTTPConnection(HOST,port,timeout=12)
+        pending.request("POST",CHAT,json.dumps(chat),
+                        headers={"Authorization":"Bearer "+key, "Content-Type":"application/json"})
+        b.wait(lambda e:e["event"]=="state" and len(e["tasks"])==2)
         b.send("api",enabled=False)
         b.wait(lambda e:e["event"]=="api" and not e["enabled"])
         check_closed(port)
+        pending.close()
+        state = b.wait(lambda e:e["event"]=="state" and len(e["tasks"])==1)
+        assert state["workers"]["chat"] == pid and state["tasks"][0]["id"]=="keep-desktop"
+        b.send("cancel",id="keep-desktop")
+        b.state(workers={},tasks=[])
+        check_pid_gone(pid)
+        print("PASS API shutdown dropped its queue without interrupting desktop work", flush=True)
         b.send("api",enabled=True,port=port)
         evt = b.wait(lambda e:e["event"]=="api" and "key" in e)
         assert evt.pop("key")!=key

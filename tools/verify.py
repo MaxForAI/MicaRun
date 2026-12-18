@@ -47,9 +47,18 @@ def verify(app):
             print("Model verified", model["id"], model["bytes"])
         elif folder.exists():
             raise ValueError("Optional model unexpectedly included")
+    needles = [bytes(BASE), bytes(Path.home()) + b"/"]
     for f in bundle.rglob("*"):
         if f.is_symlink() or f.name in {".env", ".git", ".venv", "__pycache__", ".DS_Store"}:
             raise ValueError(f"Unexpected file in application: {f}")
+        if f.is_file() and not f.is_relative_to(engine / "models"):
+            with f.open("rb") as file:
+                previous = b""
+                while data := file.read(1024 * 1024):
+                    chunk = previous + data
+                    if any(needle in chunk for needle in needles):
+                        raise ValueError(f"Development path in {f}")
+                    previous = chunk[-max(map(len, needles)):]
 
 
 if __name__ == "__main__":

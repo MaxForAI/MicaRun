@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 PYTHON := python3
 .NOTPARALLEL:
-.PHONY: build deps whisper models runtime app check test smoke api-test ui-test dmg check-image
+.PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
 
 build: deps test app
 
@@ -28,6 +28,9 @@ smoke:
 
 api-test:
 	$(PYTHON) -B tools/api_smoke.py
+
+recovery:
+	$(PYTHON) -B tools/recovery.py
 
 ui-test:
 	$(PYTHON) -B tools/stage.py --qa

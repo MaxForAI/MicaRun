@@ -83,6 +83,18 @@ def prepare(venv=None):
         shutil.copytree(lib / f"python{ABI}", std,
                         ignore=shutil.ignore_patterns("site-packages", "__pycache__", "*.pyc",
                                                      "ensurepip", "turtledemo", "idlelib"))
+        # uv records its install prefix in the managed interpreter's build metadata.
+        # Resolve the prefix relative to the actual bundle when the module is used.
+        for config in std.glob("_sysconfigdata_*.py"):
+            data = config.read_text().replace(str(prefix), "@MICARUN_PREFIX@")
+            data += """
+import sys as _sys
+build_time_vars = {
+    key: value.replace("@MICARUN_PREFIX@", _sys.base_prefix) if isinstance(value, str) else value
+    for key, value in build_time_vars.items()
+}
+"""
+            config.write_text(data)
         shutil.copytree(site, std / "site-packages",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "_virtualenv.*",
                                                      "bin", ".lock", ".git", "CACHEDIR.TAG"))
