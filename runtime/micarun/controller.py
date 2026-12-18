@@ -1,0 +1,241 @@
+"""One owner for all admissions and lifecycle transitions."""
+from collections import deque
+import os
+import threading
+import time
+import traceback
+
+from .catalog import Cancelled, valid
+from .engines import RunError
+from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
+
+
+class Controller:
+    def __init__(self, machine, engines, emit, settings=None, *, wait_seconds=60):
+        self.machine, self.engines, self.emit = machine, engines, emit
+        self.cap = budget(machine.total)
+        self.wait_seconds = wait_seconds
+        self.condition = threading.Condition()
+        self.queue = []
+        self.busy = {}
+        self.recent = deque(maxlen=1024)
+        self.paused = self.stopping = self.releasing = False
+        self.release_before = None
+        self.last_release = None
+        self.reason = ""
+        self.pressure_hint = "unknown"
+        self.idle = 120
+        self.preference = "balanced"
+        self.settings(settings or {})
+        self.installed = self.discover()
+        self.thread = threading.Thread(target=self._dispatch, name="admission", daemon=True)
+        self.thread.start()
+
+    def discover(self):
+        return [i for i, m in self.engines.models.items() if valid(m, self.engines.paths[i], full=False)]
+
+    def settings(self, config):
+        with self.condition:
+            idle = config.get("idle", self.idle)
+            preference = config.get("preference", self.preference)
+            if type(idle) is not int or idle not in IDLE or preference not in PRESETS:
+                raise RunError("设置无效。")
+            self.idle, self.preference = idle, preference
+            self.condition.notify_all()
+            return {"idle": self.idle, "preference": self.preference}
+
+    def _read(self):
+        pids = self.engines.pids()
+        footprints = {k: self.machine.footprint(pid) for k, pid in pids.items()}
+        pressure = self.machine.pressure()
+        if self.pressure_hint == "critical" or pressure == "unknown":
+            pressure = self.pressure_hint
+        if pressure == "normal" and self.pressure_hint == "warning":
+            pressure = self.pressure_hint
+        return pids, footprints, self.machine.available(), pressure
+
+    def _snapshot(self):
+        pids, footprints, available, pressure = self._read()
+        chat = self.engines.chat
+        return dict(total=self.machine.total, available=available, cap=self.cap, chip=self.machine.chip,
+                    pressure=pressure, workers=pids, footprints=footprints,
+                    activeBytes=chat.active_bytes if chat.pid else 0,
+                    warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
+                    receipt=self.last_release, reason=self.reason, installed=list(self.installed),
+                    preference=self.preference, idle=self.idle,
+                    idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
+                    tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
+
+    def snapshot(self):
+        with self.condition:
+            return self._snapshot()
+
+    def _send(self, job, event, **detail):
+        item = dict(event=event, id=job.id, kind=job.kind, **detail)
+        (job.sink or self.emit)(item)
+
+    def submit(self, task_id, kind, args, background=False, sink=None):
+        if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
+            raise RunError("任务编号无效。")
+        job = Task(task_id, kind, validate(kind, args), bool(background), sink)
+        with self.condition:
+            if self.paused or self.stopping:
+                raise RunError("已暂停，请先恢复接单。")
+            if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
+                raise RunError("任务编号重复。")
+            if len(self.queue) >= 20:
+                raise RunError("队列已满，请稍后再试。")
+            self.recent.append(task_id)
+            self.queue.append(job)
+            self._send(job, "queued")
+            self.condition.notify_all()
+        return job
+
+    def cancel(self, task_id):
+        with self.condition:
+            for job in self.queue:
+                if job.id == task_id:
+                    self.queue.remove(job)
+                    job.cancel.set()
+                    self._send(job, "cancelled")
+                    self.condition.notify_all()
+                    return True
+            for job in self.busy.values():
+                if job.id == task_id:
+                    job.stage = "正在停止"
+                    job.cancel.set()
+                    self.condition.notify_all()
+                    return True
+        return False
+
+    def pause(self):
+        with self.condition:
+            if self.paused:
+                return
+            self.paused = self.releasing = True
+            pids, footprints, available, _ = self._read()
+            self.release_before = (pids, footprints, available, time.monotonic())
+            self.last_release = None
+            for task in [*self.queue, *self.busy.values()]:
+                self.cancel(task.id)
+            self.reason = "正在停止本应用的任务"
+            self.condition.notify_all()
+
+    def resume(self):
+        with self.condition:
+            if self.releasing or self.stopping:
+                raise RunError("引擎仍在退出，请等待释放完成。")
+            self.paused = False
+            self.reason = ""
+            self.condition.notify_all()
+
+    def close(self):
+        with self.condition:
+            self.pause()
+            self.stopping = True
+            self.condition.notify_all()
+        self.thread.join(timeout=10)
+        if self.thread.is_alive():
+            raise RunError("工作进程未在时限内退出。")
+
+    def _run(self, job):
+        def progress(event, **info):
+            with self.condition:
+                if job.cancel.is_set():
+                    raise Cancelled
+                if event == "stage":
+                    job.stage = info["label"]
+                self._send(job, event, **info)
+
+        status, result = "done", {}
+        try:
+            if job.cancel.is_set():
+                raise Cancelled
+            result = self.engines.run(job, progress)
+        except Cancelled:
+            status = "cancelled"
+        except RunError as exc:
+            status, result = "failed", {"message": str(exc)}
+        except Exception:
+            if os.getenv("MICA_DIAGNOSTICS") == "1":
+                traceback.print_exc()
+            status, result = "failed", {"message": "执行失败，请检查本地资源后重试。"}
+        with self.condition:
+            if job.cancel.is_set():
+                status, result = "cancelled", {}
+            self.busy.pop(job.kind)
+            self._send(job, status, **result)
+            self.condition.notify_all()
+
+    def _tick(self):
+        now = time.monotonic()
+        engine = self.engines.chat
+        pids, footprints, available, pressure = self._read()
+        idle = "chat" not in self.busy and (engine.model or engine.pid)
+        if idle and (self.paused or not engine.pid or pressure in ("warning", "critical")
+                     or now-engine.last >= self.idle):
+            if not self.paused:
+                self.reason = ("内存压力回收" if pressure in ("warning", "critical") else
+                               "空闲自动释放" if engine.pid else "引擎已退出")
+            engine.unload()
+            pids, footprints, available, pressure = self._read()
+        if self.releasing and not self.busy and not pids:
+            before_pids, before, previous_available, start = self.release_before
+            self.last_release = dict(exited=len(before_pids), before=before,
+                                     availableBefore=previous_available, availableAfter=available,
+                                     elapsedMs=round((time.monotonic()-start)*1000))
+            self.releasing = False
+            self.reason = "本应用的推理进程已全部退出"
+            self.emit(dict(event="released", **self.last_release))
+        if self.paused:
+            return
+        for task in sorted(self.queue, key=lambda t: t.rank(now)):
+            if now-task.created > self.wait_seconds:
+                self.queue.remove(task)
+                self._send(task, "failed", message="排队超时 · " + task.stage)
+                continue
+            decision = plan(task, models=self.engines.models, installed=self.installed,
+                            preference=self.preference, cap=self.cap, available=available,
+                            pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
+                            footprints={k: v or 0 for k, v in footprints.items()})
+            if decision.action == "evict":
+                engine.unload()
+                self.reason = decision.reason
+                return  # resample, then reconsider the same queue
+            if decision.action == "wait":
+                task.stage = decision.reason
+                continue
+            self.queue.remove(task)
+            if decision.action == "reject":
+                self._send(task, "failed", message=decision.reason)
+                continue
+            if task.kind == "chat":
+                task.args["model"] = decision.model
+            task.choice = decision.reason
+            task.charge = decision.amount
+            task.started, task.stage = now, "正在启动"
+            self.busy[task.kind] = task
+            self._send(task, "started", choice=decision.reason, model=decision.model,
+                       waitMs=round((now-task.created)*1000))
+            threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()
+
+    def _dispatch(self):
+        previous, sent = None, 0
+        with self.condition:
+            while True:
+                try:
+                    self._tick()
+                    now = time.monotonic()
+                    state = self._snapshot()
+                    key = (state["tasks"], state["paused"], state["releasing"], state["warm"],
+                           state["pressure"], state["idle"], state["preference"], state["installed"])
+                    if key != previous or now - sent >= (1 if self.busy or state["warm"] else 3):
+                        self.emit({"event": "state", **state})
+                        previous, sent = key, now
+                except Exception:
+                    if os.getenv("MICA_DIAGNOSTICS") == "1":
+                        traceback.print_exc()
+                    self.emit({"event": "error", "message": "调度状态异常，正在重试。"})
+                if self.stopping and not self.releasing and not self.busy:
+                    return
+                self.condition.wait(.2 if self.queue or self.busy or self.releasing else 1.0)

@@ -1,0 +1,160 @@
+"""Pure scheduling policy, independent of Metal, HTTP and the GUI."""
+from dataclasses import dataclass, field
+import re
+import threading
+import time
+
+from .machine import MIB, GIB
+from .engines import RunError
+
+DEFAULT_MODEL = "qwen3-06-4bit"
+PRESETS = {"balanced", "quality", "compact"}
+ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,72}")
+IDLE = (0, 30, 120, 300, 900)
+
+
+def validate(kind, args):
+    if type(args) is not dict:
+        raise RunError("任务参数错误。")
+    if kind == "chat":
+        messages = args.get("messages")
+        if not isinstance(messages, list) or not 1 <= len(messages) <= 80:
+            raise RunError("请保留 1 至 80 条对话消息。")
+        chars = 0
+        clean = []
+        for message in messages:
+            if (not isinstance(message, dict)
+                    or message.get("role") not in ("system", "user", "assistant")
+                    or not isinstance(message.get("content"), str)
+                    or not message["content"].strip()):
+                raise RunError("对话内容或角色无效。")
+            chars += len(message["content"])
+            clean.append({"role": message["role"], "content": message["content"]})
+        if chars > 48000:
+            raise RunError("内容过长，请新建对话或缩短输入。")
+        tokens = args.get("maxTokens", 512)
+        temp = args.get("temperature", .4)
+        if type(tokens) is not int or not 1 <= tokens <= 2048:
+            raise RunError("输出上限需在 1 到 2048 之间。")
+        if type(temp) not in (float, int) or not 0 <= temp <= 2:
+            raise RunError("温度参数超出范围。")
+        model = args.get("model", "auto")
+        if not isinstance(model, str) or not ID_PATTERN.fullmatch(model):
+            raise RunError("模型名称错误。")
+        return dict(messages=clean, maxTokens=tokens, temperature=temp, model=model)
+    if kind == "tts":
+        text = args.get("text")
+        voice, rate = args.get("voice", "auto"), args.get("rate", 190)
+        if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000:
+            raise RunError("请输入 1 到 5000 个字符。")
+        if voice not in ("Tingting", "Samantha", "auto", "Meijia", "Daniel", "Karen"):
+            raise RunError("语音选项无效。")
+        if type(rate) is not int or not 100 <= rate <= 310:
+            raise RunError("朗读语速超出范围。")
+        return dict(text=text.strip(), voice=voice, rate=rate)
+    if kind == "asr":
+        language, path = args.get("language", "auto"), args.get("path")
+        if language not in ("auto", "zh", "en", "ja", "ko", "fr", "de", "es"):
+            raise RunError("转写语言无效。")
+        if not isinstance(path, str) or not path.startswith("/") or "\0" in path:
+            raise RunError("请先选择音频文件。")
+        return dict(path=path, language=language, simplified=args.get("simplified", True) is not False)
+    raise RunError("未知任务类型。")
+
+
+@dataclass
+class Task:
+    id: str
+    kind: str
+    args: dict
+    background: bool = False
+    sink: object = None
+    created: float = field(default_factory=time.monotonic)
+    cancel: threading.Event = field(default_factory=threading.Event)
+    stage: str = "等待调度"
+    charge: int = 0
+    started: float = 0
+    choice: str = ""
+
+    def rank(self, now):
+        # Interactive voice > chat > batch, with finite promotion for older work.
+        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1}[self.kind]
+        return (max(0, tier - int((now-self.created) // 10)), self.created)
+
+    def view(self):
+        return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
+                "running": bool(self.started), "charge": self.charge, "choice": self.choice}
+
+
+@dataclass(frozen=True)
+class Decision:
+    action: str
+    reason: str
+    amount: int = 0
+    model: str = ""
+
+
+def budget(total):
+    # Leave at least 3 GiB to the desktop on standard Macs.
+    if not total:
+        return 2 * GIB
+    return max(1 * GIB, min(total*2//3, total-max(3*GIB, total//4)))
+
+
+def plan(job, *, models, installed, preference, cap, available, pressure,
+         busy, warm, footprints):
+    if job.kind in busy:
+        return Decision("wait", "通道正忙")
+    if pressure == "critical":
+        return Decision("wait", "内存压力过高")
+    resident = {k: max(footprints.get(k, 0), j.charge) for k, j in busy.items()}
+    if warm and "chat" not in busy:
+        resident["chat"] = max(footprints.get("chat", 0), models[warm]["estimateMiB"] * MIB)
+    # Available excludes allocations already materialized. Subtract only pending reservations.
+    pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
+    headroom = cap-sum(resident.values())
+    room = headroom if available is None else min(headroom, available-pending-384*MIB)
+
+    if job.kind != "chat":
+        cost = (models["whisper-base"]["estimateMiB"] if job.kind == "asr" else 192)*MIB
+        if cost <= room:
+            return Decision("run", "独立语音通道", cost)
+        if warm and "chat" not in busy:
+            return Decision("evict", "为语音释放闲置文本模型")
+        return Decision("wait", "等待可用内存")
+
+    selected = job.args["model"]
+    choices = [i for i in installed if models[i]["kind"] == "chat"]
+    if selected != "auto":
+        if selected not in choices:
+            return Decision("reject", "指定模型尚未安装或不完整。")
+        choices = [selected]
+    else:
+        if not choices:
+            return Decision("reject", "未找到可用的文本模型。")
+        choices.sort(key=lambda k: models[k]["bytes"], reverse=preference != "compact")
+        if preference == "balanced" and warm in choices:
+            choices.remove(warm)
+            choices.insert(0, warm)
+    # Always leave capacity for foreground transcription. The active ASR slot already counts.
+    reserve = 0 if "asr" in busy else models["whisper-base"]["estimateMiB"] * MIB
+    if pressure == "warning":
+        reserve += 384 * MIB
+    for model in choices:
+        cost = models[model]["estimateMiB"] * MIB
+        after_idle = headroom + resident.get("chat", 0)
+        if cost + reserve > after_idle:
+            continue
+        if warm and model != warm:
+            if available is not None and cost + reserve > room + footprints.get("chat", 0):
+                continue
+            return Decision("evict", "切换文本模型")
+        extra = max(128*MIB, cost-footprints.get("chat", 0)) if warm else cost
+        physical = available is None or extra + reserve <= available-pending-384*MIB
+        if physical:
+            reason = ("手动指定" if selected != "auto" else
+                      "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
+            return Decision("run", reason, cost, model)
+    if all(models[i]["estimateMiB"]*MIB + reserve > cap for i in choices):
+        return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
+    return Decision("wait", "等待可用内存")

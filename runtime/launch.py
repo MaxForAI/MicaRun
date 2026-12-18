@@ -1,0 +1,99 @@
+"""AppKit bridge entry point. Run with the bundled interpreter in isolated mode."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+from micarun import VERSION
+from micarun.catalog import read_catalog
+from micarun.controller import Controller
+from micarun.engines import Engines, RunError
+from micarun.machine import Mac
+
+lock = threading.Lock()
+
+
+def emit(item):
+    try:
+        with lock:
+            print(json.dumps(item, ensure_ascii=False, allow_nan=False), flush=True)
+    except BrokenPipeError:
+        pass
+
+
+def config(data):
+    try:
+        settings = json.loads((data / "settings.json").read_text())
+        return settings if isinstance(settings, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def save(data, settings):
+    dest = data / "settings.json"
+    staging = dest.with_suffix(".tmp")
+    staging.write_text(json.dumps(settings))
+    staging.replace(dest)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", type=Path, default=Path.home() / "Library/Application Support/MicaRun")
+    parser.add_argument("--temp", type=Path)
+    args = parser.parse_args()
+    data = args.data.resolve()
+    data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    registry = read_catalog(ROOT / "catalog.json")
+    paths = {i: ((ROOT if row["bundled"] else data) / "models" / i) for i, row in registry.items()}
+    with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
+        engines = Engines(ROOT, Path(tmp), registry, paths)
+        try:
+            control = Controller(Mac(), engines, emit, settings=config(data))
+        except RunError:
+            control = Controller(Mac(), engines, emit)
+        try:
+            emit({"event": "ready", "version": VERSION, "models": [
+                {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
+            for line in sys.stdin:
+                task_id = None
+                try:
+                    msg = json.loads(line)
+                    if not isinstance(msg, dict):
+                        raise RunError("控制消息格式错误。")
+                    op, task_id = msg.get("op"), msg.get("id")
+                    if op == "submit":
+                        control.submit(task_id, msg.get("kind"), msg.get("args"), msg.get("background"))
+                    elif op == "cancel":
+                        control.cancel(task_id)
+                    elif op == "pause":
+                        control.pause()
+                    elif op == "resume":
+                        control.resume()
+                    elif op == "settings":
+                        save(data, control.settings(msg))
+                    elif op == "status":
+                        emit({"event": "state", **control.snapshot()})
+                    elif op == "pressure":
+                        if msg.get("level") in ("normal", "warning", "critical"):
+                            with control.condition:
+                                control.pressure_hint = msg["level"]
+                                control.condition.notify_all()
+                    elif op == "shutdown":
+                        break
+                    else:
+                        raise RunError("未知操作。")
+                except (RunError, ValueError, TypeError, OSError) as e:
+                    emit({"event": "failed" if task_id else "error", "id": task_id,
+                          "message": str(e) if isinstance(e, RunError) else "无法完成本次操作。"})
+        finally:
+            control.close()
+
+
+if __name__ == "__main__":
+    main()

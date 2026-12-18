@@ -1,7 +1,6 @@
 """Read-only Apple Silicon memory telemetry, in bytes. No external utilities."""
 import ctypes as c
 import os
-import sys
 
 MIB = 1024**2
 GIB = 1024**3
