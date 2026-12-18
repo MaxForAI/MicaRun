@@ -129,17 +129,29 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
         send?(["event":"playing","id":""])
     }
 
+    private func destination(in window:NSWindow, ext:String, write:@escaping (URL)->Void) {
+        let name = "MicaRun." + ext
+        #if UI_CHECKS
+        if let dir = ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"] {
+            write(URL(fileURLWithPath:dir).appendingPathComponent(name))
+            return
+        }
+        #endif
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension:ext) ?? .plainText]
+        panel.nameFieldStringValue = name
+        panel.beginSheetModal(for:window) { result in
+            if result == .OK, let target = panel.url { write(target) }
+        }
+    }
+
     func exportText(_ request:Message, in window:NSWindow) {
         guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 2*1024*1024,
               let ext = request["format"] as? String, ["srt","md"].contains(ext) else {
             failure("没有可保存的内容。")
             return
         }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension:ext) ?? .plainText]
-        panel.nameFieldStringValue = ext == "srt" ? "MicaRun.srt" : "MicaRun.md"
-        panel.beginSheetModal(for:window) { [weak self] result in
-            guard result == .OK, let target = panel.url else { return }
+        destination(in:window, ext:ext) { [weak self] target in
             do {
                 try text.write(to:target,atomically:true,encoding:.utf8)
                 self?.send?(["event":"notice","message":"文件已保存"])
@@ -149,11 +161,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
 
     func export(_ id: String, in window: NSWindow) {
         guard let url = files[id], url.pathExtension == "wav" else { failure("没有可以保存的音频。"); return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.wav]
-        panel.nameFieldStringValue = "MicaRun.wav"
-        panel.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let target = panel.url else { return }
+        destination(in:window, ext:"wav") { [weak self] target in
             do {
                 try Data(contentsOf: url, options: .mappedIfSafe).write(to: target, options: .atomic)
                 self?.send?(["event":"notice","message":"音频已保存"])

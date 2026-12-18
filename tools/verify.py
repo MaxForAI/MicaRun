@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -34,6 +35,15 @@ def verify(app):
     bundle = app / "Contents"
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
     engine = bundle / "Resources/engine"
+    for source, frozen in [(BASE/"app/web",bundle/"Resources/web"), (BASE/"runtime",engine)]:
+        for item in source.rglob("*"):
+            if item.suffix not in {".py",".css",".html",".svg",".js"} or "__pycache__" in item.parts:
+                continue
+            copied = frozen/item.relative_to(source)
+            if copied.read_bytes() != item.read_bytes():
+                raise ValueError(f"Rebuild stale resource: {copied}")
+            if item.suffix==".js" and shutil.which("node"):
+                subprocess.run(["node","--check",copied],check=True)
     components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/video-worker",
                   engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]

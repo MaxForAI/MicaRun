@@ -28,8 +28,15 @@ class Controller:
         self.preference = "balanced"
         self.settings(settings or {})
         self.installed = self.discover()
+        self.engines.changed = self._worker_changed
         self.thread = threading.Thread(target=self._dispatch, name="admission", daemon=True)
         self.thread.start()
+
+    def _worker_changed(self):
+        # Processes start after their task stage is announced. Do not wait for
+        # a periodic poll to report short-lived children such as afconvert.
+        with self.condition:
+            self.condition.notify_all()
 
     def discover(self):
         return [i for i, m in self.engines.models.items()
@@ -265,9 +272,10 @@ class Controller:
                     self._tick()
                     now = time.monotonic()
                     state = self._snapshot()
-                    key = (state["tasks"], state["paused"], state["releasing"], state["warm"],
+                    key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
                            state["pressure"], state["idle"], state["preference"], state["installed"])
-                    if key != previous or now - sent >= (1 if self.busy or state["warm"] else 3):
+                    interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
+                    if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})
                         previous, sent = key, now
                 except Exception:

@@ -154,6 +154,41 @@ class Scheduling(unittest.TestCase):
             time.sleep(.01)
         self.fail(str(self.messages[-5:]))
 
+    def test_short_worker_visible_without_stage_change(self):
+        appeared = threading.Event()
+        original_emit = self.c.emit
+
+        def observe(event):
+            original_emit(event)
+            if event.get("workers",{}).get("asr") == 902:
+                appeared.set()
+
+        self.c.emit = observe
+        running = threading.Event()
+        self.backend.pids = lambda: {"asr":902} if running.is_set() else {}
+
+        def run(task, emit):
+            emit("stage",label="recognizing")
+            if not self.backend.allow.wait(2):
+                raise AssertionError("never admitted")
+            running.set()
+            self.backend.changed()
+            seen = appeared.wait(.30)
+            running.clear()
+            self.backend.changed()
+            return {"seen":seen}
+
+        self.backend.run = run
+        self.c.submit("short","asr",{"path":"/test.wav"})
+        self.until("stage","short")
+        # Force the same stage to have been reported once without a process.
+        deadline=time.monotonic()+2
+        while not any(e.get("tasks") and e["tasks"][0]["stage"]=="recognizing" for e in self.messages):
+            self.assertLess(time.monotonic(),deadline)
+            time.sleep(.005)
+        self.backend.allow.set()
+        self.assertTrue(self.until("done","short")["seen"])
+
     def test_order_cancel_and_double_pause(self):
         self.c.submit("one", "chat", PROMPT)
         self.until("stage", "one")

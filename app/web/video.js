@@ -108,7 +108,7 @@ function paintFrames(add=null){
 
 function movieReport(plain=false){
   const lines=[];
-  if(!plain)lines.push("# 视频分析",film.file.name,"","## 画面","");
+  if(!plain)lines.push("# 视频分析",film.file.name.replace(/[\r\n]/g," ").replace(/[\\\x60*_[\]<>!#]/g,"\\$&"),"","## 画面","");
   for(const f of film.task.frames){
     const content=(f.text||"").replace(/\s+/g," ");
     const entry=clockLabel(f.timeMs)+" · "+content+" ["+f.tags.join(", ")+"]";

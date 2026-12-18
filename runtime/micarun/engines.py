@@ -66,7 +66,7 @@ def pcm_duration(audio):
 
 
 class Chat:
-    def __init__(self, python, worker):
+    def __init__(self, python, worker, changed):
         self.python = python
         self.worker = worker
         self.p = None
@@ -74,6 +74,7 @@ class Chat:
         self.active_bytes = 0
         self.buffer = b""
         self.last = 0
+        self.changed = changed
 
     @property
     def pid(self):
@@ -81,11 +82,14 @@ class Chat:
         return proc.pid if proc and proc.poll() is None else None
 
     def unload(self):
+        was_running = self.p is not None
         stop_child(self.p)
         self.model = ""
         self.active_bytes = 0
         self.p = None
         self.buffer = b""
+        if was_running:
+            self.changed()
 
     def _read(self, cancel, deadline):
         while b"\n" not in self.buffer:
@@ -118,6 +122,7 @@ class Chat:
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
             os.set_blocking(self.p.stdin.fileno(), False)
+            self.changed()
             ready = self._read(task.cancel, started + 90)
             if ready["event"] != "ready":
                 raise RunError("文本引擎未就绪。")
@@ -155,7 +160,8 @@ class Chat:
 class Engines:
     def __init__(self, root, temp, models, paths, *, python=sys.executable):
         self.temp, self.models, self.paths = temp, models, paths
-        self.chat = Chat(python, root / "worker.py")
+        self.changed = lambda: None
+        self.chat = Chat(python, root / "worker.py", lambda: self.changed())
         self.whisper = root / "bin" / "whisper-cli"
         self.video = root / "bin" / "video-worker"
         self._children = {}
@@ -176,6 +182,7 @@ class Engines:
         with self._lock:
             self._children[task.kind] = p
         try:
+            self.changed()
             while True:
                 remaining(task.cancel, deadline)
                 try:
@@ -189,6 +196,7 @@ class Engines:
             stop_child(p)
             with self._lock:
                 self._children.pop(task.kind, None)
+            self.changed()
 
     def _convert(self, task, src, dst, rate):
         self._call(task, ["/usr/bin/afconvert", "-f", "WAVE", "-d", f"LEI16@{rate}",

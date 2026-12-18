@@ -123,9 +123,15 @@ def smoke(python, root, home, rounds):
         ask(b, "next", "Hello")
         b.submit("overlap", "asr", path=audio["en"], language="en")
         b.send("cancel", id="next")
-        overlap = b.wait(lambda e: e["event"] == "state" and len(e["workers"]) > 1, timeout=12)
+        start = len(b.events)
+        result = b.done("overlap")
+        assert "local speech" in result["text"]
+        samples = [e for e in b.events[start:] if e["event"]=="state" and
+                   {"chat","asr"} <= e["workers"].keys() and
+                   any(t["id"]=="overlap" and t["stage"]=="离线转写中" for t in e["tasks"])]
+        assert samples, "No live Whisper PID observed during chat"
+        overlap = max(samples,key=lambda e:e["footprints"].get("asr") or 0)
         print("overlap", overlap["workers"], overlap["footprints"], flush=True)
-        b.done("overlap")
         assert any(e.get("id") == "next" and e["event"] == "cancelled" for e in b.events)
         b.send("pause")
         r = b.wait(lambda e: e["event"] == "released")

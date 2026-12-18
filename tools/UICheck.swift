@@ -53,6 +53,9 @@ final class UICheck {
                 try await perform("document.querySelector('[data-route=tts]').click();let a=$('script');a.value='你好，今天天气很好，我们一起去公园散步。';a.dispatchEvent(new Event('input'));document.querySelector('[data-action=speak]').click()")
                 try await expect("speech.task?.status==='done'")
                 try await snap("speech")
+                try await perform("document.querySelector('[data-action=export]').click()")
+                let wav = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+                guard wav.count > 4000 && wav.prefix(4)==Data("RIFF".utf8) else { throw CocoaError(.fileReadCorruptFile) }
                 try await perform("document.querySelector('[data-route=asr]').click();mica.receive({event:'file',id:speech.task.id,name:'普通话示例.wav'});$('language').value='zh';$('language').dispatchEvent(new Event('change'));document.querySelector('[data-action=transcribe]').click()")
                 try await expect("recognition.task?.status==='done' && recognition.task.text.includes('公园')")
                 try await expect("subtitleFile(recognition.task.segments).includes(' --> ')")
@@ -70,6 +73,12 @@ final class UICheck {
                 try await perform("$('movieSearch').value='';$('movieSearch').dispatchEvent(new Event('input')); document.querySelector('[data-action=subtitleTab]').click()")
                 try await expect("document.querySelector('.cue') && subtitleFile(film.voice.segments).includes('公园')")
                 try await snap("subtitles")
+                try await perform("document.querySelector('[data-action=movieSRT]').click();document.querySelector('[data-action=report]').click()")
+                let report = try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
+                let cues = try String(contentsOf:output.appendingPathComponent("MicaRun.srt"),encoding:.utf8)
+                guard report.contains("内存管理") && report.contains("公园") && cues.contains(" --> ") && cues.contains("公园")
+                else { throw CocoaError(.fileReadCorruptFile) }
+                print("UI exports WAV, Markdown and SRT verified")
                 try await perform("document.querySelector('[data-action=movieChat]').click()")
                 try await expect("route==='chat' && $('input').value.includes('内存管理')")
                 try await perform("chat.draft='';$('input').value=''")

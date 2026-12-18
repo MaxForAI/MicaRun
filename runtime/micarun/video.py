@@ -60,6 +60,7 @@ def run_video(engines, task, emit, work):
         engines._children["video"] = proc
     result, total = None, 0
     try:
+        engines.changed()
         for event in messages(proc,task):
             kind = event.pop("event")
             if kind == "error":
@@ -96,3 +97,4 @@ def run_video(engines, task, emit, work):
         stop_child(proc)
         with engines._lock:
             engines._children.pop("video",None)
+        engines.changed()
