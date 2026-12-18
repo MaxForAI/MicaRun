@@ -113,6 +113,7 @@ class Chat:
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
+            os.set_blocking(self.p.stdin.fileno(), False)
             ready = self._read(task.cancel, started + 90)
             if ready["event"] != "ready":
                 raise RunError("文本引擎未就绪。")
@@ -122,7 +123,12 @@ class Chat:
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
             remaining(task.cancel, started + 95)
-            packet = packet[os.write(self.p.stdin.fileno(), packet):]
+            if not select.select([], [self.p.stdin], [], .12)[1]:
+                continue
+            try:
+                packet = packet[os.write(self.p.stdin.fileno(), packet):]
+            except BlockingIOError:
+                continue
         chunks = []
         first = None
         while True:

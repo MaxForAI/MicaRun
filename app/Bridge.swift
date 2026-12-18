@@ -18,6 +18,9 @@ final class Bridge {
         process.executableURL = engine.appendingPathComponent("python/bin/python3.13")
         process.arguments = ["-I", "-B", "-u", engine.appendingPathComponent("launch.py").path,
                              "--temp", cache.path]
+        #if UI_CHECKS
+        process.arguments?.append(contentsOf:["--data",cache.appendingPathComponent("QA-data").path])
+        #endif
         process.currentDirectoryURL = cache
         process.environment = [
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(),
@@ -63,7 +66,8 @@ final class Bridge {
     func close() {
         guard !closed else { return }
         closed = true
-        queue.sync { try? pipe.fileHandleForWriting.close() }
+        // Closing the window must not wait forever on a blocked pipe write.
+        queue.async { [pipe] in try? pipe.fileHandleForWriting.close() }
         guard process.isRunning else { return }
         let end = Date().addingTimeInterval(6)
         while process.isRunning && Date() < end { Thread.sleep(forTimeInterval: 0.025) }

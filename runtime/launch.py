@@ -10,6 +10,7 @@ import threading
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from micarun import VERSION
+from micarun.api_server import API, DEFAULT_PORT
 from micarun.catalog import read_catalog
 from micarun.controller import Controller
 from micarun.engines import Engines, RunError
@@ -59,6 +60,7 @@ def main():
         except RunError:
             control = Controller(Mac(), engines, emit)
         store = Store(control)
+        api = API(control)
         try:
             emit({"event": "ready", "version": VERSION, "models": [
                 {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
@@ -82,6 +84,10 @@ def main():
                         store.stop()
                     elif op == "removeModel":
                         store.remove(msg.get("model"))
+                    elif op == "api":
+                        emit(api.switch(msg.get("enabled"), msg.get("port", DEFAULT_PORT)))
+                    elif op == "rotateKey":
+                        emit(api.rotate())
                     elif op == "resume":
                         control.resume()
                     elif op == "settings":
@@ -89,6 +95,7 @@ def main():
                     elif op == "status":
                         emit({"event": "state", **control.snapshot()})
                         emit(store.describe())
+                        emit(api.status())
                     elif op == "pressure":
                         if msg.get("level") in ("normal", "warning", "critical"):
                             with control.condition:
@@ -102,6 +109,7 @@ def main():
                     emit({"event": "failed" if task_id else "error", "id": task_id,
                           "message": str(e) if isinstance(e, RunError) else "无法完成本次操作。"})
         finally:
+            api.close()
             store.stop(closing=True)
             control.close()
 

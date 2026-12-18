@@ -1,0 +1,372 @@
+"""Optional, authenticated loopback API. It never exposes administrative actions."""
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import queue
+import secrets
+import select
+import socket
+from socketserver import BaseRequestHandler, ThreadingTCPServer
+import tempfile
+import threading
+import time
+
+from .api_inputs import (ASR, AUDIO_LIMIT, CHAT, JSON_LIMIT, MODELS, SPEECH, Problem,
+                         audio_request, chat_request, need, safe_data, speech_request)
+from .engines import RunError
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 11439
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+def error_object(exc):
+    kind = {401:"authentication_error", 404:"not_found", 429:"rate_limit_error",
+            503:"unavailable"}.get(exc.code, "server_error" if exc.code >= 500 else "invalid_request_error")
+    return {"error": {"message":str(exc), "type":kind, "code":str(exc.code)}}
+
+
+def new_key():
+    return "mica-" + secrets.token_urlsafe(32)
+
+
+class LocalServer(ThreadingTCPServer):
+    daemon_threads = True
+    request_queue_size = 8
+    allow_reuse_address = True
+
+    def __init__(self, port, control):
+        # Only a user-initiated opt-in imports the optional protocol parser.
+        import h11
+        self.h11 = h11
+        self.secret = new_key()
+        self.control = control
+        self.closing = threading.Event()
+        self.lock = threading.Lock()
+        self.jobs = set()
+        self.sockets = set()
+        self.slots = threading.BoundedSemaphore(4)
+        super().__init__((HOST, port), Handler)
+        self.port = self.server_address[1]
+
+    def process_request(self, request, address):
+        if self.closing.is_set() or address[0] != HOST or not self.slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Busy\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+            finally:
+                self.shutdown_request(request)
+            return
+        with self.lock:
+            self.sockets.add(request)
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self.release(request)
+            raise
+
+    def release(self, request):
+        with self.lock:
+            self.sockets.discard(request)
+        self.slots.release()
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.release(request)
+
+    def handle_error(self, request, address):
+        # Do not pass client content or credentials to traceback logs.
+        pass
+
+    def stop(self):
+        self.closing.set()
+        self.shutdown()
+        self.server_close()
+        with self.lock:
+            clients, jobs = list(self.sockets), list(self.jobs)
+        for job_id in jobs:
+            self.control.cancel(job_id)
+        for client in clients:
+            try:
+                client.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+class API:
+    def __init__(self, control):
+        self.control = control
+        self.server = None
+
+    def status(self, *, secret=False):
+        server = self.server
+        detail = {"event":"api", "enabled":bool(server)}
+        if server:
+            detail.update(base=f"http://{HOST}:{server.port}/v1", port=server.port,
+                          hint=server.secret[-4:])
+            if secret:
+                detail["key"] = server.secret
+        return detail
+
+    def switch(self, enabled, port=DEFAULT_PORT):
+        if type(enabled) is not bool or type(port) is not int or not (port == 0 or 1024 <= port <= 65535):
+            raise RunError("请输入 1024 至 65535 之间的端口。")
+        if not enabled:
+            self.close()
+        elif not self.server:
+            try:
+                self.server = LocalServer(port, self.control)
+            except OSError as e:
+                raise RunError("无法开启接口，请检查端口是否被占用。") from e
+            except ImportError as e:
+                raise RunError("本地 API 组件缺失，请重新安装应用。") from e
+            self.thread = threading.Thread(target=self.server.serve_forever, args=(.08,),
+                                           name="loopback", daemon=True)
+            self.thread.start()
+        return self.status(secret=True)
+
+    def rotate(self):
+        if not self.server:
+            raise RunError("请先开启本地 API。")
+        self.server.secret = new_key()
+        return self.status(secret=True)
+
+    def close(self):
+        if self.server:
+            self.server.stop()
+            self.thread.join(1)
+            self.server = None
+
+
+class Handler(BaseRequestHandler):
+    def handle(self):
+        self.request.settimeout(10)
+        self.started = self.streaming = self.finished = False
+        self.h = self.server.h11
+        self.conn = self.h.Connection(self.h.SERVER, max_incomplete_event_size=16*1024)
+        self.control = self.server.control
+        self.task_id = "api-" + secrets.token_hex(12)
+        try:
+            target, ctype, body = self.read()
+            if target == MODELS:
+                self.list_models()
+            elif target == CHAT:
+                self.chat(*chat_request(body))
+            elif target == SPEECH:
+                self.speech(speech_request(body))
+            elif target == ASR:
+                self.transcribe(*audio_request(ctype, body))
+        except Problem as exc:
+            self.fail(exc)
+        except (ValueError, TypeError, UnicodeError, self.h.RemoteProtocolError):
+            self.fail(Problem(400, "无法解析请求。"))
+        except (OSError, self.h.LocalProtocolError):
+            return
+        except Exception:
+            self.fail(Problem(500, "本机处理失败。"))
+
+    def fail(self, exc):
+        try:
+            if not self.started:
+                self.json(error_object(exc), exc.code)
+            elif self.streaming and not self.finished:
+                self.event(error_object(exc))
+                self.finish_stream()
+        except (OSError, self.h.ProtocolError):
+            pass
+
+    def read(self):
+        deadline = time.monotonic()+30
+        req = None
+        body = bytearray()
+        while True:
+            need(time.monotonic() < deadline, "请求超时。", 408)
+            item = self.conn.next_event()
+            if item is self.h.NEED_DATA:
+                data = self.request.recv(16384)
+                if not data:
+                    raise ConnectionResetError
+                self.conn.receive_data(data)
+            elif isinstance(item, self.h.Request):
+                req = item
+                pairs = list(req.headers)
+                headers = dict(pairs)
+                need(len(pairs) <= 64 and all(
+                    sum(k == key for k, _ in pairs) <= 1 for key in (
+                        b"host", b"authorization", b"content-type", b"content-length")))
+                hosts = [f"{host}:{self.server.port}".encode() for host in (HOST, "localhost")]
+                need(headers.get(b"host") in hosts and b"origin" not in headers and
+                     b"sec-fetch-site" not in headers, "仅限本机非浏览器客户端。", 403)
+                token = b"Bearer " + self.server.secret.encode()
+                need(secrets.compare_digest(headers.get(b"authorization", b""), token),
+                     "请提供当前会话的访问密钥。", 401)
+                need(req.target in (MODELS, CHAT, SPEECH, ASR), "接口不存在。", 404)
+                need(req.method == (b"GET" if req.target == MODELS else b"POST"), "方法不支持。", 405)
+                need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
+                     "需直接提交带 Content-Length 的请求。")
+                length = int(headers.get(b"content-length", b"0"))
+                maximum = AUDIO_LIMIT if req.target == ASR else JSON_LIMIT
+                need(0 <= length <= maximum, "请求内容过大。", 413)
+                need((req.target == MODELS) == (length == 0), "请求长度无效。")
+                ctype = headers.get(b"content-type", b"").decode("ascii")
+                if req.target != MODELS:
+                    fmt = "multipart/form-data" if req.target == ASR else "application/json"
+                    need(ctype.split(";")[0].strip().lower() == fmt, "请求格式不支持。", 415)
+                if self.conn.they_are_waiting_for_100_continue:
+                    self.write(self.h.InformationalResponse(status_code=100, headers=[]))
+            elif isinstance(item, self.h.Data):
+                need(req is not None and len(body)+len(item.data) <= length)
+                body.extend(item.data)
+            elif isinstance(item, self.h.EndOfMessage):
+                need(req is not None and len(body) == length)
+                return req.target, ctype, bytes(body)
+            else:
+                raise Problem(400, "请求格式不支持。")
+
+    def write(self, event):
+        self.request.sendall(self.conn.send(event))
+
+    def begin(self, content, size=None, code=200):
+        headers = [(b"content-type", content), (b"connection",b"close"), (b"cache-control",b"no-store"),
+                   (b"x-content-type-options",b"nosniff")]
+        if size is not None:
+            headers.append((b"content-length", str(size).encode()))
+        self.write(self.h.Response(status_code=code, headers=headers))
+        self.started = True
+
+    def send(self, data):
+        self.write(self.h.Data(data=data))
+
+    def end(self):
+        self.write(self.h.EndOfMessage())
+        self.finished = True
+
+    def json(self, item, code=200):
+        data = encode(item)
+        self.begin(b"application/json; charset=utf-8", len(data), code)
+        self.send(data)
+        self.end()
+
+    def event(self, item):
+        self.send(b"data: " + encode(item) + b"\n\n")
+
+    def finish_stream(self):
+        self.send(b"data: [DONE]\n\n")
+        self.end()
+
+    def list_models(self):
+        state = self.control.snapshot()
+        names = state["installed"]
+        rows = []
+        if any(self.control.engines.models[x]["kind"] == "chat" for x in names):
+            names = ["auto"] + names
+        for name in [*names, "macos-speech"]:
+            kind = {"auto":"chat", "macos-speech":"tts"}.get(name)
+            kind = kind or self.control.engines.models[name]["kind"]
+            rows.append(dict(id=name, object="model", owned_by="micarun", created=0, kind=kind))
+        self.json(dict(object="list", data=rows))
+
+    @contextmanager
+    def events(self, kind, args):
+        """A request borrows one normal scheduler job and never owns a worker."""
+        inbox = queue.SimpleQueue()
+        s = self.server
+        with s.lock:
+            need(not s.closing.is_set(), "接口已关闭。", 503)
+            try:
+                self.control.submit(self.task_id, kind, args, sink=inbox.put)
+            except RunError as exc:
+                raise Problem(429 if "队列" in str(exc) else 503, str(exc)) from None
+            s.jobs.add(self.task_id)
+
+        def receive():
+            deadline = time.monotonic() + {"chat":390, "asr":3800, "tts":280}[kind]
+            last = 0
+            while True:
+                now = time.monotonic()
+                need(now < deadline, "本机任务超时。", 504)
+                if now - last > .12:
+                    last = now
+                    if s.closing.is_set() or select.select([self.request], [], [], 0)[0]:
+                        raise ConnectionAbortedError
+                try:
+                    event = inbox.get(timeout=.15)
+                except queue.Empty:
+                    continue
+                if event["event"] == "failed":
+                    raise Problem(422, event["message"])
+                if event["event"] == "cancelled":
+                    raise Problem(503, "本次任务已取消。")
+                yield event
+                if event["event"] == "done":
+                    return
+        try:
+            yield receive()
+        finally:
+            self.control.cancel(self.task_id)
+            with s.lock:
+                s.jobs.discard(self.task_id)
+
+    def chat(self, args, stream, include_usage):
+        model = args["model"]
+        if model != "auto":
+            need(model in self.control.snapshot()["installed"] and
+                 self.control.engines.models[model]["kind"] == "chat", "本机没有该对话模型。", 404)
+        base = {"id": "chatcmpl-" + self.task_id, "created": int(time.time()),
+                "object":"chat.completion.chunk" if stream else "chat.completion"}
+
+        def chunk(delta, reason=None):
+            self.event(dict(base, choices=[dict(index=0, delta=delta, finish_reason=reason)]))
+
+        with self.events("chat", args) as events:
+            for ev in events:
+                if ev["event"] == "started":
+                    base["model"] = ev["model"]
+                    if stream:
+                        self.begin(b"text/event-stream; charset=utf-8")
+                        self.streaming = True
+                        chunk({"role":"assistant", "content":""})
+                elif ev["event"] == "delta" and stream:
+                    chunk({"content":ev["text"]})
+                elif ev["event"] == "done":
+                    usage = dict(prompt_tokens=ev["promptTokens"], completion_tokens=ev["tokens"],
+                                 total_tokens=ev["promptTokens"]+ev["tokens"])
+                    reason = "length" if ev["finish"] == "length" else "stop"
+                    if stream:
+                        chunk({}, reason)
+                        if include_usage:
+                            self.event(dict(base, choices=[], usage=usage))
+                        self.finish_stream()
+                    else:
+                        message = dict(role="assistant", content=ev["text"])
+                        self.json(dict(base, usage=usage, choices=[
+                            dict(index=0, message=message, finish_reason=reason)]))
+
+    def speech(self, args):
+        output = self.control.engines.temp / (self.task_id + ".wav")
+        try:
+            with self.events("tts", args) as events:
+                for ev in events:
+                    if ev["event"] == "done":
+                        with output.open("rb") as file:
+                            self.begin(b"audio/wav", output.stat().st_size)
+                            while data := file.read(65536):
+                                self.send(data)
+                            self.end()
+        finally:
+            output.unlink(missing_ok=True)
+
+    def transcribe(self, data, ext, language):
+        # Ignore uploaded file names. No local path is accepted from clients.
+        with tempfile.TemporaryDirectory(dir=self.control.engines.temp) as tmp:
+            file = Path(tmp) / ("input" + ext)
+            file.write_bytes(data)
+            args = safe_data("asr", path=str(file), language=language)
+            with self.events("asr", args) as events:
+                for ev in events:
+                    if ev["event"] == "done":
+                        self.json({"text":ev["text"]})

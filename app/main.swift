@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private var pressure: DispatchSourceMemoryPressure?
     private var booted = false
     private var closing = false
+    private var apiKey: String?
     #if UI_CHECKS
     var check: UICheck?
     #endif
@@ -40,9 +41,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 self.audio.register(item)
                 safe.removeValue(forKey:"path")
             }
+            if item["event"] as? String == "api" {
+                if let key = safe.removeValue(forKey:"key") as? String { self.apiKey = key }
+                if item["enabled"] as? Bool == false { self.apiKey = nil }
+            }
             self.deliver(safe)
         }
         bridge.exited = { [weak self] _ in
+            self?.apiKey = nil
             self?.deliver(["event":"fatal","message":"本地引擎意外退出。请重新打开 MicaRun。"])
         }
         let config = WKWebViewConfiguration()
@@ -143,6 +149,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "play": audio.play(id)
         case "stop": audio.stopPlaying()
         case "export": audio.export(id, in:window)
+        case "copyKey":
+            guard let key = apiKey else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            let item = NSPasteboardItem()
+            item.setString(key, forType:.string)
+            item.setData(Data(), forType:NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+            if pasteboard.writeObjects([item]) {
+                deliver(["event":"notice","message":"已复制访问密钥，请妥善保管"])
+            }
         case "copy":
             if let text = msg["text"] as? String {
                 NSPasteboard.general.clearContents()

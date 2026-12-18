@@ -15,3 +15,4 @@ trap cleanup EXIT
 test "$(readlink "$mount/Applications")" = /Applications
 python3 -B tools/verify.py "$mount/MicaRun.app"
 python3 -B tools/smoke.py --app "$mount/MicaRun.app"
+python3 -B tools/api_smoke.py --app "$mount/MicaRun.app"

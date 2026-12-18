@@ -51,7 +51,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
     args = parser.parse_args()
-    target = (BUILD / "QA" if args.qa else ROOT / "dist") / "MicaRun.app"
+    target = (BUILD / "desktop-check" if args.qa else ROOT / "dist") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)
     icons = BUILD / "MicaRun.icns"
     cache = BUILD / "swift-cache"

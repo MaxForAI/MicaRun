@@ -169,6 +169,11 @@ class Controller:
             status, result = "failed", {"message": "执行失败，请检查本地资源后重试。"}
         with self.condition:
             if job.cancel.is_set():
+                if job.kind == "tts" and "path" in result:
+                    try:
+                        (self.engines.temp / (job.id + ".wav")).unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 status, result = "cancelled", {}
             self.busy.pop(job.kind)
             self._send(job, status, **result)

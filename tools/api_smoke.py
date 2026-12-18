@@ -1,0 +1,139 @@
+"""Opt-in loopback test on an automatically assigned port, with a disposable key."""
+import argparse
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import socket
+import tempfile
+
+from smoke import Bridge, ask, check_pid_gone
+
+HOST = "127.0.0.1"
+CHAT = "/v1/chat/completions"
+
+
+def multipart(wav):
+    args = {"model":b"whisper-base", "language":b"zh", "file":wav}
+    body = bytearray()
+    for name, value in args.items():
+        body.extend(f'--local-check\r\nContent-Disposition: form-data; name="{name}"'.encode())
+        if name == "file":
+            body.extend(b'; filename="../../not-a-path.wav"\r\nContent-Type: audio/wav')
+        body.extend(b"\r\n\r\n"+value+b"\r\n")
+    return bytes(body)+b"--local-check--\r\n"
+
+
+def check_closed(port):
+    with socket.socket() as sock:
+        sock.settimeout(1)
+        assert sock.connect_ex((HOST, port)) != 0, "API still listening"
+
+
+def test(root, home):
+    b = Bridge(root/"python/bin/python3.13", root, home)
+    try:
+        b.send("status")
+        assert not b.wait(lambda e:e["event"]=="api")["enabled"]
+        b.send("api", enabled=True, port=0)
+        evt = b.wait(lambda e:e["event"]=="api" and e["enabled"])
+        port, key = evt["port"], evt.pop("key")
+
+        def req(target="/v1/models", data=None, *, status=200, auth=True, headers=None, raw=False):
+            client = HTTPConnection(HOST, port, timeout=80)
+            h = {"Authorization":"Bearer "+key} if auth else {}
+            if data is not None and not isinstance(data,bytes):
+                h["Content-Type"]="application/json"
+                data = json.dumps(data).encode()
+            h.update(headers or {})
+            client.request("POST" if data is not None else "GET", target, data, headers=h)
+            res = client.getresponse()
+            if raw:
+                return res
+            try:
+                text = res.read()
+                assert res.status == status, (target, res.status, text[:200])
+                assert res.getheader("Cache-Control") == "no-store"
+                return text if res.getheader("Content-Type") == "audio/wav" else json.loads(text)
+            finally:
+                client.close()
+
+        req(auth=False, status=401)
+        req(headers={"Origin":"http://localhost"}, status=403)
+        req(headers={"Host":"external.invalid"}, status=403)
+        req("/admin", status=404)
+        req(CHAT, {"model":"missing","messages":[{"role":"user","content":"hello"}]}, status=404)
+        req(CHAT, {"messages":[]}, status=400)
+        req(CHAT, {"messages":[{"role":"user","content":"a"*60000}]},status=400)
+        req("/v1/audio/transcriptions", {"path":"file:///nonexistent"}, status=415)
+        req("/v1/audio/transcriptions", multipart(b"https://example.invalid"), status=415,
+            headers={"Content-Type":"multipart/form-data; boundary=local-check"})
+        req("/v1/audio/speech", {"input":"test", "response_format":"mp3"}, status=400)
+        req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
+        assert {r["id"] for r in req()["data"]} == {"auto","qwen3-06-4bit","whisper-base","macos-speech"}
+        assert b.state()["workers"] == {}
+        print("PASS off by default, loopback, auth, bad format, no file paths or admin routes", flush=True)
+        b.send("rotateKey")
+        evt = b.wait(lambda e:e["event"]=="api" and "key" in e)
+        req(status=401)
+        key = evt.pop("key")
+        chat = {"model":"auto","temperature":0,"max_tokens":64,
+                "messages":[{"role":"user","content":"中国的首都是哪里？只回答城市名。"}]}
+        out = req(CHAT,chat)
+        assert "北京" in out["choices"][0]["message"]["content"]
+        assert out["usage"]["total_tokens"] > 0 and out["model"]=="qwen3-06-4bit"
+        pid = b.state(warm=out["model"])["workers"]["chat"]
+        ask(b,"desktop","What is 8 times 9?")
+        desktop = b.done("desktop")
+        assert "72" in desktop["text"] and not desktop["cold"]
+        assert b.state()["workers"]["chat"] == pid
+        res = req(CHAT,dict(chat,stream=True,stream_options={"include_usage":True}),raw=True)
+        assert res.status==200 and "text/event-stream" in res.getheader("Content-Type")
+        packets = [x[6:] for x in res.read().decode().splitlines() if x.startswith("data: ")]
+        assert packets.pop()=="[DONE]"
+        chunks = [json.loads(s) for s in packets]
+        text = "".join(x["choices"][0]["delta"].get("content","") for x in chunks if x["choices"])
+        assert text == out["choices"][0]["message"]["content"]
+        assert chunks[-1]["usage"]==out["usage"] and chunks[-2]["choices"][0]["finish_reason"]=="stop"
+        print("PASS key rotation, JSON, SSE, usage, UI and API shared the same worker", flush=True)
+        wav = req("/v1/audio/speech", {"input":"你好，今天天气很好，我们一起去公园散步。","voice":"Tingting"})
+        assert wav[:4] == b"RIFF" and wav[8:12]==b"WAVE"
+        transcript = req("/v1/audio/transcriptions", multipart(wav),
+                         headers={"Content-Type":'multipart/form-data; boundary="local-check"'})
+        assert "公园" in transcript["text"]
+        print("PASS WAV synthesis, multipart upload and ASR", len(wav), transcript["text"], flush=True)
+        long = dict(chat, stream=True, max_tokens=1800,
+                    messages=[{"role":"user","content":"Count from 1 to 1000 one number per line."}])
+        res = req(CHAT,long,raw=True)
+        assert res.status==200 and b"assistant" in res.readline()
+        assert res.readline().strip()==b""
+        assert res.readline().startswith(b"data:")
+        res.close()
+        b.state(workers={}, tasks=[])
+        check_pid_gone(pid)
+        print("PASS disconnected request cancelled and worker reaped", flush=True)
+        b.send("pause")
+        b.wait(lambda e:e["event"]=="released")
+        req(CHAT,chat,status=503)
+        b.send("resume")
+        b.state(paused=False)
+        b.send("api",enabled=False)
+        b.wait(lambda e:e["event"]=="api" and not e["enabled"])
+        check_closed(port)
+        b.send("api",enabled=True,port=port)
+        evt = b.wait(lambda e:e["event"]=="api" and "key" in e)
+        assert evt.pop("key")!=key
+        req(status=401)
+        print("PASS pause, close port, reopen with a fresh key", flush=True)
+    finally:
+        b.close()
+    check_closed(port)
+    assert not list(home.rglob("*.wav"))
+    print("PASS EOF shut down the API and cleaned temporary files", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", type=Path, default=Path("dist/MicaRun.app"))
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="MicaRun HTTP ") as tmp:
+        test(args.app.resolve()/"Contents/Resources/engine", Path(tmp))

@@ -12,7 +12,7 @@ const prompts = [
   ["pen","润色文案","请在保留原意的基础上润色下面的文字，使它更清晰易读。\n\n"]
 ];
 const fresh = () => ({id:key(), history:[], draft:"", selected:"auto"});
-const tabs=["chat","asr","tts","models","queue"];
+const tabs=["chat","asr","tts","models","queue","api"];
 let route="chat", chats=[fresh()], chat=chats[0], version="", models=[], ready=false;
 let state={idle:120, preference:"balanced", pressure:"unknown", workers:{}, footprints:{}, tasks:[], installed:[]};
 let jobs=[], audioPlaying="", recording="", requesting="", recordStart=0, recordedFor={}, toastTimer, lastError="";
@@ -271,7 +271,7 @@ function updateQueue(){
       live?button("cancel","取消","x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
     }).join(""):'<div class="none">'+icon("queue",26)+'<p>还没有任务</p></div>';
 }
-const views={chat:chatView,asr:transcribe,tts:speechView,models:library,settings:settingsView,queue};
+const views={chat:chatView,asr:transcribe,tts:speechView,models:library,settings:settingsView,api:apiView,queue};
 function record(origin){
   if(recording){post("stopRecord");return;}
   if(requesting||state.paused)return;
@@ -312,6 +312,7 @@ const actions={
   export:()=>post("export",{id:speech.task.id}),goTts:()=>go("tts"),
   use:b=>{const m=modelBy(b.dataset.id);if(m.kind==="chat")chat.selected=m.id;go(m.kind);},
   ...modelActions,
+  ...apiActions,
   licenses:()=>post("licenses")
 };
 document.addEventListener("click",e=>{
@@ -323,17 +324,26 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="api")return receiveAPI(e);
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
     ready=true;version=e.version;models=e.models;
+    // The scheduler can publish its first state before the registry arrives.
+    if(route==="chat")chatView();
+    else if(route==="models")library();
+    else if(route==="api")apiView();
+    else if(route==="settings")settingsView();
     post("status");shell();return;
   }
   if(type==="state"){
     const changed=state.paused!==e.paused || state.installed.join()!==e.installed.join();
+    const modelChanged=state.warm!==e.warm;
+    if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
     if(changed && route==="chat")chatView();
     if(changed && route==="asr")transcribe();
-    if(changed && route==="models")library();
+    if((changed||modelChanged) && route==="models")library();
+    if(changed && route==="api")apiView();
     if(changed && route==="tts")syncSpeech();
     shell();return;
   }
