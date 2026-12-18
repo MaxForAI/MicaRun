@@ -1,0 +1,16 @@
+.build/
+dist/
+.venv/
+__pycache__/
+*.py[co]
+.DS_Store
+.swiftpm/
+*.dmg
+*.safetensors
+*.gguf
+*.wav
+*.aiff
+*.mlmodelc
+.env
+*.key
+*.pem
