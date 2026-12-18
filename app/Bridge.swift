@@ -1,0 +1,72 @@
+import Foundation
+import Darwin
+
+typealias Message = [String: Any]
+
+/// The UI speaks over private pipes. stdout is strictly UTF-8 JSON Lines.
+final class Bridge {
+    private let queue = DispatchQueue(label: "app.micarun.input")
+    private let pipe = Pipe()
+    private let output = Pipe()
+    private let process = Process()
+    private var closed = false
+    var receive: ((Message) -> Void)?
+    var exited: ((Int32) -> Void)?
+
+    func start(at engine: URL, cache: URL) throws {
+        signal(SIGPIPE, SIG_IGN)
+        process.executableURL = engine.appendingPathComponent("python/bin/python3.13")
+        process.arguments = ["-I", "-B", "-u", engine.appendingPathComponent("launch.py").path,
+                             "--temp", cache.path]
+        process.currentDirectoryURL = cache
+        process.environment = [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(),
+            "LANG": "en_US.UTF-8", "TMPDIR": cache.path + "/"
+        ]
+        process.standardInput = pipe
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] process in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.closed else { return }
+                self.exited?(process.terminationStatus)
+            }
+        }
+        try process.run()
+        let reader = output.fileHandleForReading
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var buffer = Data()
+            while true {
+                let data = reader.availableData
+                if data.isEmpty { break }
+                buffer.append(data)
+                while let index = buffer.firstIndex(of: 10) {
+                    let line = buffer.prefix(upTo: index)
+                    buffer.removeSubrange(...index)
+                    if let msg = try? JSONSerialization.jsonObject(with: line) as? Message {
+                        DispatchQueue.main.async { [weak self] in self?.receive?(msg) }
+                    }
+                }
+            }
+        }
+    }
+
+    func send(_ message: Message) {
+        guard !closed, var payload = try? JSONSerialization.data(withJSONObject: message) else { return }
+        payload.append(10)
+        let data = payload
+        queue.async { [weak self] in
+            try? self?.pipe.fileHandleForWriting.write(contentsOf: data)
+        }
+    }
+
+    func close() {
+        guard !closed else { return }
+        closed = true
+        queue.sync { try? pipe.fileHandleForWriting.close() }
+        guard process.isRunning else { return }
+        let end = Date().addingTimeInterval(6)
+        while process.isRunning && Date() < end { Thread.sleep(forTimeInterval: 0.025) }
+        if process.isRunning { process.terminate() }
+    }
+}

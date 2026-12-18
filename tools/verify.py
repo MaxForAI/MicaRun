@@ -1,0 +1,58 @@
+"""Fail packaging for an unsupported architecture, OS, path, signature or model."""
+import argparse
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+from collections import Counter
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE / "runtime"))
+from micarun.catalog import read_catalog, valid
+
+
+def check_macho(file):
+    build = subprocess.check_output(["vtool", "-arch", "arm64", "-show-build", file], text=True)
+    target = re.search(r"minos\s+([\d.]+)", build)
+    if not target or tuple(map(int, target[1].split(".")[:2])) > (14, 0):
+        raise ValueError(f"Minimum OS too high or unknown: {file} {target}")
+    out = subprocess.check_output(["otool", "-arch", "arm64", "-l", file], text=True)
+    # LC_ID_DYLIB contains only the library's own name, never a runtime lookup.
+    for cmd in re.split(r"Load command \d+\n", out):
+        if not re.search(r"cmd LC_(LOAD.*DYLIB|RPATH|REEXPORT_DYLIB)\b", cmd):
+            continue
+        name = re.search(r"\b(?:name|path) (.*) \(offset", cmd)
+        if not name or not name[1].startswith(("@loader_path/","@rpath/","@executable_path/",
+                                               "/System/Library/","/usr/lib/")):
+            raise ValueError(f"Non-relocatable dependency in {file}: {cmd}")
+    return target[1]
+
+
+def verify(app):
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+    bundle = app / "Contents"
+    info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    engine = bundle / "Resources/engine"
+    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "python/bin/python3.13",
+                  *engine.rglob("*.so"), *engine.rglob("*.dylib")]
+    targets = Counter(check_macho(f) for f in components)
+    print("Mac targets", info["CFBundleShortVersionString"], "arm64", dict(targets))
+    registry = read_catalog(engine / "catalog.json")
+    for model in registry.values():
+        folder = engine / "models" / model["id"]
+        if model["bundled"]:
+            if not valid(model, folder):
+                raise ValueError(f"Corrupt bundled model: {model['id']}")
+            print("Model verified", model["id"], model["bytes"])
+        elif folder.exists():
+            raise ValueError("Optional model unexpectedly included")
+    for f in bundle.rglob("*"):
+        if f.is_symlink() or f.name in {".env", ".git", ".venv", "__pycache__", ".DS_Store"}:
+            raise ValueError(f"Unexpected file in application: {f}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("app", nargs="?", type=Path, default=BASE / "dist/MicaRun.app")
+    verify(parser.parse_args().app)

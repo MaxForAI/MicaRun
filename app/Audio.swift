@@ -1,0 +1,137 @@
+import AppKit
+import AVFoundation
+import UniformTypeIdentifiers
+
+final class Audio: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
+    private var recorder: AVAudioRecorder?
+    private var recordingID = ""
+    private var wantsRecording = false
+    private var player: AVAudioPlayer?
+    private var audio: [String: URL] = [:]
+    private let cache: URL
+    var send: ((Message) -> Void)?
+    var push: ((Message) -> Void)?
+
+    init(cache: URL) { self.cache = cache }
+
+    func register(_ item: Message) {
+        guard let id = item["id"] as? String, let path = item["path"] as? String else { return }
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        if url.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/") { audio[id] = url }
+    }
+
+    func filePanel(in window: NSWindow, id: String) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .wav, .mp3, .mpeg4Audio, .aiff]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "选择在本机转写的音频文件"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.audio[id] = url
+            self?.send?(["event":"file", "id":id, "name":url.lastPathComponent])
+        }
+    }
+
+    func submit(_ message: Message) {
+        var request = message
+        guard var args = message["args"] as? Message, let file = args["file"] as? String,
+              let url = audio[file] else {
+            send?(["event":"failed", "id":message["id"] as? String ?? "", "message":"请重新选择音频。"])
+            return
+        }
+        args["path"] = url.path
+        request["args"] = args
+        push?(request)
+    }
+
+    private func failure(_ description: String) {
+        send?(["event":"error","message":description])
+    }
+
+    func startRecording(_ id: String) {
+        guard recorder == nil && !wantsRecording else { return }
+        wantsRecording = true
+        recordingID = id
+        stopPlaying()
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self, self.wantsRecording, self.recordingID == id else { return }
+                self.wantsRecording = false
+                guard granted else {
+                    self.send?(["event":"recordStopped"])
+                    self.failure("麦克风不可用。可在系统设置的隐私与安全性中允许 MicaRun 使用麦克风，也可以导入音频。")
+                    return
+                }
+                let url = self.cache.appendingPathComponent(UUID().uuidString + ".m4a")
+                let format: [String: Any] = [AVFormatIDKey:kAudioFormatMPEG4AAC, AVSampleRateKey: 24000,
+                                             AVNumberOfChannelsKey:1, AVEncoderBitRateKey:64000]
+                do {
+                    self.recorder = try AVAudioRecorder(url: url, settings: format)
+                    self.recorder?.delegate = self
+                    guard self.recorder?.record(forDuration: 600) == true else { throw CocoaError(.fileWriteUnknown) }
+                    self.send?(["event":"recording", "id":id])
+                } catch {
+                    self.recorder = nil
+                    self.send?(["event":"recordStopped"])
+                    self.failure("无法开始录音。请检查麦克风设备后重试。")
+                }
+            }
+        }
+    }
+
+    func stopRecording(discard: Bool = false) {
+        wantsRecording = false
+        if discard { recordingID = "" }
+        if let recorder { recorder.stop() }
+        else { send?(["event":"recordStopped"]) }
+    }
+
+    func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+        let id = recordingID
+        self.recorder = nil
+        recordingID = ""
+        send?(["event":"recordStopped"])
+        guard !id.isEmpty else { return }
+        guard flag else { failure("录音没有保存，请重试。"); return }
+        audio[id] = recorder.url
+        send?(["event":"file", "id":id, "name":"麦克风录音.m4a", "recorded":true])
+    }
+
+    func play(_ id: String) {
+        stopPlaying()
+        guard let url = audio[id] else { failure("音频已失效，请重新合成。"); return }
+        do {
+            player = try AVAudioPlayer(contentsOf: url)
+            player?.delegate = self
+            guard player?.play() == true else { throw CocoaError(.fileReadUnknown) }
+            send?(["event":"playing","id":id])
+        } catch {
+            failure("音频播放失败，请检查输出设备。")
+        }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        if self.player === player { stopPlaying() }
+    }
+
+    func stopPlaying() {
+        player?.stop()
+        player = nil
+        send?(["event":"playing","id":""])
+    }
+
+    func export(_ id: String, in window: NSWindow) {
+        guard let url = audio[id], url.pathExtension == "wav" else { failure("没有可以保存的音频。"); return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.wav]
+        panel.nameFieldStringValue = "MicaRun.wav"
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let target = panel.url else { return }
+            do {
+                try Data(contentsOf: url, options: .mappedIfSafe).write(to: target, options: .atomic)
+                self?.send?(["event":"notice","message":"音频已保存"])
+            } catch { self?.failure("无法保存音频。") }
+        }
+    }
+}

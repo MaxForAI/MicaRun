@@ -2,6 +2,8 @@
 
 import argparse
 import importlib.metadata
+import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -39,12 +41,27 @@ def prepare(venv=None):
         launcher = Path(venv).resolve() / "bin/python"
         site = Path(venv).resolve() / f"lib/python{ABI}/site-packages"
     else:
-        subprocess.run([*uv, "python", "install", VERSION, "--no-bin"], check=True)
-        launcher = Path(subprocess.check_output(
-            [*uv, "python", "find", "--managed-python", VERSION], text=True).strip())
-        site = BUILD / "site"
+        find = [*uv, "python", "find", "--managed-python", VERSION]
+        installed = subprocess.run(find, text=True, capture_output=True)
+        if installed.returncode:
+            env = dict(os.environ, UV_PYTHON_INSTALL_DIR=str(BUILD / "cpython"))
+            subprocess.run([*uv, "python", "install", VERSION, "--no-bin"], check=True, env=env)
+            launcher = Path(subprocess.check_output(find, text=True, env=env).strip())
+        else:
+            launcher = Path(installed.stdout.strip())
+        site = BUILD / "site-mac14"
+        locks = (ROOT / "requirements.lock").read_text()
+        wheels = json.loads((ROOT / "tools/mlx_wheels.json").read_text())
+        for name, wheel in wheels.items():
+            if locked()[name] != wheel["version"]:
+                raise ValueError("Update tools/mlx_wheels.json with the lock")
+            # A plain pip install on a newer host silently raises the minimum OS.
+            locks = locks.replace(f"{name}=={wheel['version']}\n",
+                                  f"{name} @ {wheel['url']}#sha256={wheel['sha256']}\n")
+        resolved = BUILD / "mac14.lock"
+        resolved.write_text(locks)
         subprocess.run([*uv, "pip", "install", "--python", str(launcher), "--target", str(site),
-                        "--only-binary", ":all:", "--no-deps", "-r", str(ROOT / "requirements.lock")],
+                        "--only-binary", ":all:", "--no-deps", "-r", str(resolved)],
                        check=True)
     validate(site)
     py = launcher.resolve()
@@ -60,6 +77,9 @@ def prepare(venv=None):
         (target / "lib").mkdir()
         shutil.copy2(py, target / "bin/python3.13")
         shutil.copy2(lib / f"libpython{ABI}.dylib", target / "lib")
+        dylib = target / "lib" / f"libpython{ABI}.dylib"
+        subprocess.run(["install_name_tool", "-id", "@rpath/" + dylib.name, dylib], check=True)
+        subprocess.run(["codesign", "--force", "--sign", "-", dylib], check=True)
         shutil.copytree(lib / f"python{ABI}", std,
                         ignore=shutil.ignore_patterns("site-packages", "__pycache__", "*.pyc",
                                                      "ensurepip", "turtledemo", "idlelib"))

@@ -1,0 +1,87 @@
+// Only compiled into a local test build, never shipped.
+import AppKit
+import WebKit
+
+@MainActor
+final class UICheck {
+    let view: WKWebView
+    let output: URL
+    init(view:WKWebView, output:URL) { self.view=view; self.output=output }
+
+    func sleep(_ ms:Int = 250) async throws {
+        try await Task.sleep(nanoseconds:UInt64(ms)*1_000_000)
+    }
+    func js(_ code:String) async throws -> String {
+        let reply = try await view.evaluateJavaScript("String((()=>{" + code + "})())")
+        return reply as? String ?? ""
+    }
+
+    func perform(_ action:String) async throws {
+        _ = try await js(action)
+        try await sleep(150)
+    }
+
+    func expect(_ expression:String, tries:Int = 90) async throws {
+        for _ in 0..<tries {
+            if try await js("return !!(\(expression))") == "true" { return }
+            try await sleep(200)
+        }
+        let info = try await js("return document.body.innerText.slice(-490)")
+        throw NSError(domain:"Check failed",code:1,userInfo:[NSLocalizedDescriptionKey:expression + " :: " + info])
+    }
+
+    func snap(_ name:String) async throws {
+        try await sleep()
+        let image = try await view.takeSnapshot(configuration:nil)
+        let data = NSBitmapImageRep(data:image.tiffRepresentation!)!.representation(using:.png,properties:[:])!
+        try data.write(to:output.appendingPathComponent(name+".png"))
+        print("UI", name)
+    }
+
+    func start(){
+        Task { @MainActor in
+            do {
+                try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
+                try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                try await snap("home")
+                try await perform("document.querySelector('[data-preset]').click()")
+                try await expect("document.querySelector('#input').value.length>3")
+                try await perform("let a=$('input');a.value='中国的首都是哪里？请只回答城市名。';a.dispatchEvent(new Event('input'));$('send').click()")
+                try await expect("jobs[0]?.status==='done' && $('messages').innerText.includes('北京')")
+                try await snap("chat")
+                try await perform("document.querySelector('[data-route=tts]').click();let a=$('script');a.value='你好，今天天气很好，我们一起去公园散步。';a.dispatchEvent(new Event('input'));document.querySelector('[data-action=speak]').click()")
+                try await expect("speech.task?.status==='done'")
+                try await snap("speech")
+                try await perform("document.querySelector('[data-route=asr]').click();mica.receive({event:'file',id:speech.task.id,name:'普通话示例.wav'});$('language').value='zh';$('language').dispatchEvent(new Event('change'));document.querySelector('[data-action=transcribe]').click()")
+                try await expect("recognition.task?.status==='done' && recognition.task.text.includes('公园')")
+                try await snap("transcription")
+                try await perform("document.querySelector('[data-route=models]').click()")
+                try await snap("models")
+                try await perform("document.querySelector('[data-route=queue]').click()")
+                try await snap("activity")
+                try await perform("document.querySelector('[data-action=pause]').click()")
+                try await expect("state.paused && !state.releasing && state.receipt?.exited===1")
+                try await snap("paused")
+                try await perform("document.querySelector('[data-action=resume]').click()")
+                try await expect("!state.paused")
+                try await perform("$('settingsLink').click()")
+                try await snap("settings")
+                try await perform("mica.receive({event:'newChat'})")
+                try await expect("!!document.querySelector('.welcome')")
+                view.window?.setContentSize(NSSize(width:900,height:600))
+                view.window?.appearance = NSAppearance(named:.darkAqua)
+                try await sleep(600)
+                try await snap("compact")
+                try await expect("document.body.scrollWidth <= window.innerWidth && $('send').getBoundingClientRect().bottom<window.innerHeight")
+                try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                print("UI PASS")
+            } catch {
+                let reason = error.localizedDescription
+                print("UI FAIL",reason)
+                try? await snap("error")
+                try? reason.write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+            }
+            NSApp.terminate(nil)
+        }
+    }
+}
