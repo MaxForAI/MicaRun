@@ -4,16 +4,24 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 
 五个功能页都可切换模型。桌面和本地 API 分别保存偏好。支持多档精度的模型还可以单独选择 Auto 或固定精度，在本机生成低位副本。首轮对话与本机测速使用内置小模型。
 
-![语音合成中的模型选择](docs/images/speech-09.png)
+![VoxCPM2 流式朗读](docs/images/live-10.png)
+
+## 流式朗读
+
+在「语音合成」选择已安装的 VoxCPM2 或 Fish Audio，输入文字，点击「合成语音」。默认边生成边播放，无需安装播放器。遇到断续时，可以选择「先缓冲再播放」，或选择「仅生成 WAV」等整段生成后再试听。停止播放会保留生成任务，取消生成会同时停止声音。合成页的「详情」显示启动、校验、加载和推理耗时。
+
+「轻量推理」默认关闭。打开后，VoxCPM2 以 6 步代替 10 步，Fish 在内存中将主要计算层转为 4 位。只需已下载的原始文件，不另存权重。音色、断句和时长可能改变。详情见[实测与使用说明](docs/v0.10.0.md)。
+
+下一句可以复用刚加载的模型。内存压力上升、其他模型需要资源或用户暂停时，空闲语音进程会提前退出。[本地 API](docs/api.md#流式语音) 也可逐块返回 PCM。系统声音继续在生成完成后试听。
 
 ## 安装与试用
 
-1. 打开 `dist/MicaRun-0.9.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
+1. 打开 `dist/MicaRun-0.10.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
 2. 完整版内置 Qwen3 0.6B 4 位和 Whisper Base。首次启动默认实测 40 个 token，自动模式首轮直接用内置模型对话。可以跳过测速，稍后到模型库重测。推荐会结合实际吞吐、内存余量、当前压力和磁盘空间。模型库的下载都需要确认。
 3. 在「语音合成」中输入中英文，生成、试听或保存 WAV。默认使用 macOS 系统声音。切换「合成模型」可下载 VoxCPM2 或 Fish Audio 并填写声音描述，切换时保留文稿。在「语音转写」中导入音频或主动录音，复制文本或导出 SRT。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。
 4. 「视频分析」可分别选择 Apple Vision 文字识别版本和音轨转写模型。支持 MOV、MP4、M4V，限制为 4 GiB、30 分钟、120 个采样点。可搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
 5. 「视频生成」提供 [FastMetal 1.3B QAD 和 FastWan 2.1](docs/video-generation.md)。任选一个下载或导入后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。本机另有已预装视频权重、三个对话版本和 Whisper 的 `dist/offline/MicaRun.app`，可直接离线使用。
-6. 在「运行状态」查看模型、压力、内存、降档和恢复事件。空闲默认 120 秒卸载，设置中可调整。系统压力导致的自动让出可以恢复。手动「暂停并释放」会取消所有在途和排队任务，并核验进程退出。恢复接单后，已取消的任务需重新提交。
+6. 在「运行状态」查看模型、压力、内存、降档和恢复事件。文本模型默认空闲 120 秒卸载，流式语音最多等待 30 秒。设置中选「每次用完」可关闭复用。系统压力导致的自动让出可以恢复。手动「暂停并释放」会取消所有在途和排队任务，并核验进程退出。恢复接单后，已取消的任务需重新提交。
 7. 需要客户端接入时可手动开启[本地 API](docs/api.md)。在「API 默认模型」里设置每项功能的默认值，也可在请求中用 `model` 临时指定。
 
 ### 切换模型
@@ -51,7 +59,8 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 | Whisper Base | 16 位、Q8_0、Q5_0，在转写开始时选择 |
 | FastMetal | 8 位或最后一步的 16 层前馈使用 6 位 |
 | 系统语音与 Apple Vision | 由 macOS 管理 |
-| VoxCPM2、Fish、其他 Whisper 与 FastWan | 使用各自已发布的固定档位 |
+| VoxCPM2 和 Fish | 模型库保留发布的源精度。可在「语音合成」单独启用轻量推理，Fish 使用临时混合 4 位，VoxCPM2 保持 4 位并减少扩散步数 |
+| 其他 Whisper 与 FastWan | 使用各自已发布的固定档位 |
 
 运行状态可以查看进程内存、预算、卸载倒计时和最近的让出记录。自动恢复仅限本次会话，神经语音保留已合成的整段，系统语音和转写从头重试，视频生成回到最近完成的阶段或去噪步。详见[本地量化实测](docs/v0.8.0.md)和[逐层精度对照](docs/precision-results.md)。
 
@@ -65,6 +74,7 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 
 ```sh
 make build       # 获取精确版本的权重、库与工具，编译，测试并组装 .app
+make playback-test  # 静音检查本机播放器，包括缓冲、停止和尾音
 make smoke       # 真实 MLX、Whisper、系统语音、并发、暂停与回收
 make video-test  # 自制短片、画面识别、自动让出与恢复、语音字幕
 make api-test    # 在随机回环端口检查鉴权、流式响应、音频和断连
@@ -85,6 +95,8 @@ make offline-test     # 子进程树禁止对外建立 IP 连接，检查四类�
 make full-dmg check-full-image
 
 # 独立可选测试
+make speech-stream-test PACK=/path/to/voxcpm2-4bit  # 在独立目录验证流式朗读、恢复、断连与回收
+make speech-latency PACK=/path/to/fish-s2-pro-8bit OUTPUT=.build/fish.json  # 中英文各三轮，BASELINE 可指定旧版应用
 make offline          # 将 0.6B 8 位和 4B 也预装至 dist/offline/MicaRun.app
 make elastic-test     # 真实 4B 进程内换层、压力让出、恢复及取消
 make video-model      # 仅开发复验需要，下载并校验 8.07 GB 视频权重
@@ -105,6 +117,7 @@ make reclaim-test     # 使用 ready-app 断网验证五个进程同时退出、
 - [版本计划与发布门槛](docs/plan.md)
 - [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
 - [模型库与桌面界面设计](docs/model-library-design.md)
+- [v0.10.0 流式语音、冷启动和连续朗读实测](docs/v0.10.0.md)
 - [v0.9.0 多模型切换、语音和视频实测](docs/v0.9.0.md)
 - [v0.8.0 逐模型精度、9B 本地量化和实测](docs/v0.8.0.md)
 - [v0.7.0 验收和复现](docs/v0.7.0.md)

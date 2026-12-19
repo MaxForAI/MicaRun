@@ -12,7 +12,8 @@
 | 模型目录与安装 | `resources/catalog.json`、`catalog.py`、`store.py` | 校验失败、取消、原子发布、重启、手动锁定 |
 | 推理引擎 | `runtime/worker.py`、`runtime/micarun/engines.py`、`native/VideoWorker.swift` | 中英文离线冒烟、格式错误、超时、断开和进程回收 |
 | 多模型路由与本机接口 | `runtime/micarun/routing.py`、`api_inputs.py`、`api_server.py`、`openapi.py` | `make api-test routing-test`，验证独立默认值、单次覆盖、未安装、接口发现和鉴权。`uv run tools/sdk_smoke.py` 可额外检查 Python 客户端与 OpenAPI 3.1 |
-| 语音合成与内存控制 | `runtime/speech.py`、`runtime/micarun/speech.py`、`voice_decode.py` | [可选模型测试](docs/v0.9.0.md)，用相同语音特征对照峰值与采样误差 |
+| 语音合成与内存控制 | `runtime/speech.py`、`runtime/micarun/speech.py`、`voice_load.py`、`voice_decode.py`、`fish_decode.py` | `make speech-test` 与 `make speech-stream-test`。用 `PACK` 指定已校验的本地模型目录，检查中断恢复、采样连续性、断连和空闲释放 |
+| 流式播放与计时 | `app/LiveSpeech.swift`、`app/Media.swift`、`tools/speech_latency.py` | `make playback-test` 静音检查播完与取消。参照[语音实测](docs/v0.10.0.md)分开记录首包、播放器首个有效信号与合成结束 |
 | 封包和核验 | `tools/stage.py`、`verify.py`、`dmg.sh`、`check_image.sh` | 完整包和标准包分别测试，检查第三方声明 |
 
 ## 新模型和新任务

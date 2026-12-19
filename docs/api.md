@@ -14,9 +14,9 @@
 - 访问 `GET /v1/models` 可读到当前已安装 ID、`kind` 和各项 `defaults`。默认值可指向已移除或尚未下载的版本。用 `data` 检查它是否可用。指定了缺失模型时会报告 404，不会偷偷换成别的模型。
 - 访问 `GET /v1/openapi.json` 可读取此实例的 OpenAPI 3.1 文档。各接口的 `model` 枚举按当前已安装模型生成。尚无该类模型时，该操作的 `x-micarun-ready` 为 `false`。下载、移除或更改默认值后可重新读取。
 - 成功的推理响应在 `X-MicaRun-Model` 中标明模型 ID。流式对话在发送首个事件时确定响应头。视频分析在成功转写音轨后还会返回 `audio_model` 和 `segments`。
-- `Server-Timing: queue;dur=12` 表示本次请求首次排队 12 毫秒。视频分析会合计画面和字幕两个任务的首次排队时间。中途让出、恢复和模型加载不计入该数字。首次排队超过 60 秒会返回 503，内存恢复后可重试同一模型。
+- `Server-Timing: queue;dur=12` 表示本次请求首次排队 12 毫秒。视频分析会合计画面和字幕两个任务的首次排队时间。中途让出、恢复和模型加载不计入该数字。首次排队超过 60 秒会返回 503。语音合成同一时刻只运行一个请求，即使切换了默认模型也要等前面的请求结束。批量合成长文时可按顺序提交，或等通道空闲后重试明确收到排队超时的请求。
 
-模型库中的逐模型精度偏好作用于桌面请求。API 调用指定模型 ID 时延续原有约定，读取对应源模型。桌面创建的低位副本不作为新的 API 模型 ID 对外提供。客户端无法经由接口触发模型下载、量化或移除。
+模型库中的逐模型精度偏好作用于桌面请求。API 调用指定模型 ID 时延续原有约定，读取对应源模型。桌面创建的低位副本不作为新的 API 模型 ID 对外提供。客户端无法经由接口下载、移除模型或创建持久化的量化副本。Fish 的 `lightweight` 选项仅对当前语音进程中的权重生效。
 
 ## 快速验证
 
@@ -67,6 +67,33 @@ curl -fsS "$base/audio/speech" \
 | `voxcpm2-4bit` | 通过 `instructions` 指定语速，`speed` 只能为 1 |
 | `fish-s2-pro-8bit` | `instructions` 会作为[行内语气标记](https://huggingface.co/fishaudio/s2-pro#fine-grained-inline-control)放在每个片段开头。正文还可直接写 `[laughing]` 等标记。可使用 `speed`，改变播放速度会改变音高。请先阅读 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) |
 
+神经语音还支持布尔参数 `lightweight`，默认 `false`，对完整 WAV 和流式 PCM 都有效。开启后，VoxCPM2 使用 6 个扩散步，Fish 在内存中临时将两组自回归网络的线性层转换到 4 位。已下载的文件保持不变。该选项可减少计算量，也可能改变音色、断句和时长。Fish 在两种模式间切换要重新加载，macOS 系统声音不支持开启此参数。桌面端和 API 示例中的勾选项各自独立，客户端应在每个请求里明确指定所需模式。
+
+### 流式语音
+
+`POST /v1/audio/speech` 默认返回完整的 `audio/wav` 文件。设 `response_format` 为 `pcm` 或传入布尔值 `stream: true`，收到首批采样即可开始播放。若两个字段都传入，只允许 `pcm` 配 `true`、`wav` 配 `false`。在应用的「本地 API → 调用示例 → 语音合成」选择「流式 PCM」可复制命令。
+
+```sh
+curl -fsS --no-buffer "$base/audio/speech" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"voxcpm2-4bit","input":"窗外的雨停了，我们沿着小路慢慢走吧。","response_format":"pcm","lightweight":true}' \
+  -D - -o "$voice_dir/speech.pcm"
+```
+
+客户端先检查 HTTP 状态和 `Content-Type: audio/pcm`，再按 `X-MicaRun-Sample-Rate` 指定的采样率读取单声道、有符号 16 位小端 PCM。响应没有 WAV 文件头。网络块边界可能落在两个字节之间，读到奇数字节时保留末字节并与下一块拼接。按到达顺序播放，遇到生成速度低于实时速度的模型，可多缓冲几块。无需在数据间插入静音。
+
+| 模型 | 采样率 | 数据何时开始返回 |
+|---|---:|---|
+| VoxCPM2 | 48,000 Hz | 第一批语音特征解码后 |
+| Fish Audio S2 Pro | 44,100 Hz | 第一批声码器帧解码后 |
+| macOS 系统声音 | 24,000 Hz | 系统完成整段合成及格式转换后 |
+
+`X-MicaRun-Model` 给出实际模型，`Server-Timing` 记录排队时间。首块之前失败会返回 JSON 错误。一旦开始发音频，中途失败会关闭连接，HTTP/1.1 分块响应缺少正常结束块。客户端应把这种情况标记为未完成。不要把二进制内容解析成对话的 SSE。断开连接会取消在途合成，持续不读取也会触发超时或缓冲上限。
+
+流式神经语音可与下一次请求复用同一模型进程，空闲最长 30 秒。开启「每次用完」或发生内存压力时会释放。若要收到完整文件，继续使用 `wav`。需要边听边存时，桌面端会保留同一批采样组成的 WAV。HTTP 的 PCM 调用可由客户端将收到的采样写入文件。
+
+使用 OpenAI Python SDK 时，调用 `audio.speech.with_streaming_response.create(..., response_format="pcm")`，在响应上下文内用 `iter_bytes()` 依次取出数据。用 `extra_body={"lightweight": True}` 可以开启轻量推理。请将 `base_url` 指向应用提供的本机地址，并使用当前会话的本地密钥。[客户端验收脚本](../tools/sdk_smoke.py)包含从建立连接、读取采样率到比对同一段 WAV 的完整示例。
+
 ### 视频分析和生成
 
 两个视频接口是 MicaRun 扩展，均同步返回结果。示例会用两种视频模型中的 FastMetal 生成一段无声短片，再切到第二版文字识别。分析自己的有声视频时可将 `audio=false` 换成 `audio=true` 和 `audio_model=whisper-base` 两个表单字段。
@@ -88,7 +115,7 @@ curl -fsS "$base/videos/analysis" \
 | GET /v1/models | 列出本机可用的 chat、tts、asr、video、generate 模型和默认值。视频字幕使用 asr 模型，默认值见 `defaults.videoAsr` |
 | GET /v1/openapi.json | 读取当前可用模型、字段和接口说明 |
 | POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 auto、qwen3-06-4bit 或已安装的可选 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
-| POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。仅返回 WAV。不同模型的限制见上表 |
+| POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。默认返回 WAV，流式 PCM 用 `response_format="pcm"` 或 `stream=true`。神经语音可加 `lightweight=true`。不同模型的限制见上表 |
 | POST /v1/audio/transcriptions | multipart/form-data。model 可选 `whisper-tiny`、`whisper-base`、`whisper-small`、`whisper-large-v3-turbo-q5`。file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回文本与实际模型 ID |
 | POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
