@@ -11,7 +11,7 @@ from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
 from .precision import WHISPER, VIDEO
 from .machine import MIB
-from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, plan, validate
+from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
 
 
 class Controller:
@@ -278,6 +278,8 @@ class Controller:
             if job.cancel.is_set():
                 raise Cancelled
             result = self.engines.run(job, progress)
+            if job.kind == "chat" and job.reloads:
+                result["reloads"] = job.reloads
         except Cancelled:
             status = "cancelled"
         except Advance:
@@ -330,7 +332,8 @@ class Controller:
                 job.resumed += 1
                 job.requeued = time.monotonic()
                 job.yield_requested.clear()
-                job.stage = (f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
+                job.stage = (f"保留 {job.cursor} 个 token，切换至 {job.next_bits} 位" if job.next_bits
+                             else f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
                              else f"已完成 {job.cursor} 帧，等待资源" if job.kind=="video"
                              else f"已让出内存，等待{label(job.cursor)}" if job.kind=="generate"
                              else "已释放内存，等待重试")
@@ -382,7 +385,14 @@ class Controller:
                             for k,j in self.busy.items() if k != "chat")
                 cap_room = self.cap - other - max(job.charge,footprints.get("chat") or 0)
                 free = min(available,cap_room) if available is not None else None
-                policy(job, pressure, free, now)
+                current = (getattr(engine, "precision", None) or {}).get("level", 0)
+                target = lighter_copy(job,self.engines.models[job.args["model"]],pressure,free,current,now)
+                if target:
+                    job.next_bits = target
+                    job.stage = f"正在退出并切换至 {target} 位"
+                    job.yield_requested.set()
+                else:
+                    policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
             timeout = self.wait_seconds * (10 if task.resumed or task.advancing else 1)
             if now-(task.requeued or task.created) > timeout:
@@ -390,8 +400,8 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", message="排队超时 · " + task.stage)
                 continue
-            if task.resumed and (pressure in ("warning","critical") or
-                                 any(j.yield_requested.is_set() for j in self.busy.values())):
+            if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
+                                 or any(j.yield_requested.is_set() for j in self.busy.values())):
                 continue
             if task.background and any(not t.background and t.kind not in self.busy
                                             for t in self.queue):
@@ -420,7 +430,17 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", message=decision.reason)
                 continue
+            previous_bits = task.bits
             task.bits = decision.bits
+            changed_copy = (task.kind == "chat" and task.resumed and previous_bits
+                            and decision.bits != previous_bits)
+            if changed_copy:
+                change = dict(model=decision.model, beforeBits=previous_bits,
+                              afterBits=decision.bits, cursor=task.cursor)
+                task.reloads.append(change)
+                self.history.append(dict(kind=task.kind, event="reload", **change))
+            task.next_bits = 0
+            task.pressure_since = 0
             if task.kind == "chat":
                 task.args["model"] = decision.model
                 task.adaptive = (task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
@@ -439,7 +459,10 @@ class Controller:
                 task.advancing = False
             elif task.resumed:
                 self.history.append(dict(kind=task.kind, event="resume", cursor=task.cursor))
-                self._send(task, "stage", label="资源已恢复，正在继续", resumed=task.resumed, cursor=task.cursor)
+                resume = (f"已切换到 {task.bits} 位，正在恢复上下文"
+                          if changed_copy else "资源已恢复，正在继续")
+                self._send(task,"stage",label=resume,resumed=task.resumed,
+                           cursor=task.cursor,bits=task.bits)
             else:
                 self._send(task, "started", choice=decision.reason, model=decision.model, bits=task.bits,
                            waitMs=round((now-task.created)*1000))

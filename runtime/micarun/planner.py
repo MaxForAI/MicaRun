@@ -120,6 +120,9 @@ class Task:
     bits: int = 0
     percent: int = 0
     fixed_tail: bool = False
+    pressure_since: float = 0
+    next_bits: int = 0
+    reloads: list = field(default_factory=list)
 
     def discard(self):
         if self.checkpoint is not None:
@@ -139,7 +142,8 @@ class Task:
                 "running": bool(self.started), "charge": self.charge, "choice": self.choice,
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
                 "adaptive": self.adaptive, "finalBits": self.final_bits,
-                "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent}
+                "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent,
+                "nextBits": self.next_bits}
 
 
 @dataclass(frozen=True)
@@ -185,6 +189,10 @@ def profiles(job, model, pressure):
         return [source]
     if mode != "auto":
         return [int(mode)] if mode.isdigit() else [source]
+    # Limit a response to one optional full-model change. A severe pressure
+    # interruption later must not promote it back to its original size.
+    if job.next_bits or job.reloads:
+        return [job.next_bits or job.bits]
     cached = sorted((b for k,b in job.variants if k == key),reverse=True)
     if pressure != "warning":
         return [source,*cached]
@@ -203,6 +211,33 @@ def variant_cost(job, model, bits):
     # Keep the entire activation / KV allowance and a reserve for layout overhead.
     saved=max(0,model["bytes"]-size)
     return max(original//3, original - saved*9//10)
+
+
+def lighter_copy(job, row, pressure, free, level, now):
+    """Choose a prevalidated same-tokenizer checkpoint after sustained pressure."""
+    name = row["id"]
+    if (job.kind != "chat" or not job.bits or not job.cursor or job.next_bits or job.reloads
+            or job.precision_modes.get(name) != "auto" or job.yield_requested.is_set()):
+        return 0
+    urgent = free is not None and free < 768*MIB
+    if pressure != "warning" and not urgent:
+        job.pressure_since = 0
+        return 0
+    if not urgent:
+        # Give the cheap in-process adjustment a chance to work first.
+        if job.adaptive and not level:
+            return 0
+        job.pressure_since = job.pressure_since or now
+        if now-job.pressure_since < 3:
+            return 0
+    # A full change costs a cold start and a replay of the committed IDs.
+    # Ignore small savings and avoid promoting a 3-bit copy in balanced mode.
+    options = sorted((b for k,b in job.variants if k == name and b < job.bits
+                      and (b >= 4 or job.deep)),reverse=not job.deep)
+    for bits in options:
+        if variant_cost(job,row,bits) + 64*MIB <= job.charge:
+            return bits
+    return 0
 
 
 def plan(job, *, models, installed, preference, cap, available, pressure,

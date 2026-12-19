@@ -123,11 +123,16 @@ if __name__=="__main__":
     p.add_argument("--python",type=Path)
     p.add_argument("--model",default="auto")
     p.add_argument("--data",type=Path)
+    p.add_argument("--source",type=Path,help="Use this catalog model in the disposable library")
     p.add_argument("--output",type=Path)
     a=p.parse_args()
     root=a.engine.resolve()
     with tempfile.TemporaryDirectory() as tmp:
         home=Path(tmp)
+        if a.source:
+            from precision_smoke import clone
+            assert a.model==a.source.name and not a.data
+            clone(a.source.resolve(),home)
         if a.data:
             # Test weights in a separate tree. Never change a real settings file.
             from micarun.p14 import descriptor

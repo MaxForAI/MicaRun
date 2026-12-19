@@ -10,7 +10,7 @@ from micarun.elastic import ELASTIC_ID, NINE, policy
 from micarun.engines import RunError
 from micarun.machine import GIB, MIB
 from micarun.p14 import descriptor
-from micarun.planner import DEFAULT_MODEL, Task, plan, validate
+from micarun.planner import DEFAULT_MODEL, Task, lighter_copy, plan, profiles, validate
 from micarun.precision import PrecisionBank, WHISPER, VIDEO, modes, targets, Preparation
 from micarun.repack import layout, rewrite
 
@@ -190,7 +190,6 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=4).action,"run")
 
     def test_balanced_keeps_three_bit_last(self):
-        from micarun.planner import profiles
         job=Task("j","chat",dict(model=DEFAULT_MODEL),variants={(DEFAULT_MODEL,3):270_000_000},
                  precision_modes={DEFAULT_MODEL:"auto"})
         self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[4,3])
@@ -198,6 +197,54 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[3,4])
         job.precision_modes[DEFAULT_MODEL]="3"
         self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"normal"),[3])
+
+    def test_live_change_requires_sustained_warning_and_is_limited_to_one(self):
+        row=MODELS[NINE]
+        task=Task("j","chat",dict(model=NINE),adaptive=True,bits=8,cursor=12,
+                  charge=row["estimateMiB"]*MIB,precision_modes={NINE:"auto"},
+                  variants={(NINE,6):7_500_000_000,(NINE,4):5_100_000_000,
+                            (DEFAULT_MODEL,3):270_000_000})
+        self.assertFalse(lighter_copy(task,row,"warning",2*GIB,0,1))
+        self.assertFalse(lighter_copy(task,row,"warning",2*GIB,1,4))
+        self.assertFalse(lighter_copy(task,row,"normal",2*GIB,1,6))
+        self.assertFalse(lighter_copy(task,row,"warning",2*GIB,1,8))
+        self.assertFalse(lighter_copy(task,row,"warning",2*GIB,1,10))
+        self.assertEqual(lighter_copy(task,row,"warning",2*GIB,1,11),6)
+        task.deep=True
+        self.assertEqual(lighter_copy(task,row,"warning",2*GIB,1,12),4)
+        task.next_bits=6
+        self.assertEqual(profiles(task,row,"normal"),[6])
+        self.assertFalse(lighter_copy(task,row,"warning",500*MIB,1,13))
+        task.next_bits=0
+        task.reloads.append({"afterBits":6})
+        task.bits=6
+        self.assertFalse(lighter_copy(task,row,"warning",500*MIB,0,14))
+        self.assertEqual(profiles(task,row,"warning"),[6])
+
+    def test_live_change_excludes_unrelated_fixed_or_marginal_copies(self):
+        row=MODELS[NINE]
+        task=Task("j","chat",dict(model=NINE),bits=8,cursor=12,
+                  charge=row["estimateMiB"]*MIB,precision_modes={NINE:"auto"},
+                  variants={(DEFAULT_MODEL,6):345_000_000,(NINE,3):4_000_000_000})
+        def urgent():
+            return lighter_copy(task,row,"warning",500*MIB,0,1)
+        self.assertFalse(urgent())
+        task.deep=True
+        self.assertEqual(urgent(),3)
+        task.precision_modes.clear()
+        self.assertFalse(urgent())
+        task.precision_modes[NINE]="8"
+        self.assertFalse(urgent())
+        task.precision_modes[NINE]="auto"
+        task.variants={(NINE,6):row["bytes"]-32*MIB}
+        self.assertFalse(urgent())
+        task.variants={(NINE,4):5_100_000_000}
+        self.assertEqual(urgent(),4)
+        task.cursor=0
+        self.assertFalse(urgent())
+        task.cursor=1
+        task.yield_requested.set()
+        self.assertFalse(urgent())
 
     def test_35b_fixed_tiers_and_9b_hysteresis(self):
         for mode,level in (("source",0),("light",1),("compact",2)):
