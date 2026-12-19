@@ -95,7 +95,7 @@ class ElasticExperts:
                 "bits": 3 if level else 4, "layerCount": 40, "baseBits": 4, "scope": "experts"}
 
 
-def load_p14(folder, level=0):
+def trunk_and_ranks(folder):
     order = np.array(json.loads((folder/"order.json").read_text()))
     if order.shape != (40,256) or not np.all(np.sort(order,axis=1)==np.arange(256)):
         raise ValueError("Invalid P14 rank table")
@@ -109,6 +109,14 @@ def load_p14(folder, level=0):
     layers = model.model.layers
     if len(layers)!=40:
         raise ValueError("Unexpected P14 layer count")
+    tokenizer = load_tokenizer(folder,tokenizer_config_extra={"trust_remote_code":False,
+                                "local_files_only":True},eos_token_ids=config.get("eos_token_id"))
+    return model,tokenizer,ranks
+
+
+def load_p14(folder, level=0):
+    model,tokenizer,ranks = trunk_and_ranks(folder)
+    layers = model.model.layers
     floor = set(protected_order(40)[:(0,8,20)[level]])
     for i,layer in enumerate(layers):
         depth = 0 if i in floor else 1 if level else 2
@@ -116,6 +124,4 @@ def load_p14(folder, level=0):
         mx.clear_cache()
     model.eval()
     mx.eval(model.parameters())
-    tokenizer = load_tokenizer(folder,tokenizer_config_extra={"trust_remote_code":False,
-                                "local_files_only":True},eos_token_ids=config.get("eos_token_id"))
     return model,tokenizer,ElasticExperts(layers,level)
