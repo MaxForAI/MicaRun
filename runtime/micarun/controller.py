@@ -10,6 +10,7 @@ from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
+from .routing import updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
@@ -36,6 +37,7 @@ class Controller:
         self.deep = False
         self.adjust_pinned = False
         self.history = deque(maxlen=12)
+        self.routes = {}
         self.settings(settings or {})
         self.installed = self.discover()
         self.engines.changed = self._worker_changed
@@ -64,11 +66,15 @@ class Controller:
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
                 raise RunError("设置无效。")
+            try:
+                self.routes = updated_routes(self.engines.models, self.routes, config.get("routes", {}))
+            except ValueError as exc:
+                raise RunError("模型选择与任务类型不匹配。") from exc
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.adjust_pinned = adjust
             self.condition.notify_all()
             return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep,
-                    "adjustPinned": self.adjust_pinned}
+                    "adjustPinned": self.adjust_pinned, "routes": dict(self.routes)}
 
     def _read(self):
         pids = self.engines.pids()
@@ -88,6 +94,13 @@ class Controller:
                 pressure = "warning"
         return pids, footprints, available, pressure
 
+    def _asr_budget(self):
+        # A single foreground transcription slot is shared by the API and UI.
+        # Keep space for the larger configured default. Ignore missing files.
+        candidates = [WHISPER, self.routes.get("asr"), self.routes.get("api:asr")]
+        return max((self.engines.models[k]["estimateMiB"]*MIB for k in candidates
+                    if k in self.installed), default=0)
+
     def _snapshot(self):
         pids, footprints, available, pressure = self._read()
         chat = self.engines.chat
@@ -99,7 +112,8 @@ class Controller:
                     warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
-                    adjustPinned=self.adjust_pinned,
+                    asrReserve=self._asr_budget(),
+                    adjustPinned=self.adjust_pinned, routes=dict(self.routes),
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
@@ -131,7 +145,7 @@ class Controller:
             if not self.bank or type(model) is not str or type(bits) is not int:
                 raise RunError("请选择要移除的副本。")
             for job in [*self.queue, *self.busy.values()]:
-                if ((job.kind == "asr" and model == WHISPER)
+                if ((job.kind == "asr" and job.args["model"] == model)
                     or (job.kind == "chat" and job.args["model"] in (model, "auto"))
                     or (job.kind == "quantize" and job.args["model"] == model)):
                     raise RunError("此模型仍有任务，请稍后移除。")
@@ -175,6 +189,9 @@ class Controller:
             job.adaptive = desktop or self.adaptive and (chosen in ("auto", ELASTIC_ID)
                             or (self.adjust_pinned and job.sink is None and chosen in DENSE))
         if job.kind == "generate":
+            if job.args["model"] != VIDEO:
+                job.final_bits = 16
+                return
             mode = job.precision_modes.get(VIDEO, "auto")
             job.adaptive = mode == "auto" and job.args["adaptive"]
             job.fixed_tail = mode == "6"
@@ -347,6 +364,7 @@ class Controller:
                              else f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
                              else f"已完成 {job.cursor} 帧，等待资源" if job.kind=="video"
                              else f"已让出内存，等待{label(job.cursor)}" if job.kind=="generate"
+                             else f"保留 {job.cursor} 段语音，等待内存" if job.kind=="tts" and job.cursor
                              else "已释放内存，等待重试")
                 self.history.append(dict(kind=job.kind, event="yield", cursor=job.cursor))
                 self.queue.append(job)
@@ -375,7 +393,7 @@ class Controller:
                     or len(self.queue)>=20):
                 return False
             # Do not produce a file that cannot run even on an idle machine.
-            voice=self.engines.models[WHISPER]["estimateMiB"]*MIB
+            voice=self._asr_budget()
             charge=reservations(self.engines.models[name]).get("4")
             if not charge or charge+voice>self.cap:
                 return False
@@ -477,6 +495,7 @@ class Controller:
                 task.stage = "等待前台任务"
                 continue
             decision = plan(task, models=self.engines.models, installed=self.installed,
+                            asr_reserve=self._asr_budget(),
                             preference=self.preference, cap=self.cap, available=available,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
                             warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),

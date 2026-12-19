@@ -12,9 +12,8 @@ from .engines import RunError, TaskInterrupt, IntegrityError
 from .machine import MIB
 from .motion_spec import MODEL as VIDEO
 from .repack import INDEX, WEIGHTS
+from .routing import WHISPER
 
-
-WHISPER = "whisper-base"
 TEXT = {"qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct", "qwen3-8b-4bit",
         "qwen3-14b-4bit", NINE}
 RECIPE = 1
@@ -36,6 +35,8 @@ def modes(model):
         return ("auto","source","light","compact")
     if model["id"] == VIDEO:
         return ("auto","8","6")
+    if not targets(model):
+        return (str(model["bits"]),)
     optional=(ON_DEMAND,) if 4 in targets(model) else ()
     return ("auto",*optional,str(model["bits"]),*(str(b) for b in targets(model)))
 
@@ -65,8 +66,10 @@ def reservation(model, size=None):
 
 
 def reservations(model):
-    if not targets(model) or not model.get("estimateMiB"):
+    if not model.get("estimateMiB"):
         return {}
+    if not targets(model):
+        return {str(model["bits"]): reservation(model)} if model["kind"] in ("tts","asr") else {}
     result={str(model["bits"]):reservation(model)}
     for bits in targets(model):
         result[str(bits)]=reservation(model,estimate(model,bits))

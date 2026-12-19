@@ -2,10 +2,11 @@
 from pathlib import Path
 import shutil
 import tempfile
+import subprocess
 import uuid
 import threading
 
-from .catalog import Cancelled, expected_files, fetch_files, valid
+from .catalog import Cancelled, expected_files, fetch_files, valid, matches
 from .engines import RunError
 from .machine import MIB
 from .precision import ON_DEMAND, modes, targets, estimate
@@ -49,9 +50,32 @@ class Store:
 
     def _busy(self, name):
         c = self.control
-        return any((job.kind == "chat" and job.args["model"] == name) or
-                   (job.kind in ("generate","quantize") and name == job.args["model"])
+        return any(job.args.get("model") == name or
+                   (job.kind == "video" and job.args.get("audio") and job.args.get("audioModel") == name)
                    for job in [*c.queue, *c.busy.values()])
+
+    def _reuse_video(self, model, stage, cancel):
+        """Clone exact shared components locally. Removal of either pack remains safe."""
+        c = self.control
+        with c.condition:
+            peers = [(c.engines.models[k], c.engines.paths[k]) for k in c.installed
+                     if c.engines.models[k]["kind"] == "generate"]
+        for other, source in peers:
+            if not expected_files(other, source):
+                continue
+            for spec in model["files"]:
+                if cancel.is_set():
+                    raise Cancelled
+                name = spec["name"]
+                if (not spec.get("sha256") or (stage/name).exists() or not any(
+                        spec["sha256"] == item.get("sha256") and name == item["name"]
+                        for item in other["files"])):
+                    continue
+                if matches(source/name, spec, cancel=cancel):
+                    stage.mkdir(mode=0o700, exist_ok=True)
+                    # Clone on APFS only. The regular installer verifies every file.
+                    subprocess.run(["/bin/cp","-c",str(source/name),str(stage/name)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _intent(self, model, request):
         if request is None:
@@ -85,7 +109,7 @@ class Store:
                 raise RunError("该模型只支持导入本地权重。")
         elif sources is not None:
             if (type(sources) is not dict or type(sources.get("model")) is not str
-                    or model["kind"] != "chat"):
+                    or model["kind"] not in ("chat", "tts", "asr")):
                 raise RunError("该模型不支持本地导入。")
             folder = Path(sources["model"])
             if not folder.is_absolute() or folder.is_symlink() or not folder.is_dir():
@@ -116,8 +140,8 @@ class Store:
         name = model["id"]
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
 
-        if model["kind"] == "generate":
-            message = "视频生成模型已就绪，可在「视频生成」中试用。"
+        if model["kind"] != "chat":
+            message = model["title"] + " 已就绪，可在功能页和本地 API 中选择。"
 
         def progress(n, total):
             with c.condition:
@@ -139,6 +163,8 @@ class Store:
                     from .p14 import copy_sources
                     copy_sources(model,stage,progress,cancel,{"model":Path(sources["model"])})
                 else:
+                    if model["kind"] == "generate":
+                        self._reuse_video(model, stage, cancel)
                     self.fetch(model, stage, progress, cancel)
                 if not valid(model, stage, cancel=cancel):
                     raise RuntimeError("文件校验失败，安装未完成，源文件未改变。")

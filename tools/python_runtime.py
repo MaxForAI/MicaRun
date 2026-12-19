@@ -34,6 +34,33 @@ def validate(site):
         raise SystemExit(f"Unexpected dependencies: {sorted(diff)}")
 
 
+def validate_speech_runtime(site):
+    """The runtime must be self-contained, including the upstream license notice."""
+    license_file = f"mlx_audio-{locked()['mlx-audio']}.dist-info/licenses/LICENSE"
+    for name in ("mlx_audio/tts/models/voxcpm2/voxcpm2.py",
+                 "mlx_audio/tts/models/fish_qwen3_omni/fish_speech.py",
+                 "mlx_audio/codec/models/fish_s1_dac/fish_s1_dac.py", license_file):
+        if not (site / name).is_file() or (site / name).stat().st_size == 0:
+            raise ValueError(f"Missing speech component {name}")
+
+
+def speech_runtime(site):
+    """Ship just the local MLX Audio speech paths used by our isolated worker."""
+    audio = site / "mlx_audio"
+    # Upstream imports a dozen unrelated codecs at package import time. Their
+    # optional DSP, microphone and server dependencies aren't used for WAV output.
+    # Keep upstream model files intact, including the MIT license in dist-info.
+    for root, keep in [("codec/models", {"fish_s1_dac"}),
+                       ("tts/models", {"fish_qwen3_omni", "voxcpm2"})]:
+        for child in (audio / root).iterdir():
+            if child.is_dir() and child.name not in keep:
+                shutil.rmtree(child)
+    for name in ("codec", "codec/models"):
+        (audio / name / "__init__.py").write_text(
+            '"""MicaRun local build. Import the Fish DAC submodule directly."""\n')
+    validate_speech_runtime(site)
+
+
 def prepare(venv=None):
     BUILD.mkdir(exist_ok=True)
     uv = ["uv", "--cache-dir", str(BUILD / "uv-cache")]
@@ -98,6 +125,7 @@ build_time_vars = {
         shutil.copytree(site, std / "site-packages",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "_virtualenv.*",
                                                      "bin", ".lock", ".git", "CACHEDIR.TAG"))
+        speech_runtime(std / "site-packages")
         # Do not copy venv bootstrapping hooks, launchers or editable project references.
         if any((std / "site-packages").glob("*.pth")):
             raise SystemExit("Unexpected .pth hook")

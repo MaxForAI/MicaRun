@@ -1,5 +1,5 @@
 "use strict";
-const motionModel="fastmetal-1-3b-qad";
+const fastMetal="fastmetal-1-3b-qad";
 const formats=[
   ["quick","预览 · 320 × 176 · 17 帧"],
   ["standard","标准 · 448 × 256 · 33 帧"],
@@ -13,8 +13,9 @@ const scenes=[
 ];
 const motion={prompt:"",seed:"42",profile:"standard",adaptive:true,task:null,clips:[],selected:0};
 function motionView(){
-  const mode=packInfo(motionModel).mode||"auto";
-  panel(detailBar("从文字生成短片","FastMetal 1.3B QAD · 本地生成无声 MP4，16 帧 / 秒。可同时使用对话和语音。")+
+  const motionModel=current("generate"), mode=packInfo(motionModel).mode||"auto";
+  panel(detailBar("从文字生成短片","本地生成无声 MP4，每秒 16 帧。可以同时使用对话和语音。")+
+    '<section class="box controls modelPanel">'+modelField("generate",!!running(motion.task))+'</section>'+
     `<section class="box motionInput">
        <div class="row motionHead"><strong>画面描述</strong><span class="spacer"></span><small>试试</small>
        ${scenes.map(([label],i)=>button("scene",label,"","flat",`data-i="${i}"`)).join("")}</div>
@@ -23,9 +24,10 @@ function motionView(){
        <label>种子 <input type="text" id="motionSeed" inputmode="numeric" maxlength="10" aria-label="随机种子"></label>
        <span class="spacer"></span><small id="motionCount"></small></div>
     </section>
-    <label class="tailSetting"><input type="checkbox" id="motionAdaptive">${mode==="auto"?"Auto 可在最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。":"模型库已指定"+(mode==="6"?"末步局部 6 位":"保持 8 位")+"。"} </label>
+    <label class="tailSetting" ${motionModel===fastMetal?"":"hidden"}><input type="checkbox" id="motionAdaptive">${mode==="auto"?"Auto 可在最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。":"模型库已指定"+(mode==="6"?"末步局部 6 位":"保持 8 位")+"。"} </label>
     <div id="motionAction"></div><div id="motionResult"></div>
     <p class="description motionNote">${icon("lock",13)} 提示词和视频留在本机。自动让出时保留已完成的步骤，手动停止会清除进度。请在退出应用前保存成片。</p>`);
+  bindModels(motionView);
   const text=$("motionText"), seed=$("motionSeed"), profile=$("motionFormat");
   text.value=motion.prompt;
   seed.value=motion.seed;
@@ -40,19 +42,21 @@ function motionView(){
 function motionParams(){
   const seed=Number(motion.seed);
   if(!/^\d{1,10}$/.test(motion.seed)||seed>4294967295||!motion.prompt.trim())return null;
-  return {seed,prompt:motion.prompt.trim(),profile:motion.profile,adaptive:motion.adaptive};
+  const model=current("generate");
+  return {model,seed,prompt:motion.prompt.trim(),profile:motion.profile,adaptive:model===fastMetal&&motion.adaptive};
 }
 function syncMotion(){
   if(!$("motionAction"))return;
+  const motionModel=current("generate");
   const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
   const busy=!!running(t);
-  for(const id of ["motionSeed","motionFormat","motionText","motionAdaptive"])$(id).disabled=busy;
+  for(const id of ["generateModel","motionSeed","motionFormat","motionText","motionAdaptive"])$(id).disabled=busy;
   if((packInfo(motionModel).mode||"auto")!=="auto")$("motionAdaptive").disabled=true;
   document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
   $("motionCount").textContent=motion.prompt.length+" / 1200";
   if(!has && m){
     $("motionAction").innerHTML='<div class="box controls">'+modelRow(m)+'</div>'+
-      '<p class="description">首次使用需要下载三组权重和分词器，约 '+mb(m.bytes)+'。安装后可离线运行。</p>';
+      '<p class="description">模型包共 '+mb(m.bytes)+'，自动复用已校验的编码器和解码器。安装后可离线运行。</p>';
     refreshProgress();return;
   }
   const row=state.tasks.find(r=>r.id===t?.id);
@@ -76,7 +80,7 @@ function showClip(){
       <div class="motionDetails">
         <strong>${t.width} × ${t.height} · ${t.duration.toFixed(1)} 秒</strong>
         <p>${t.frames} 帧 · 种子 ${t.seed} · 用时 ${(t.elapsedMs/1000).toFixed(1)} 秒${t.resumed?" · 已恢复 "+t.resumed+" 次":""}</p>
-        <p>MLX 峰值 ${mb(Math.max(...t.peaks))} · ${t.finalBits===6?"末步局部 6 位":"去噪 8 位"}</p>
+        <p>${esc(modelBy(t.model)?.title)} · MLX 峰值 ${mb(Math.max(...t.peaks))} · ${t.finalBits===6?"末步局部 6 位":"去噪 "+t.finalBits+" 位"}</p>
         <div class="row">${button("saveMovie","保存 MP4","download","control")}${button("reuseMovie","复用设置","","flat",running(motion.task)?"disabled":"")}</div>
       </div>
     </div>`+
@@ -105,7 +109,7 @@ const motionActions={
   scene:b=>{motion.prompt=scenes[b.dataset.i][1];$("motionText").value=motion.prompt;syncMotion();},
   makeMovie:()=>{
     const args=motionParams();
-    if(!args||running(motion.task))return;
+    if(!args||running(motion.task)||!usable(args.model))return;
     motion.task=submit("generate",args,{params:args,fraction:0},true);
     syncMotion();showClip();
   },
@@ -113,7 +117,8 @@ const motionActions={
   saveMovie:()=>post("export",{id:motion.clips[motion.selected].id}),
   lastMovie:b=>{motion.selected=Number(b.dataset.i);showClip();},
   reuseMovie:()=>{
-    const {prompt,seed,profile,adaptive}=motion.clips[motion.selected].params;
+    const {model,prompt,seed,profile,adaptive}=motion.clips[motion.selected].params;
+    remember("generate",model);
     Object.assign(motion,{prompt,seed:String(seed),profile,adaptive});motionView();
   }
 };

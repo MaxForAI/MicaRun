@@ -12,6 +12,7 @@ import wave
 
 from .catalog import Cancelled, valid
 from .language import has_han
+from .routing import SYSTEM
 
 DEVNULL = subprocess.DEVNULL
 
@@ -69,6 +70,29 @@ def remaining(cancel, deadline):
         raise Cancelled
     if time.monotonic() > deadline:
         raise RunError("本地任务超时，请缩短输入后重试。")
+
+
+def messages(proc, task):
+    deadline = time.monotonic()+1800
+    buffer = b""
+    while True:
+        remaining(task.cancel,deadline)
+        if task.yield_requested.is_set():
+            raise Yielded
+        if b"\n" not in buffer:
+            if not select.select([proc.stdout], [], [], .06)[0]:
+                continue
+            chunk = os.read(proc.stdout.fileno(), 65536)
+            if not chunk:
+                if buffer:
+                    raise RunError("本地引擎输出不完整。")
+                return
+            buffer += chunk
+            if len(buffer) > 512*1024:
+                raise RunError("本地引擎返回的数据包过大。")
+            continue
+        line, buffer = buffer.split(b"\n",1)
+        yield json.loads(line)
 
 
 def pcm_duration(audio):
@@ -301,13 +325,14 @@ class Engines:
         duration = self._convert(task, src, wav, 16000)
         if duration > 1800:
             raise RunError("单次最多转写 30 分钟，请分段处理。")
-        weights, folder = self.weights("whisper-base", task.bits)
+        name = task.args["model"]
+        weights, folder = self.weights(name, task.bits)
         if not valid(weights, folder, cancel=TaskInterrupt(task)):
             if weights.get("derived"):
                 raise RunError("本地语音副本校验失败，请切换到原始精度或移除后重新生成。")
-            raise IntegrityError("whisper-base")
+            raise IntegrityError(name)
         emit("stage", label="离线转写中")
-        model = folder / "ggml-base.bin"
+        model = folder / weights["files"][0]["name"]
         self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],
                           "-t", "4", "-ng", "-np", "-oj", "-of", str(work/"captions"), "-f", str(wav)],
                    max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
@@ -316,9 +341,12 @@ class Engines:
         text = "\n".join(segment["text"] for segment in segments)
         if not text:
             raise RunError("未识别到语音，请换一段更清晰的音频。")
-        return {"text": text, "segments": segments, "duration": duration, "model": "whisper-base", "bits": weights["bits"]}
+        return {"text": text, "segments": segments, "duration": duration, "model": name, "bits": weights["bits"]}
 
     def _tts(self, task, emit, work):
+        if task.args["model"] != SYSTEM:
+            from .speech import synthesize
+            return synthesize(self, task, emit, work)
         emit("stage", label="合成语音")
         text = task.args["text"]
         voice = task.args["voice"]
@@ -333,7 +361,8 @@ class Engines:
         duration = self._convert(task, aiff, wav, 24000)
         output = self.temp / (task.id + ".wav")
         wav.replace(output)
-        return {"path": str(output), "duration": duration, "voice": voice}
+        return {"path": str(output), "duration": duration, "voice": voice, "model": SYSTEM,
+                "sampleRate": 24000}
 
     def run(self, task, emit):
         if task.kind == "quantize":

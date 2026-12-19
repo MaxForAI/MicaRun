@@ -1,0 +1,46 @@
+.modelPanel{margin:0 0 15px}
+.tailSetting[hidden],.installPlan[hidden]{display:none}
+.switchMenu{position:relative;display:inline-flex;min-width:0;max-width:58%;flex:none}
+.switchMenu select{appearance:none;background:var(--control);padding:5px 32px 5px 11px;min-width:182px;max-width:min(318px,100%);text-overflow:ellipsis;border:1px solid var(--line);border-radius:7px}
+.switchMenu select:hover:not(:disabled){background:var(--selection)}
+.switchMenu svg{position:absolute;right:9px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--sub)}
+.pendingModel{border-top:1px solid var(--line)}
+.pendingModel .downloadRow{padding:10px 0 12px}
+.pendingModel .downloadRow>small{line-height:1.5;min-width:0}
+.apiTransfer{margin-top:11px}
+.model-source .flat{font-size:12px;padding:0 3px;min-height:20px}
+.voiceStyle{display:block;padding:13px 0 16px;border-top:1px solid var(--line)}
+.voiceStyle input{display:block;border:1px solid var(--edge);border-radius:7px;background:var(--canvas);padding:8px 10px;width:100%;margin-top:9px;user-select:text;-webkit-user-select:text;font-size:13px}
+.voiceStyle small{margin-left:5px}
+.voiceStyle input::placeholder{color:var(--muted)}
+#speechSettings .field{min-height:65px;padding:11px 0}
+#speechSettings .field:first-child strong{font-weight:600}
+#speakActions .done{display:inline-flex;align-items:center;gap:5px}
+#speakActions small{overflow-wrap:anywhere}
+#speakActions .row{row-gap:10px}
+.apiEndpoints{margin-top:11px}
+.apiEndpoints .field{min-height:64px;padding:11px 0}
+.apiEndpoints .switchMenu{width:min(294px,50%)}
+.apiEndpoints .switchMenu select{width:100%}
+.apiEndpoints .field p{margin-top:2px}
+.apiEndpoints code{font-size:11px}
+.apiEndpoints .field>div:first-child{overflow-wrap:anywhere}
+.apiHeading{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.apiHeading label{font-weight:400}
+.apiHeading select{font-size:12px;min-height:25px}
+.apiExampleRow{margin:10px 0;gap:6px;min-width:0}
+.apiExampleRow code{background:none;padding:0;word-break:break-all;-webkit-user-select:text;user-select:text;color:var(--sub)}
+.apiExampleRow .flat{color:var(--accent)}
+.apiHint{padding:0 2px}
+.apiHint code{font:12px/1.5 "SFMono-Regular",Menlo,monospace;-webkit-user-select:text;user-select:text}
+@media(max-width:980px){
+ .switchMenu select,.apiEndpoints .switchMenu select{min-width:155px;max-width:min(245px,100%)}
+ .modelPanel,.controls#speechSettings,.apiEndpoints{padding:0 15px}
+ .apiEndpoints .switchMenu{max-width:49%}
+ .apiEndpoints .switchMenu select{width:100%;max-width:100%}
+}
+@media(max-height:740px){
+ #script{height:clamp(94px,17vh,135px)}
+ #speechSettings .field{min-height:59px;padding:9px 0}
+ .modelPanel .field{min-height:55px;padding:9px 0}
+}

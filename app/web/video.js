@@ -36,12 +36,15 @@ function videoView(){
   const v=film,t=v.task,busy=movieBusy(),info=t?.info;
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const header=detailBar("视频分析","按时间采样画面，提取文字和分类标签。可同时把视频中的声音转成字幕。");
+  const selectors=`<section class="box controls modelPanel">${modelField("video",busy)}
+    ${modelField("videoAsr",busy||!v.audio)}${v.audio?modelInstall("videoAsr"):""}</section>`;
   const mark='<div class="audioicon">'+icon("video",32)+'</div>';
   if(!v.file){
-    panel(header+'<div class="box voicebox movie-empty">'+mark+'<h3>选择本机视频</h3>'+
+    panel(header+selectors+'<div class="box voicebox movie-empty">'+mark+'<h3>选择本机视频</h3>'+
       '<p>MP4、MOV、M4V · 最长 30 分钟 · 最大 4 GiB</p><div class="center">'+
       button("pickMovie","选择视频","folder","primary")+'</div></div>'+
       '<p class="description">画面识别使用 Apple Vision，音轨转写使用 Whisper。分析只在本机进行，原文件保持不变。</p>');
+    bindModels(videoView);
     return;
   }
   const meta=info?clockLabel(info.duration*1000)+" · 每 "+(+info.interval.toFixed(2))+" 秒采样 · "+
@@ -53,7 +56,7 @@ function videoView(){
     '</label><label><input type="checkbox" id="audioTrack" '+(v.audio?"checked":"")+' '+(busy?"disabled":"")+
     '> 转写音轨</label><div class="spacer"></div>'+
     (busy?button("stopMovie","停止分析","stop","control"):
-     button("runMovie",t?"重新分析":"开始分析","play","primary",state.paused||!ready?"disabled":""))+'</div></div>';
+     button("runMovie",t?"重新分析":"开始分析","play","primary",state.paused||!ready||v.audio&&!usable(current("videoAsr"))?"disabled":""))+'</div></div>';
   const status='<div class="movieStatus"><div id="movieStatus" role="status">'+esc(movieNote())+
     '</div><div id="movieTrack" class="track"><i id="movieProgress"></i></div></div>';
   const tools='<div class="row movieTools"><div class="segments">'+
@@ -64,11 +67,12 @@ function videoView(){
     button("report","导出报告","download","flat",'id="movieReport"')+
     button("movieChat","发到对话","chat","flat",'id="movieChat"')+'</div>';
   const search='<input type="search" id="movieSearch" aria-label="搜索分析结果" placeholder="搜索画面文字、标签或字幕" value="'+esc(v.query)+'">';
-  panel(header+picker+(t?status+tools+search+'<div class="box movieResults" id="movieResults"></div>':
+  panel(header+selectors+picker+(t?status+tools+search+'<div class="box movieResults" id="movieResults"></div>':
     '<p class="description">最多分析 120 个画面。较长的视频会自动加大采样间隔，优先为对话和转写保留内存。</p>'));
+  bindModels(videoView);
   $("step").disabled=!!busy;
   $("step").onchange=e=>v.step=Number(e.target.value);
-  $("audioTrack").onchange=e=>v.audio=e.target.checked;
+  $("audioTrack").onchange=e=>{v.audio=e.target.checked;videoView();};
   if(t){
     $("movieSearch").oninput=e=>{v.query=e.target.value;paintFrames();};
     paintFrames();movieStats();
@@ -108,7 +112,7 @@ function paintFrames(add=null){
 
 function movieReport(plain=false){
   const lines=[];
-  if(!plain)lines.push("# 视频分析",film.file.name.replace(/[\r\n]/g," ").replace(/[\\\x60*_[\]<>!#]/g,"\\$&"),"","## 画面","");
+  if(!plain)lines.push("# 视频分析",modelName(film.task.model)+(film.voice?" · "+modelName(film.voice.model):""),film.file.name.replace(/[\r\n]/g," ").replace(/[\\\x60*_[\]<>!#]/g,"\\$&"),"","## 画面","");
   for(const f of film.task.frames){
     const content=(f.text||"").replace(/\s+/g," ");
     const entry=clockLabel(f.timeMs)+" · "+content+" ["+f.tags.join(", ")+"]";
@@ -134,7 +138,7 @@ function movieEvent(t,e){
     if(route==="video")paintFrames(e);
   }
   if(e.event==="done"&&t===film.task&&t.audio==="ready"&&!state.paused){
-    film.voice=submit("asr",{file:t.id,language:"auto",simplified:true},{fromVideo:true},true);
+    film.voice=submit("asr",{model:t.asrId,file:t.id,language:"auto",simplified:true},{fromVideo:true},true);
   }
   if(route==="video"){
     if(["done","cancelled","failed"].includes(e.event))videoView();
@@ -153,11 +157,13 @@ function movieToChat(){
 const videoActions={
   pickMovie:()=>post("pickVideo",{id:key()}),
   runMovie:()=>{
-    if(!film.file||movieBusy())return;
+    if(!film.file||movieBusy()||film.audio&&!usable(current("videoAsr")))return;
     const previous=film.task;
     if(previous)previous.frames=[];
     film.voice=null;film.tab="frames";film.query="";
-    film.task=submit("video",{file:film.file.id,step:film.step,audio:film.audio},{frames:[]},true);
+    const asrId=current("videoAsr");
+    film.task=submit("video",{file:film.file.id,step:film.step,audio:film.audio,model:current("video"),
+      audioModel:asrId},{frames:[],asrId},true);
     videoView();
   },
   stopMovie:()=>post("cancel",{id:(running(film.task)?film.task:film.voice).id}),

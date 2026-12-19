@@ -112,6 +112,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         pressure?.resume()
         if CommandLine.arguments.contains("--models") { deliver(["event":"showModels"]) }
+        if CommandLine.arguments.contains("--tts") { deliver(["event":"showSpeech"]) }
         #if UI_CHECKS
         check?.start()
         #endif
@@ -186,6 +187,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             let folder = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/MicaRun/models")
             NSWorkspace.shared.activateFileViewerSelecting([folder])
+        case "fishLicense":
+            if let url = URL(string:"https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md") {
+                NSWorkspace.shared.open(url)
+            }
         case "licenses":
             NSWorkspace.shared.open(resources.appendingPathComponent("ThirdParty"))
         default: break
@@ -206,7 +211,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = "选择与模型库版本一致的 MLX 目录。应用只复制并校验清单中的文件。"
+        panel.message = "选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。"
         panel.prompt = "验证并导入"
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let folder = panel.url else { return }

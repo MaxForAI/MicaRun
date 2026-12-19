@@ -21,6 +21,17 @@ final class Bridge {
         #if UI_CHECKS
         let isolated = cache.appendingPathComponent("QA-data")
         process.arguments?.append(contentsOf:["--data",isolated.path])
+        if let packs = ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] {
+            let fm = FileManager.default
+            for path in packs.split(separator:":") {
+                let source = URL(fileURLWithPath:String(path), isDirectory:true)
+                let target = isolated.appendingPathComponent("models").appendingPathComponent(source.lastPathComponent)
+                try fm.createDirectory(at:target, withIntermediateDirectories:true)
+                for url in try fm.contentsOfDirectory(at:source, includingPropertiesForKeys:nil, options:.skipsHiddenFiles) {
+                    try fm.linkItem(at:url, to:target.appendingPathComponent(url.lastPathComponent))
+                }
+            }
+        }
         if let path = ProcessInfo.processInfo.environment["MICARUN_TEST_MOTION"] {
             let source = URL(fileURLWithPath:path, isDirectory:true)
             let target = isolated.appendingPathComponent("models/fastmetal-1-3b-qad")

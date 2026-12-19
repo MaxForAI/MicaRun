@@ -1,19 +1,22 @@
 "use strict";
+let apiInstall=null;
 let storeState={items:{}, transfer:null, error:"", failed:""};
 const packInfo = id=>state.precisionLibrary?.[id]||{choices:[],versions:{},estimates:{},damaged:[]};
+const fixedModel=m=>packInfo(m.id).choices.length===1;
 function selectedMode(m){
+  if(fixedModel(m))return String(m.bits);
   return packInfo(m.id).mode || (m.kind==="chat" && state.adaptive===false ?
     (m.localOnly?"source":String(m.bits)) : "auto");
 }
 function bitsLabel(m, bits){
   if(m.localOnly)return ({source:"完整",light:"轻量",compact:"极简"})[bits]||"2–4 位";
-  if(m.kind==="generate")return String(bits)==="6"?"末步局部 6 位":"8 位";
+  if(m.kind==="generate")return String(bits)==="6"?"末步局部 6 位":bits+" 位";
   if(m.kind==="asr" && String(bits)!=="16")return `Q${bits}_0`;
   return bits+" 位";
 }
 function modelLabel(id,actual){
   const m=modelBy(id);
-  if(!m)return id||"";
+  if(!m)return systemModel(id)?.title||id||"";
   const mode=selectedMode(m);
   const bits=actual!=null?(actual||m.bits):(["auto","auto4"].includes(mode)?m.bits:mode);
   return m.title+" · "+bitsLabel(m,bits);
@@ -48,11 +51,20 @@ function receiveStore(e){
     storeState.error=storeState.failed="";
   }
   if(e.result==="installed")planned.delete(e.name);
+  if(e.result&&apiInstall?.model===e.name){
+    const {slot,previous}=apiInstall;
+    apiInstall=null;
+    if(e.result==="installed"&&current(slot,true)===previous){
+      remember(slot,e.name,true);
+      apiTab=slot==="videoAsr"?"video":slot;
+      e.message=modelName(e.name)+" 已设为 API 默认模型";
+    }
+  }
   if(e.message)toast(e.message);
   if(e.result==="installed"||e.result==="removed")post("refreshProfile");
   renderProfile();
   if(route==="models")library();
-  if(route==="generate")syncMotion();
+  refreshModelControls();
 }
 function refreshProgress(){
   const f=storeState.transfer;
@@ -63,12 +75,13 @@ function refreshProgress(){
 }
 const planned=new Map();
 function planPicker(m,dialog=false){
+  if(!dialog&&fixedModel(m))return fixedLabel(m);
   const info=packInfo(m.id),value=planned.get(m.id)||selectedMode(m);
   const choices=info.choices.map(v=>`<option value="${v}" ${v===value?"selected":""}
     ${info.damaged.includes(v)?"disabled":""}>${esc(modeTitle(m,v).replace("生成…","量化"))}</option>`);
   const attrs=dialog?'id="installMode"':`id="plan-${m.id}" data-plan="${m.id}"`;
   return `<span class="precisionPicker"><select ${attrs} aria-label="安装 ${esc(m.title)} 的推理精度"
-    ${!info.choices.length||storeState.transfer?.name===m.id?"disabled":""}>${choices.join("")}</select>${icon("chevrons",14)}</span>`;
+    ${fixedModel(m)||!info.choices.length||storeState.transfer?.name===m.id?"disabled":""}>${choices.join("")}</select>${icon("chevrons",14)}</span>`;
 }
 function modeTitle(m,mode){
   const info=packInfo(m.id);
@@ -82,7 +95,11 @@ function modeTitle(m,mode){
   if(m.localOnly||m.kind==="generate")return title;
   return title+" · 原始";
 }
+function fixedLabel(m){
+  return '<span class="systemPrecision">'+esc(bitsLabel(m,m.bits))+' · 固定</span>';
+}
 function precisionPicker(m,locked=false){
+  if(fixedModel(m))return fixedLabel(m);
   const info=packInfo(m.id),current=selectedMode(m);
   const choices=info.choices.map(v=>`<option value="${v}" ${current===v?"selected":""}
     ${info.damaged.includes(v)||state.paused&&info.estimates[v]&&!info.versions[v]?"disabled":""}>${esc(modeTitle(m,v))}</option>`);
@@ -91,7 +108,7 @@ function precisionPicker(m,locked=false){
       ${icon("chevrons",14)}</div>`;
 }
 function actualPrecision(m){
-  const job=state.tasks.find(j=>j.kind===m.kind&&j.running&&(j.model===m.id||j.kind==="asr"));
+  const job=state.tasks.find(j=>j.kind===m.kind&&j.running&&j.model===m.id);
   if(m.kind==="chat"&&state.warm===m.id){
     const p=state.precision;
     const value=p?.level?(p.scope==="experts"?bitsLabel(m,p.level===2?"compact":"light"):`${state.warmBits} / ${p.bits} 位混合`):
@@ -119,7 +136,7 @@ function installedRow(m){
     const total=copies.reduce((sum,v)=>sum+versions[v],m.bytes);
     const list=kind==="asr"?copies.map(v=>bitsLabel(m,v)).join("、"):copies.join("、")+" 位";
     const details=copies.length?"副本 "+list+" · 共 "+mb(total):mb(m.bytes);
-    meta=type+" · "+(m.localOnly?"混合":"原始")+" "+m.bits+" 位 · "+details+(m.bundled?" · 内置":"");
+    meta=type+" · "+(fixedModel(m)?"":(m.localOnly?"混合":"原始")+" "+m.bits+" 位 · ")+details+(m.bundled?" · 内置":"");
   }
   const picker=system?'<span class="systemPrecision" title="精度由 macOS 决定">系统管理</span>':precisionPicker(m,!!q);
   const status=loaded?`<span class="loaded"><i class="dot"></i>${esc(loaded)}</span>`:"";
@@ -138,7 +155,8 @@ function modelRow(m){
   const managed=storeState.items[name]==="managed", attr=`data-id="${name}"`;
   const active=storeState.transfer?.name===name;
   const unavailable=storeState.transfer||state.paused||!ready;
-  let detail=(motion?"视频生成 · 8 位 · 含文字编码与视频解码":audio?"语音转写 · 多语种":
+  let detail=(motion?"视频生成 · 含文字编码与视频解码":audio?"语音转写 · 多语种":
+    name===voiceVox?"语音合成 · 声音描述 · 本地 MLX":name===voiceFish?"语音合成 · 研究及非商用许可":
     m.localOnly?"对话 · 2–4 位混合 · 需 P14 分片和分词器":
     `对话 · 原始 ${m.bits} 位${name==="qwen35-9b-8bit"?" · 仅文本":""}`);
   if(m.manualOnly&&!m.localOnly)detail+=" · 手动选用";
@@ -156,6 +174,11 @@ function modelRow(m){
     if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
     const action=m.localOnly?"导入":managed?"修复":storeState.failed===name?"重试":"下载";
     tools=`<small>${mb(m.bytes)}</small>`+button(m.localOnly?"importBank":"download",action,m.localOnly?"folder":"download","getModel",attr+(unavailable?" disabled":""));
+  }
+  if(["tts","asr","video"].includes(route)){
+    if(!m.bundled&&!active&&storeState.items[name]!=="external"&&storeState.failed!==name)
+      detail=managed?"模型文件有误，可重新下载。":"尚未安装。下载或导入后即可离线使用。";
+    return `<div class="downloadRow"><small>${detail}</small><div class="model-actions">${tools}</div></div>`;
   }
   const recommended=profile.recommended===name?'<span class="recommended">推荐</span>':"";
   const allowPlan=route==="models"&&!m.bundled&&storeState.items[name]!=="external";
@@ -224,7 +247,7 @@ function reservationRow(m,bits,automatic=false){
   const amount=charges?.[bits];
   if(!amount)return "";
   const range=automatic&&amount!==charges[m.bits]?` – ${mb(charges[m.bits])}`:"";
-  const voice=m.kind==="chat"?(modelBy("whisper-base")?.estimateMiB||0)*1048576:0;
+  const voice=m.kind==="chat"?(state.asrReserve??(modelBy("whisper-base")?.estimateMiB||0)*1048576):0;
   const insufficient=state.cap && amount+voice>state.cap;
   return `<div title="用于任务调度的估算值，实际占用请查看运行状态">推理内存预算<span>约 ${mb(amount)}${range}</span></div>`+
     (insufficient?`<div><small class="danger">当前档位超出本机预算，建议选择更小的模型或更低精度。</small></div>`:"");
@@ -258,7 +281,8 @@ function quantDialog(m,v){
 }
 function infoDialog(m){
   const info=packInfo(m.id);
-  const note=m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
+  const note=fixedModel(m)?esc(modelNotes[m.id]||"使用模型原始精度。"):
+    m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
     m.kind==="generate"?"Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。":
     m.kind==="asr"?"可从内置权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
     "Auto 按内存选用已有版本。"+(m.id==="qwen3-06-4bit"?"均衡模式会尽量保持 4 位。":
@@ -306,6 +330,8 @@ function installIntent(m){
 }
 function acceptInstall(b,operation){
   const model=b.dataset.id,precision=installIntent(modelBy(model));
+  const slot=b.dataset.apiSlot;
+  apiInstall=operation==="download"&&slot?{slot,model,previous:current(slot,true)}:null;
   $("dialog").close();
   post(operation,{model,precision});
 }
@@ -324,12 +350,14 @@ function refreshInstall(m){
   const format=m.id==="qwen35-9b-8bit"?"当前仅用于文本对话。":"";
   const note=later?"仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。":target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
     m.localOnly?"仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。":
-    m.kind==="generate"?"6 位选项只影响最后一步的部分前馈层。":"";
-  const from=m.localOnly?"":"从 Hugging Face 下载固定版本。";
+    m.id===voiceFish?"仅研究及非商用用途免费，商业使用须另获 Fish Audio 授权。":
+    m.id===voiceVox?"在本机运行，支持用文字描述声音。":
+    m.kind==="generate"?"已安装其他视频模型时，自动复用相同的编码器和解码器。"+(fixedModel(m)?"使用 16 位去噪。":"6 位选项只影响最后一步的部分前馈层。"):"";
+  const from=m.localOnly?"":(!$("dialog").querySelector("[data-action=importModel]")?"从 Hugging Face 下载固定版本。":"可从 Hugging Face 下载，也可导入同一版本的本地文件。");
   $("installDetails").textContent=from+format+note;
-  $("beginInstall").textContent=m.localOnly?"选择目录":later?"下载并允许量化":target?"下载并量化":"开始下载";
+  $("beginInstall").textContent=$("beginInstall").dataset.apiSlot&&!m.localOnly?"下载并设为 API 默认":m.localOnly?"选择目录":later?"下载并允许量化":target?"下载并量化":"开始下载";
 }
-function modelDialog(name,remove){
+function modelDialog(name,remove,apiSlot=""){
   const m=modelBy(name);
   if(!m||m.bundled)return;
   const attr=`data-id="${name}"`;
@@ -344,13 +372,15 @@ function modelDialog(name,remove){
   const auto=options.length?`<label id="planExtra">为 Auto 预备轻量版
         ${opt("autoCopy","",[["","暂不生成"],...options.map(v=>[v,`${bitsLabel(m,v)} · ${mb(info.estimates[v])}`])])}</label>`:"";
   const repo=m.repository+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"");
-  const local=m.kind==="chat"&&!m.localOnly?button("importModel","本地导入","folder","flat link",attr+' title="仅导入与当前仓库版本一致的文件"'):"";
+  const license=m.id===voiceFish?button("fishLicense","查看许可","","flat link"):"";
+  const local=!apiSlot&&["chat","tts","asr"].includes(m.kind)&&!m.localOnly?button("importModel","本地导入","folder","flat link",attr+' title="仅导入与当前仓库版本一致的文件"'):"";
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${m.localOnly?"本地导入":"安装模型"}</small><h3>${esc(m.title)}</h3></div></div>
-    <div class="installPlan"><label>推理精度${planPicker(m,true)}</label>${auto}</div>
+    <div class="installPlan" ${fixedModel(m)?"hidden":""}><label>推理精度${planPicker(m,true)}</label>${auto}</div>
     <div class="quantSummary" id="installSizes"></div><p id="installDetails"></p>
-    <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())}</div>
+    <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())} ${license}</div>
     <div class="row">${local}<div class="spacer"></div>${button("close","取消")}
     ${button(m.localOnly?"chooseBank":"confirmInstall","继续","","primary",attr+' id="beginInstall"')}</div>`);
+  if(apiSlot)$("beginInstall").dataset.apiSlot=apiSlot;
   function refresh(){
     if($("planExtra"))$("planExtra").hidden=$("installMode").value!=="auto";
     refreshInstall(m);
@@ -368,6 +398,7 @@ const modelActions={
     $("dialog").close();
     post("setPrecision",{model:b.dataset.id,mode:"auto4"});
   },
+  fishLicense:()=>post("fishLicense"),
   hardware:hardwareDialog,
   modelInfo:b=>infoDialog(modelBy(b.dataset.id)),
   askQuantize:b=>quantDialog(modelBy(b.dataset.id),b.dataset.bits),

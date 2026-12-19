@@ -11,13 +11,13 @@ const prompts = [
   ["translate","中英互译","请将下面的文字翻译成自然、简洁的英文，只返回译文。\n\n"],
   ["pen","润色文案","请在保留原意的基础上润色下面的文字，使它更清晰易读。\n\n"]
 ];
-const fresh = () => ({id:key(), history:[], draft:"", selected:"auto"});
+const fresh = () => ({id:key(), history:[], draft:"", selected:current("chat")||"auto"});
 const tabs=["chat","asr","tts","video","generate","models","queue","api"];
 let route="chat", chats=[fresh()], chat=chats[0], version="", models=[], ready=false;
 let state={idle:120, preference:"balanced", pressure:"unknown", workers:{}, footprints:{}, tasks:[], installed:[]};
 let jobs=[], audioPlaying="", recording="", requesting="", recordStart=0, recordedFor={}, toastTimer, lastError="";
 let recognition={file:null,language:"auto",simplified:true,task:null};
-let speech={text:"",voice:"auto",rate:190,task:null};
+let speech={text:"",voice:"auto",rate:190,fishRate:190,task:null,styles:{},last:{}};
 let running = t => t && ["pending","queued","started","stage"].includes(t.status);
 let jobBy = id=>jobs.find(j=>j.id===id);
 let activeChat = () => [...chat.history].reverse().find(m=>m.role==="assistant" && running(m.task))?.task;
@@ -88,6 +88,7 @@ function format(text){
 function chatView(){
   const choices=[["auto","自动选择"],...models.filter(m=>state.installed.includes(m.id)&&m.kind==="chat").map(m=>[m.id,choiceLabel(m)])];
   if(!choices.some(x=>x[0]===chat.selected)) choices.push([chat.selected,modelLabel(chat.selected)+" · 未安装"]);
+  choices.push(["browse","管理更多模型…"]);
   $("page").innerHTML=`<div class="conversation" id="conversation"><div id="messages" class="inner"></div></div>
    <div class="composewrap inner"><div class="composer">
      <textarea id="input" rows="2" maxlength="16000" placeholder="输入消息，或点击麦克风说话…" aria-label="消息"></textarea>
@@ -102,7 +103,11 @@ function chatView(){
       if(!activeChat()) sendChat();
     }
   };
-  $("model").onchange=()=>{chat.selected=$("model").value;renderProfile();syncComposer();};
+  $("model").setAttribute("aria-label","对话模型");
+  $("model").onchange=()=>{
+    if($("model").value==="browse")return go("models");
+    chat.selected=$("model").value;remember("chat",chat.selected);renderProfile();syncComposer();
+  };
   drawHistory();
   $("input").focus();
 }
@@ -179,7 +184,7 @@ function sendChat(){
   drawHistory();recent();$("input").focus();
 }
 function submit(kind,args,ext={},background=false) {
-  const job={id:key(),kind,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString("zh-CN",{hour12:false}),...ext};
+  const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString("zh-CN",{hour12:false}),...ext};
   jobs.unshift(job);
   if(jobs.length>150) jobs=jobs.filter((j,i)=>i<100||running(j));
   post("submit",{id:job.id,kind,args,background});
@@ -197,7 +202,8 @@ function recordButton(){
 }
 function transcribe(){
   const r=recognition, a=r.task, busy=running(a);
-  panel(detailBar("把声音转成文字","导入音频或直接录音，使用内置 Whisper Base 离线识别。")+`
+  panel(detailBar("把声音转成文字","导入音频或直接录音，在本机识别。对话中的听写也会使用这里选好的模型。")+`
+   <section class="box controls modelPanel">${modelField("asr",busy||recording||requesting)}${modelInstall("asr")}</section>
    <div class="box voicebox"><div class="audioicon">${icon("asr",30)}</div>
       <h3>${recording?"正在录音…":esc(r.file?.name||"选择一段音频")}</h3>
       <p>${recording?"结束后自动转写，最长录制 10 分钟":"WAV、MP3、M4A 等系统支持的音频 · 最长 30 分钟"}</p>
@@ -206,43 +212,73 @@ function transcribe(){
    <div class="row audioform"><label>源语言 ${opt("language",r.language,[["auto","自动检测"],["zh","中文"],["en","英语"],["ja","日语"],["ko","韩语"],["es","西班牙语"],["fr","法语"],["de","德语"]])}</label>
       <label><input type="checkbox" id="simplified" ${r.simplified?"checked":""}> 转为简体中文</label>
       <div class="spacer"></div>
-      ${busy?button("cancel","取消转写","stop","control",'data-id="'+a.id+'"'):button("transcribe","开始转写","asr","primary",!r.file||recording||requesting||state.paused?"disabled":"")}
+      ${busy?button("cancel","取消转写","stop","control",'data-id="'+a.id+'"'):button("transcribe","开始转写","asr","primary",!r.file||recording||requesting||state.paused||!usable(current("asr"))?"disabled":"")}
    </div>
    <div class="box result"><div class="row"><strong>转写结果</strong>${a?.bits?`<small>${esc(modelLabel(a.model,a.bits))}</small>`:""}<div class="spacer"></div>${a?.text?button("copyAsr","复制","copy","flat")+button("asrSRT","导出 SRT","download","flat")+button("askAsr","发到对话","chat","flat"):""}</div>
      <div class="copytext ${a?.text?"":"muted"}">${esc(a?.text||a?.error||(busy?a.label:a?.status==="cancelled"?"已取消":"识别完成后，文字会显示在这里。"))}</div>
    </div>`);
+  bindModels(transcribe);
   $("language").onchange=e=>r.language=e.target.value;
   $("simplified").onchange=e=>r.simplified=e.target.checked;
 }
 function runASR(){
   if(!recognition.file || running(recognition.task))return;
-  recognition.task=submit("asr",{file:recognition.file.id,language:recognition.language,simplified:recognition.simplified});
+  if(!usable(current("asr")))return transcribe();
+  recognition.task=submit("asr",{model:current("asr"),file:recognition.file.id,language:recognition.language,simplified:recognition.simplified});
   if(route==="asr")transcribe();
 }
 function speechView(){
-  const s=speech;
-  panel(detailBar("让文字读出声","使用这台 Mac 的系统语音，合成后可预听或保存为 WAV。")+`
-  <div class="box script"><textarea id="script" placeholder="输入要朗读的文字…" aria-label="朗读内容" maxlength="5000"></textarea>
-    <div class="row">${button("example","填入示例","pen","flat")}<div class="spacer"></div><small id="count"></small></div></div>
-  <div class="box controls">
-    ${field("系统声音","自动模式根据文字选择中文或英文。",opt("voice",s.voice,[["auto","自动选择"],["Tingting","中文 · 婷婷"],["Samantha","英语 · Samantha"],["Meijia","中文 · 美佳"]]))}
-    ${field("朗读速度","建议先使用默认语速试听。",`<label class="row"><input id="rate" type="range" min="100" max="310" step="5" value="${s.rate}"><small id="rateLabel">${s.rate} 字/分钟</small></label>`)}
-  </div><div id="speakActions"></div>`);
+  const s=speech,id=current("tts"),mac=id===voiceMac,fish=id===voiceFish;
+  if(!running(s.task)&&s.task?.model!==id)s.task=s.last[id]||null;
+  const busy=!!running(s.task), style=s.styles[id]||"";
+  const voice=mac?field("系统声音","自动模式根据文稿选择中文或英文。",
+    opt("voice",s.voice,[["auto","自动选择"],["Tingting","中文 · 婷婷"],["Samantha","英语 · Samantha"],["Meijia","中文 · 美佳"],["Daniel","英语 · Daniel"],["Karen","英语 · Karen"]])):
+    `<label class="voiceStyle">声音描述 <small>选填</small><input id="instructions" type="text" maxlength="200"
+      placeholder="${fish?"例如，像在播客里讲故事，语气轻松":"例如，温柔的女声，语速稍慢，像在读睡前故事"}" value="${esc(style)}"></label>`;
+  const rate=mac?s.rate:s.fishRate;
+  const speed=id===voiceVox?"":field("朗读速度",mac?"建议先使用默认语速试听。":"调整速度会同时改变音高。",
+    `<label class="row"><input id="rate" aria-label="朗读速度" type="range" min="${mac?100:105}" max="310" step="5" value="${rate}"><small id="rateLabel"></small></label>`);
+  panel(detailBar("让文字读出声","选择本机声音或下载语音模型。合成后可试听或保存为 WAV。")+`
+    <section class="box controls modelPanel">${modelField("tts",busy)}${modelInstall("tts")}</section>
+    <div class="box script"><textarea id="script" placeholder="输入要朗读的文字…" aria-label="朗读内容" maxlength="5000"></textarea>
+      <div class="row">${button("example","填入示例","pen","flat")}<div class="spacer"></div><small id="count"></small></div></div>
+    <div class="box controls" id="speechSettings">${voice}${speed}</div>
+    <div id="speakActions" role="status"></div>`);
+  bindModels(speechView);
   $("script").value=s.text;
-  $("script").oninput=e=>{s.text=e.target.value; syncSpeech();};
-  $("voice").onchange=e=>s.voice=e.target.value;
-  $("rate").oninput=e=>{s.rate=Number(e.target.value);$("rateLabel").textContent=s.rate+" 字/分钟";};
+  $("script").oninput=e=>{s.text=e.target.value;syncSpeech();};
+  if($("voice"))$("voice").onchange=e=>s.voice=e.target.value;
+  if($("instructions"))$("instructions").oninput=e=>s.styles[id]=e.target.value;
+  if($("rate")){
+    const setRate=()=>{
+      const v=Number($("rate").value);
+      if(mac)s.rate=v;else s.fishRate=v;
+      $("rateLabel").textContent=mac?v+" 字/分钟":(v/190).toFixed(2)+" ×";
+    };
+    $("rate").oninput=setRate;setRate();
+  }
+  syncSpeech();
+}
+function startSpeech(){
+  const id=current("tts"),s=speech;
+  if(running(s.task)||!usable(id)||!s.text.trim()||state.paused)return;
+  const params=id===voiceMac?{voice:s.voice,rate:s.rate}:
+    {instructions:s.styles[id]||"",rate:id===voiceFish?s.fishRate:190};
+  post("stop");
+  s.task=submit("tts",{model:id,text:s.text,...params});
   syncSpeech();
 }
 function syncSpeech(){
-  if(route!=="tts")return;
-  const t=speech.task, busy=running(t), done=t?.status==="done";
+  if(route!=="tts"||!$("speakActions"))return;
+  const t=speech.task,busy=!!running(t),done=t?.status==="done",id=current("tts");
   $("count").textContent=speech.text.length+" / 5000";
-  $("speakActions").innerHTML=`<div class="row">${done?`<span class="done">${icon("check",16)}${t.duration.toFixed(1)} 秒 · ${esc(t.voice)}</span>
+  for(const n of ["ttsModel","rate","voice","instructions"])if($(n))$(n).disabled=busy||!ready;
+  const output=done?`<span class="done">${icon("check",16)}${esc(t.voice)} · ${t.duration.toFixed(1)} 秒${t.sampleRate?" · "+t.sampleRate/1000+" kHz":""}</span>
     ${button("preview",audioPlaying===t.id?"停止":"试听",audioPlaying===t.id?"stop":"play","control")}
-    ${button("export","保存","download","control")}`:`<small>${esc(t?.error||(busy?t.label:""))}</small>`}
-    <div class="spacer"></div>
-    ${busy?button("cancel","取消","stop","control",'data-id="'+t.id+'"'):button("speak","合成语音","tts","primary",!speech.text.trim()||state.paused?"disabled":"")}</div>`;
+    ${button("export","保存 WAV","download","control")}`:`<small>${esc(t?.error||(busy?t.label:""))}</small>`;
+  const action=busy?button("cancel","取消","stop","control",'data-id="'+t.id+'"'):
+    button("speak","合成语音","tts","primary",!usable(id)||!speech.text.trim()||!ready||state.paused?"disabled":"");
+  $("speakActions").innerHTML=`<div class="row">${output}<div class="spacer"></div>${action}</div>`;
 }
 const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先复用"],["compact","节省内存"],["quality","优先较大版本"]]);
 function preferences(){
@@ -257,7 +293,7 @@ function settingsView(){
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
     field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
     field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
-    field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
+    field("内存预算","为前台语音识别预留 "+mb(state.asrReserve)+"，随转写模型调整。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
     field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音视频，已保存的文件不受影响。","")+
     field("MicaRun "+esc(version),(models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"多模型离线版":"完整版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
@@ -281,7 +317,7 @@ function updateQueue(){
       return (e.level?layers+"降至 "+e.bits+" 位上限":"已恢复原始权重")+
         " · 张量"+(delta>0?"减少 ":"增加 ")+mb(Math.abs(delta))+" · "+e.elapsedMs+" ms";
     }
-    const unit={video:" 帧",chat:" 个 token",generate:" 个保存点"}[e.kind];
+    const unit={video:" 帧",chat:" 个 token",generate:" 个保存点",tts:" 段语音"}[e.kind];
     return (names[e.kind]||e.kind)+(e.event==="yield"?"已退出让出内存":"已恢复")+
        (unit?" · "+e.cursor+unit:"");
   };
@@ -301,7 +337,7 @@ function updateQueue(){
     const live=running(t)||!!t.stage;
     const detail=live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:"已完成",cancelled:"已取消"}[t.status]||"已结束");
     return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+"</small>",
-      esc(detail)+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(t.choice):"")+(t.model&&["chat","asr","quantize"].includes(t.kind)?" · "+esc(modelLabel(t.model,t.bits)):""),
+      esc(detail)+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(t.choice):"")+(t.model?" · "+esc(systemModel(t.model)?.title||modelLabel(t.model,t.finalBits||t.bits)):""),
       live?button("cancel","取消","x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
     }).join(""):'<div class="none">'+icon("queue",26)+'<p>还没有任务</p></div>';
 }
@@ -309,6 +345,10 @@ const views={chat:chatView,asr:transcribe,tts:speechView,video:videoView,generat
 function record(origin){
   if(recording){post("stopRecord");return;}
   if(requesting||state.paused)return;
+  if(!usable(current("asr"))){
+    if(origin==="chat")go("asr");
+    return toast("请先选择已安装的转写模型");
+  }
   const id=key();
   requesting=id;
   recordedFor[id]=origin==="chat"?chat:null;
@@ -341,10 +381,10 @@ const actions={
   copyAsr:()=>post("copy",{text:recognition.task.text}),
   askAsr:()=>{chat.draft=recognition.task.text.slice(0,16000);go("chat");},
   example:()=>{speech.text="你好，我是 MicaRun。今天的语音和文字，都由这台 Mac 在本地处理。";$("script").value=speech.text;syncSpeech();$("script").focus();},
-  speak:()=>{post("stop");speech.task=submit("tts",{text:speech.text,voice:speech.voice,rate:speech.rate});syncSpeech();},
+  speak:startSpeech,
   preview:()=>audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id}),
-  export:()=>post("export",{id:speech.task.id}),goTts:()=>go("tts"),
-  use:b=>{const m=modelBy(b.dataset.id);if(m.kind==="chat")chat.selected=m.id;go(m.kind);},
+  export:()=>post("export",{id:speech.task.id}),goTts:()=>selectModel("tts",voiceMac),
+  use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   ...profileActions,
   ...modelActions,
   ...apiActions,
@@ -377,6 +417,8 @@ function receive(e){
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
     ready=true;version=e.version;models=e.models;profile.first=e.first;
+    defaults=e.defaults;systemModels=e.systemModels;localChoices={...e.routes};
+    if(!chat.history.length)chat.selected=current("chat");
     post("profile");
     // The scheduler can publish its first state before the registry arrives.
     if(route==="chat")chatView();
@@ -384,25 +426,28 @@ function receive(e){
     else if(route==="api")apiView();
     else if(route==="generate")motionView();
     else if(route==="settings")settingsView();
+    else if(route==="tts")speechView();
+    else if(route==="asr")transcribe();
+    else if(route==="video")videoView();
     post("status");shell();return;
   }
   if(type==="state"){
     const modesChanged=JSON.stringify(state.precisionLibrary)!==JSON.stringify(e.precisionLibrary) || state.adaptive!==e.adaptive;
     const changed=state.paused!==e.paused || state.installed.join()!==e.installed.join();
-    const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
+    const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat","tts"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
     if((changed||modesChanged) && route==="chat")chatView();
-    if(changed && route==="asr")transcribe();
+    if((changed||modesChanged) && route==="asr")transcribe();
     if(route==="models"){
       if(changed||modelChanged)library();
       syncLibraryProgress();
     }
     if(changed && route==="api")apiView();
-    if(changed && route==="video")videoView();
+    if((changed||modesChanged) && route==="video")videoView();
     if((changed||modesChanged) && route==="generate")motionView();
-    if(changed && route==="tts")syncSpeech();
+    if(changed && route==="tts")speechView();
     shell();return;
   }
   if(type==="fatal"){lastError=e.message;ready=false;shell();return;}
@@ -410,12 +455,13 @@ function receive(e){
   if(type==="released")return toast("已暂停 · "+e.exited+" 个推理进程已退出");
   if(type==="settings")return go("settings");
   if(type==="showModels")return go("models");
+  if(type==="showSpeech")return go("tts");
   if(type==="newChat")return newChat();
   if(type==="playing"){audioPlaying=e.id;syncSpeech();return;}
   if(type==="file"){
     const target=recordedFor[e.id]; delete recordedFor[e.id];
     if(target){
-      submit("asr",{file:e.id,language:"auto",simplified:true},{dictate:target});
+      submit("asr",{model:current("asr"),file:e.id,language:"auto",simplified:true},{dictate:target});
       if(route==="chat")syncComposer();
     }else{
       recognition.file=e;recognition.task=null;
@@ -448,6 +494,7 @@ function receive(e){
   task.status=type;
   if(type==="done"){
     Object.assign(task,e);
+    if(task.kind==="tts")speech.last[task.model]=task;
     if(task.greeting && profile.first){profile.first=false;post("greeted");}
     if(task.dictate){
       task.dictate.draft=(task.dictate.draft+e.text).slice(0,16000);

@@ -33,7 +33,8 @@ class Requests(unittest.TestCase):
 
     def test_speech_format_voice_and_speed(self):
         ok = speech_request(b'{"input":" --help ","response_format":"wav","speed":1.1}')
-        self.assertEqual(ok, {"text":"--help","rate":209,"voice":"auto"})
+        self.assertEqual(ok, {"text":"--help","rate":209,"voice":"auto",
+                              "model":"macos-speech","instructions":""})
         for args in ({"input":""}, {"model":"missing"}, {"voice":"-h"}, {"response_format":"mp3"},
                      {"speed":False}, {"speed":100}, {"speed":float("inf")}):
             with self.assertRaises(Problem):
@@ -44,7 +45,7 @@ class Requests(unittest.TestCase):
         raw = (b'--test\r\nContent-Disposition: form-data; name="file"; filename="../../other.wav"\r\n'
                b'Content-Type: audio/wav\r\n\r\n'+audio+
                b'\r\n--test\r\nContent-Disposition: form-data; name="language"\r\n\r\nzh\r\n--test--\r\n')
-        self.assertEqual(audio_request('multipart/form-data; boundary="test"',raw), (audio,".wav","zh"))
+        self.assertEqual(audio_request('multipart/form-data; boundary="test"',raw), (audio,".wav","zh","whisper-base"))
         for malformed in (raw[:-6], raw.replace(b"language", b"file"), raw.replace(b"language", b"path"),
                           raw.replace(audio,b"http://example.invalid/"), raw.replace(audio,b""), b""):
             with self.assertRaises(Problem):

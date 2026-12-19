@@ -19,6 +19,7 @@ from micarun.store import Store
 from micarun.precision import PrecisionBank
 from micarun.p14 import descriptor
 from micarun.profile import Profile
+from micarun.routing import SYSTEM_MODELS, DEFAULTS
 
 lock = threading.Lock()
 
@@ -69,7 +70,9 @@ def main():
         api = API(control)
         profile = Profile(control,data)
         try:
-            emit({"event": "ready", "version": VERSION, "first":profile.first, "models": [
+            emit({"event": "ready", "version": VERSION, "first":profile.first,
+                  "systemModels": [dict(id=k, kind=v[0], title=v[1]) for k,v in SYSTEM_MODELS.items()],
+                  "defaults": DEFAULTS, "routes": control.routes, "models": [
                 {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
             for line in sys.stdin:
                 task_id = None

@@ -76,7 +76,9 @@ def test(root, home):
         req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
         present = b.state()["installed"]
         selected = "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit"
-        assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech"}
+        assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech","apple-vision","apple-vision-v2"}
+        spec = req("/v1/openapi.json")
+        assert "/v1/audio/speech" in spec["paths"] and "/v1/videos/generations" in spec["paths"]
         assert b.state()["workers"] == {}
         print("PASS off by default, loopback, auth, bad format, no file paths or admin routes", flush=True)
         b.send("rotateKey")

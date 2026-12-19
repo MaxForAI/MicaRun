@@ -7,6 +7,7 @@ import re
 
 from .engines import RunError
 from .planner import validate
+from .routing import DEFAULTS, FISH, SYSTEM, VOX, WHISPER
 
 JSON_LIMIT = 512 * 1024
 AUDIO_LIMIT = 25 * 1024 * 1024
@@ -14,6 +15,12 @@ MODELS = b"/v1/models"
 CHAT = b"/v1/chat/completions"
 SPEECH = b"/v1/audio/speech"
 ASR = b"/v1/audio/transcriptions"
+ANALYSIS = b"/v1/videos/analysis"
+GENERATE = b"/v1/videos/generations"
+SCHEMA = b"/v1/openapi.json"
+READ_ONLY = (MODELS, SCHEMA)
+UPLOADS = (ASR, ANALYSIS)
+ENDPOINTS = {CHAT:"chat", SPEECH:"tts", ASR:"asr", ANALYSIS:"video", GENERATE:"generate"}
 
 
 class Problem(Exception):
@@ -47,7 +54,7 @@ def safe_data(kind, **params):
         raise Problem(400, "请使用有效的 Unicode 字符。") from None
 
 
-def chat_request(raw):
+def chat_request(raw, default="auto"):
     p = object_from(raw, {"model", "messages", "stream", "temperature", "max_tokens",
                           "max_completion_tokens", "stream_options", "n"})
     need("max_tokens" not in p or "max_completion_tokens" not in p, "请只指定一个输出上限。")
@@ -60,20 +67,23 @@ def chat_request(raw):
     messages = p.get("messages")
     need(isinstance(messages, list) and all(isinstance(m, dict) and m.keys() <= {"role","content","name"}
                                            for m in messages), "仅支持纯文本对话。")
-    args = safe_data("chat", messages=messages, model=p.get("model", "auto"),
+    args = safe_data("chat", messages=messages, model=p.get("model", default),
                      maxTokens=p.get("max_completion_tokens", p.get("max_tokens", 512)),
                      temperature=p.get("temperature", .4))
     return args, stream, usage
 
 
-def speech_request(raw):
-    p = object_from(raw, {"model", "input", "voice", "speed", "response_format"})
-    need(p.get("model", "macos-speech") == "macos-speech", "请使用 macos-speech 模型。", 404)
+def speech_request(raw, default=SYSTEM):
+    p = object_from(raw, {"model", "input", "voice", "speed", "response_format", "instructions"})
+    model = p.get("model", default)
+    need(model in (SYSTEM, VOX, FISH), "该模型不支持语音合成。", 404)
     need(p.get("response_format", "wav") == "wav", "仅支持 WAV。")
     speed = p.get("speed", 1)
     need(type(speed) in (float, int) and .55 <= speed <= 1.63 and math.isfinite(speed),
          "speed 范围为 0.55 至 1.63。")
-    return safe_data("tts", text=p.get("input"), voice=p.get("voice", "auto"), rate=round(190*speed))
+    need(model != VOX or speed == 1, "VoxCPM2 请通过声音描述调整语速。")
+    return safe_data("tts", model=model, text=p.get("input"), voice=p.get("voice", "auto"),
+                     instructions=p.get("instructions", ""), rate=round(190*speed))
 
 
 def audio_ext(data):
@@ -88,14 +98,14 @@ def audio_ext(data):
     raise Problem(415, "请上传 WAV、AIFF、MP3 或 M4A 音频。")
 
 
-def audio_request(content_type, raw):
+def multipart(content_type, raw, allowed):
     meta = Message()
     meta["content-type"] = content_type
     boundary = meta.get_boundary() or ""
     need(meta.get_content_type() == "multipart/form-data"
          and re.fullmatch(r"[a-zA-Z0-9'()+_,./:=?-]{1,70}", boundary), "需要 multipart/form-data。")
-    parts = raw.split(b"--" + boundary.encode("ascii"), 7)
-    need(3 <= len(parts) <= 6 and not parts[0] and parts[-1] in (b"--", b"--\r\n"))
+    parts = raw.split(b"--" + boundary.encode("ascii"), len(allowed)+3)
+    need(3 <= len(parts) <= len(allowed)+2 and not parts[0] and parts[-1] in (b"--", b"--\r\n"))
     fields = {}
     for part in parts[1:-1]:
         need(part.startswith(b"\r\n") and part.endswith(b"\r\n"))
@@ -104,14 +114,37 @@ def audio_request(content_type, raw):
         info = message_from_bytes(header)
         name = info.get_param("name", header="content-disposition")
         need(info.get_content_disposition() == "form-data" and not info.defects and
-             name in ("model", "file", "language", "response_format") and name not in fields)
+             name in allowed and name not in fields)
         if name == "file":
-            need(data, "空音频文件。")
+            need(data, "上传文件为空。")
             fields[name] = data
         else:
             need(len(data) < 100 and data.isascii())
             fields[name] = data.decode("ascii")
-    need(fields.get("model", "whisper-base") == "whisper-base", "请使用 whisper-base。", 404)
-    need(fields.get("response_format", "json") == "json", "仅支持 JSON 转写结果。")
     need("file" in fields, "缺少 file 字段。")
-    return fields["file"], audio_ext(fields["file"]), fields.get("language", "auto")
+    return fields
+
+
+def audio_request(content_type, raw, default=WHISPER):
+    fields = multipart(content_type, raw, {"model", "file", "language", "response_format"})
+    need(fields.get("response_format", "json") == "json", "仅支持 JSON 转写结果。")
+    return (fields["file"], audio_ext(fields["file"]), fields.get("language", "auto"),
+            fields.get("model", default))
+
+
+def generation_request(raw, default, available):
+    args = object_from(raw, {"model", "prompt", "profile", "seed", "adaptive"})
+    args.setdefault("model", default)
+    need(args["model"] in available, "视频生成模型尚未就绪。", 404)
+    return safe_data("generate", **args)
+
+
+def video_request(content_type, raw, defaults=DEFAULTS):
+    fields = multipart(content_type, raw, {"model", "file", "step", "audio", "audio_model"})
+    video = fields["file"]
+    need(video[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free"), "请上传 MP4 或 MOV 视频。", 415)
+    step = fields.get("step", "5")
+    audio = fields.get("audio", "true")
+    need(step in ("1","2","5","10","30") and audio in ("true","false"), "视频分析参数无效。")
+    return video, dict(model=fields.get("model", defaults["video"]), step=int(step),
+                       audio=audio == "true", audioModel=fields.get("audio_model", defaults["videoAsr"]))

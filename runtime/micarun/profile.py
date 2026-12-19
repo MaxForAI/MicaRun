@@ -25,7 +25,7 @@ def provisional(sample, total):
 
 def rank(models, state, sample, disk):
     """Conservative interactive default + optional capacity-oriented alternatives."""
-    speech = models["whisper-base"]["estimateMiB"] * MIB
+    speech = state.get("asrReserve", models["whisper-base"]["estimateMiB"] * MIB)
     available = state["available"]
     reserve = speech + 384*MIB
     normal = state["pressure"] == "normal" and available is not None

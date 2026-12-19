@@ -1,4 +1,4 @@
-"""MLX inference for the pinned FastMetal 1.3B QAD pack.
+"""MLX inference for pinned FastMetal 1.3B QAD and FastWan 2.1 packs.
 
 The encoder streams from the local quantized UMT5 file. Three noise estimates
 use the same resident DiT. The decoder processes one latent frame at a time.
@@ -13,6 +13,9 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 from tokenizers import Tokenizer
+
+from .motion_spec import fastwan_name
+from .routing import FASTMETAL, FASTWAN
 
 
 def buckets(length):
@@ -43,7 +46,7 @@ class EncoderFile:
         item = self.header[key]
         shape = item["shape"]
         start, end = item["data_offsets"]
-        dtype = {"BF16":np.dtype("<u2"), "U32":np.dtype("<u4")}[item["dtype"]]
+        dtype = {"BF16":np.dtype("<u2"), "U32":np.dtype("<u4"), "F32":np.dtype("<f4")}[item["dtype"]]
         if (not 0 <= start < end <= self.size-self.base or
                 end-start != math.prod(shape)*dtype.itemsize):
             raise ValueError("invalid tensor layout")
@@ -133,10 +136,31 @@ def norm(x, scale, shift):
     return (y * (1 + scale) + shift).astype(mx.float16)
 
 
+def fastwan_weights(path):
+    """Convert one dense Diffusers tensor at a time. Never hold a full FP32 DiT."""
+    weights = {}
+    with path.open("rb") as source:
+        tensors = EncoderFile(source)
+        for key, meta in tensors.header.items():
+            name = fastwan_name(key)
+            if name is None:
+                continue
+            if meta["dtype"] != "F32" or name in weights:
+                raise ValueError("unexpected FastWan tensor")
+            value = tensors.read(key).astype(mx.float16)
+            if key == "patch_embedding.weight":
+                value = value.reshape(1536, 64)
+            mx.eval(value)
+            weights[name] = value
+    return weights
+
+
 class Denoiser:
-    def __init__(self, folder, text, shape):
+    def __init__(self, folder, text, shape, model=FASTMETAL):
         self.reduced = set()
-        self.w = mx.load(str(folder / "dit.safetensors"))
+        self.dense = model == FASTWAN
+        path = folder / "dit.safetensors"
+        self.w = fastwan_weights(path) if self.dense else mx.load(str(path))
         self.shape = shape
         self.grid = (shape[2], shape[3]//2, shape[4]//2)
         self.rotation = positions(self.grid)
@@ -146,7 +170,7 @@ class Denoiser:
 
     def reduce_tail(self):
         """One-way change for the last step. This worker exits after the step."""
-        if self.reduced:
+        if self.dense or self.reduced:
             raise ValueError("Repeated low-bit conversion")
         mx.eval(*self.w.values())
         mx.synchronize()
@@ -170,6 +194,8 @@ class Denoiser:
 
     def linear(self, x, key):
         prefix = key + ".weight"
+        if self.dense:
+            return mx.addmm(self.w[key+".bias"], x.astype(mx.float16), self.w[prefix].T)
         y = mx.quantized_matmul(x, self.w[prefix], self.w[prefix+".scales"],
                                self.w[prefix+".biases"], group_size=64, bits=6 if key in self.reduced else 8)
         return y + self.w[key+".bias"]

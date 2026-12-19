@@ -1,12 +1,9 @@
 """Stream one bounded native video process. A frame is acknowledged only after delivery."""
-import json
 import os
 from pathlib import Path
-import select
 import subprocess
-import time
 
-from .engines import RunError, Yielded, remaining, stop_child
+from .engines import RunError, messages, stop_child
 
 
 def identify(path):
@@ -21,29 +18,6 @@ def identify(path):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
-def messages(proc, task):
-    deadline = time.monotonic()+1800
-    buffer = b""
-    while True:
-        remaining(task.cancel,deadline)
-        if task.yield_requested.is_set():
-            raise Yielded
-        if b"\n" not in buffer:
-            if not select.select([proc.stdout], [], [], .06)[0]:
-                continue
-            chunk = os.read(proc.stdout.fileno(), 65536)
-            if not chunk:
-                if buffer:
-                    raise RunError("视频引擎输出不完整。")
-                return
-            buffer += chunk
-            if len(buffer) > 512*1024:
-                raise RunError("单帧数据过大。")
-            continue
-        line, buffer = buffer.split(b"\n",1)
-        yield json.loads(line)
-
-
 def run_video(engines, task, emit, work):
     path = Path(task.args["path"])
     current = identify(path)
@@ -52,7 +26,7 @@ def run_video(engines, task, emit, work):
     task.fingerprint = current
     audio = work/"audio.m4a"
     cmd = [str(engines.video),str(path),str(task.args["step"]),str(task.cursor),
-           str(audio) if task.args["audio"] else "-", str(os.getpid())]
+           str(audio) if task.args["audio"] else "-", str(os.getpid()), task.args["model"]]
     emit("stage", label="正在读取视频" if not task.resumed else f"从第 {task.cursor+1} 帧继续")
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, bufsize=0)
@@ -91,6 +65,7 @@ def run_video(engines, task, emit, work):
             output = engines.temp/(task.id+".m4a")
             audio.replace(output)
             result["path"] = str(output)
+        result["model"] = task.args["model"]
         result["resumed"] = task.resumed
         return result
     finally:

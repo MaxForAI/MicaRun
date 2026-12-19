@@ -4,9 +4,8 @@ import subprocess
 import time
 
 from .catalog import Cancelled
-from .engines import RunError, stop_child, TaskInterrupt
+from .engines import messages, RunError, stop_child, TaskInterrupt
 from .precision import WHISPER, SPEECH_FILE, SPEECH_SIZES
-from .video import messages
 
 
 def run(engines,task,emit):

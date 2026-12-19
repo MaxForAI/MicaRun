@@ -11,9 +11,12 @@ import tempfile
 import threading
 import time
 
-from .api_inputs import (ASR, AUDIO_LIMIT, CHAT, JSON_LIMIT, MODELS, SPEECH, Problem,
-                         audio_request, chat_request, need, safe_data, speech_request)
+from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, JSON_LIMIT,
+                         MODELS, READ_ONLY, SCHEMA, SPEECH, UPLOADS, Problem, audio_request,
+                         chat_request, generation_request, need, safe_data, speech_request,
+                         video_request)
 from .engines import RunError
+from .routing import api_defaults, available_models
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 11439
@@ -152,14 +155,25 @@ class Handler(BaseRequestHandler):
         self.task_id = "api-" + secrets.token_hex(12)
         try:
             target, ctype, body = self.read()
-            if target == MODELS:
+            state = self.control.snapshot()
+            self.available = available_models(self.control.engines.models, state["installed"])
+            defaults = self.defaults = api_defaults(state["routes"])
+            if target == SCHEMA:
+                from .openapi import schema
+                self.json(schema(self.available, defaults, self.server.port))
+            elif target == MODELS:
                 self.list_models()
             elif target == CHAT:
-                self.chat(*chat_request(body))
+                self.chat(*chat_request(body, defaults["chat"]))
             elif target == SPEECH:
-                self.speech(speech_request(body))
+                self.media("tts", speech_request(body, defaults["tts"]), ".wav", b"audio/wav")
             elif target == ASR:
-                self.transcribe(*audio_request(ctype, body))
+                self.transcribe(*audio_request(ctype, body, defaults["asr"]))
+            elif target == GENERATE:
+                args = generation_request(body, defaults["generate"], self.available["generate"])
+                self.media("generate", args, ".mp4", b"video/mp4")
+            elif target == ANALYSIS:
+                self.analyze(*video_request(ctype, body, defaults))
         except Problem as exc:
             self.fail(exc)
         except (ValueError, TypeError, UnicodeError, self.h.RemoteProtocolError):
@@ -204,17 +218,17 @@ class Handler(BaseRequestHandler):
                 token = b"Bearer " + self.server.secret.encode()
                 need(secrets.compare_digest(headers.get(b"authorization", b""), token),
                      "请提供当前会话的访问密钥。", 401)
-                need(req.target in (MODELS, CHAT, SPEECH, ASR), "接口不存在。", 404)
-                need(req.method == (b"GET" if req.target == MODELS else b"POST"), "方法不支持。", 405)
+                need(req.target in READ_ONLY or req.target in ENDPOINTS, "接口不存在。", 404)
+                need(req.method == (b"GET" if req.target in READ_ONLY else b"POST"), "方法不支持。", 405)
                 need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
                      "需直接提交带 Content-Length 的请求。")
                 length = int(headers.get(b"content-length", b"0"))
-                maximum = AUDIO_LIMIT if req.target == ASR else JSON_LIMIT
+                maximum = AUDIO_LIMIT if req.target in UPLOADS else JSON_LIMIT
                 need(0 <= length <= maximum, "请求内容过大。", 413)
-                need((req.target == MODELS) == (length == 0), "请求长度无效。")
+                need((req.target in READ_ONLY) == (length == 0), "请求长度无效。")
                 ctype = headers.get(b"content-type", b"").decode("ascii")
-                if req.target != MODELS:
-                    fmt = "multipart/form-data" if req.target == ASR else "application/json"
+                if req.target not in READ_ONLY:
+                    fmt = "multipart/form-data" if req.target in UPLOADS else "application/json"
                     need(ctype.split(";")[0].strip().lower() == fmt, "请求格式不支持。", 415)
                 if self.conn.they_are_waiting_for_100_continue:
                     self.write(self.h.InformationalResponse(status_code=100, headers=[]))
@@ -233,6 +247,8 @@ class Handler(BaseRequestHandler):
     def begin(self, content, size=None, code=200):
         headers = [(b"content-type", content), (b"connection",b"close"), (b"cache-control",b"no-store"),
                    (b"x-content-type-options",b"nosniff")]
+        if code == 200 and getattr(self, "output_model", ""):
+            headers.append((b"x-micarun-model", self.output_model.encode("ascii")))
         if size is not None:
             headers.append((b"content-length", str(size).encode()))
         self.write(self.h.Response(status_code=code, headers=headers))
@@ -259,20 +275,15 @@ class Handler(BaseRequestHandler):
         self.end()
 
     def list_models(self):
-        state = self.control.snapshot()
-        names = [i for i in state["installed"] if self.control.engines.models[i]["kind"] != "generate"]
-        rows = []
-        if any(self.control.engines.models[x]["kind"] == "chat" for x in names):
-            names = ["auto"] + names
-        for name in [*names, "macos-speech"]:
-            kind = {"auto":"chat", "macos-speech":"tts"}.get(name)
-            kind = kind or self.control.engines.models[name]["kind"]
-            rows.append(dict(id=name, object="model", owned_by="micarun", created=0, kind=kind))
-        self.json(dict(object="list", data=rows))
+        rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,
+                     default=name == self.defaults[kind])
+                for kind, names in self.available.items() for name in names]
+        self.json(dict(object="list", data=rows, defaults=self.defaults))
 
     @contextmanager
     def events(self, kind, args):
         """A request borrows one normal scheduler job and never owns a worker."""
+        need(args["model"] in self.available[kind], "指定模型未安装或不支持此接口。", 404)
         inbox = queue.SimpleQueue()
         s = self.server
         with s.lock:
@@ -284,7 +295,8 @@ class Handler(BaseRequestHandler):
             s.jobs.add(self.task_id)
 
         def receive():
-            deadline = time.monotonic() + {"chat":390, "asr":3800, "tts":280}[kind]
+            deadline = time.monotonic() + {"chat":390, "asr":3800, "tts":1900,
+                                           "generate":3800, "video":1900}[kind]
             last = 0
             while True:
                 now = time.monotonic()
@@ -312,10 +324,6 @@ class Handler(BaseRequestHandler):
                 s.jobs.discard(self.task_id)
 
     def chat(self, args, stream, include_usage):
-        model = args["model"]
-        if model != "auto":
-            need(model in self.control.snapshot()["installed"] and
-                 self.control.engines.models[model]["kind"] == "chat", "本机没有该对话模型。", 404)
         base = {"id": "chatcmpl-" + self.task_id, "created": int(time.time()),
                 "object":"chat.completion.chunk" if stream else "chat.completion"}
 
@@ -325,7 +333,7 @@ class Handler(BaseRequestHandler):
         with self.events("chat", args) as events:
             for ev in events:
                 if ev["event"] == "started":
-                    base["model"] = ev["model"]
+                    self.output_model = base["model"] = ev["model"]
                     if stream:
                         self.begin(b"text/event-stream; charset=utf-8")
                         self.streaming = True
@@ -346,27 +354,62 @@ class Handler(BaseRequestHandler):
                         self.json(dict(base, usage=usage, choices=[
                             dict(index=0, message=message, finish_reason=reason)]))
 
-    def speech(self, args):
-        output = self.control.engines.temp / (self.task_id + ".wav")
+    def media(self, kind, args, extension, media_type):
+        output = self.control.engines.temp / (self.task_id + extension)
         try:
-            with self.events("tts", args) as events:
+            with self.events(kind, args) as events:
                 for ev in events:
                     if ev["event"] == "done":
                         with output.open("rb") as file:
-                            self.begin(b"audio/wav", output.stat().st_size)
+                            self.output_model = ev["model"]
+                            self.begin(media_type, output.stat().st_size)
                             while data := file.read(65536):
                                 self.send(data)
                             self.end()
         finally:
             output.unlink(missing_ok=True)
 
-    def transcribe(self, data, ext, language):
+    def transcribe(self, data, ext, language, model):
         # Ignore uploaded file names. No local path is accepted from clients.
         with tempfile.TemporaryDirectory(dir=self.control.engines.temp) as tmp:
             file = Path(tmp) / ("input" + ext)
             file.write_bytes(data)
-            args = safe_data("asr", path=str(file), language=language)
+            need(model in self.available["asr"], "语音识别模型尚未就绪。", 404)
+            args = safe_data("asr", path=str(file), language=language, model=model)
             with self.events("asr", args) as events:
                 for ev in events:
                     if ev["event"] == "done":
-                        self.json({"text":ev["text"]})
+                        self.output_model = ev["model"]
+                        self.json({"text":ev["text"], "model":ev["model"]})
+
+    def analyze(self, data, options):
+        need(options["model"] in self.available["video"], "画面识别模型不可用。", 404)
+        if options["audio"]:
+            need(options["audioModel"] in self.available["asr"], "字幕识别模型尚未就绪。", 404)
+        # Upload only. Neither a remote URL nor a local path can be supplied.
+        track = self.control.engines.temp / (self.task_id + ".m4a")
+        result = {"model": options["model"], "frames": []}
+        try:
+            with tempfile.TemporaryDirectory(dir=self.control.engines.temp) as tmp:
+                src = Path(tmp) / "input.mp4"
+                src.write_bytes(data)
+                args = safe_data("video", path=str(src), **options)
+                with self.events("video", args) as events:
+                    for ev in events:
+                        if ev["event"] == "videoInfo":
+                            result.update(duration=ev["duration"], interval=ev["interval"])
+                        elif ev["event"] == "frame":
+                            result["frames"].append({k:ev[k] for k in ("index","timeMs","text","tags")})
+                        elif ev["event"] == "done":
+                            result["audio"] = ev["audio"]
+            if result["audio"] == "ready":
+                self.task_id = "api-" + secrets.token_hex(12)
+                args = safe_data("asr", path=str(track), model=options["audioModel"])
+                with self.events("asr", args) as events:
+                    for ev in events:
+                        if ev["event"] == "done":
+                            result.update(audio_model=ev["model"], text=ev["text"], segments=ev["segments"])
+            self.output_model = result["model"]
+            self.json(result)
+        finally:
+            track.unlink(missing_ok=True)

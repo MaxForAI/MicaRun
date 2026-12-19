@@ -57,7 +57,12 @@ private func configure(_ request: VNRequest) {
 private final class Analyzer {
     private let ocr = VNRecognizeTextRequest()
     private let classifier = VNClassifyImageRequest()
-    init() {
+    init(model: String) throws {
+        let revision = model == "apple-vision-v2" ? VNRecognizeTextRequestRevision2 : VNRecognizeTextRequestRevision3
+        guard VNRecognizeTextRequest.supportedRevisions.contains(revision) else {
+            throw Failure("这台 Mac 不支持所选的文字识别版本。")
+        }
+        ocr.revision = revision
         ocr.recognitionLevel = .accurate
         ocr.recognitionLanguages = ["zh-Hans", "en-US"]
         ocr.usesLanguageCorrection = true
@@ -97,7 +102,8 @@ private func extract(_ asset: AVAsset, dest:URL) async -> Bool {
 
 private func process() async throws {
     let args = CommandLine.arguments
-    guard args.count == 6, let step = Int(args[2]), [1,2,5,10,30].contains(step),
+    guard args.count == 7, ["apple-vision", "apple-vision-v2"].contains(args[6]),
+          let step = Int(args[2]), [1,2,5,10,30].contains(step),
           let start = Int(args[3]), start >= 0, let parent = Int32(args[5]),
           parent > 1 && getppid() == parent else { throw Failure("视频任务参数无效。") }
     Task.detached {
@@ -128,7 +134,7 @@ private func process() async throws {
     generator.maximumSize = CGSize(width:1280,height:960)
     generator.requestedTimeToleranceBefore = CMTime(seconds:0.1, preferredTimescale:600)
     generator.requestedTimeToleranceAfter = CMTime(seconds:0.15, preferredTimescale:600)
-    let analyzer = Analyzer()
+    let analyzer = try Analyzer(model:args[6])
     for index in start..<total {
         let at = CMTime(seconds:Double(index)*interval, preferredTimescale:600)
         let result = try await generator.image(at:at)

@@ -9,6 +9,7 @@ from micarun.catalog import valid, Cancelled
 from micarun.controller import Controller
 from micarun.engines import IntegrityError, RunError
 from micarun.store import Store
+from micarun.routing import FASTMETAL, FASTWAN, FISH, VOX
 from micarun.precision import PrecisionBank
 
 LARGE = "qwen3-06-8bit"
@@ -125,6 +126,50 @@ class ModelLibrary(unittest.TestCase):
         self.assertFalse((self.dest/"other").exists())
         self.s.remove(LARGE)
         self.assertEqual((source/WEIGHT).read_bytes(),b"test")
+
+    def test_local_speech_import_checks_bytes_and_keeps_original(self):
+        source = self.home / "input"
+        source.mkdir()
+        (source / "ignored").write_bytes(b"extra")
+        for name in (VOX, FISH, "whisper-tiny"):
+            with self.subTest(name=name):
+                row = self.e.models[name] = dict(MODELS[name], bytes=4, files=SAMPLE["files"])
+                dest = self.e.paths[name]
+                for data, ok in [(b"bad!", False), (b"test", True)]:
+                    (source / WEIGHT).write_bytes(data)
+                    self.s.start(name, sources={"model":str(source)})
+                    self.s.thread.join(timeout=3)
+                    self.assertFalse(self.s.thread.is_alive())
+                    self.assertEqual(dest.exists(), ok)
+                    self.assertEqual(name in self.c.installed, ok)
+                self.assertTrue(valid(row, dest))
+                self.assertFalse((dest / "ignored").exists())
+                self.s.remove(name)
+                self.assertFalse(dest.exists())
+                self.assertEqual((source / WEIGHT).read_bytes(), b"test")
+
+    def test_reuse_only_matching_video_components(self):
+        for name in (FASTMETAL, FASTWAN):
+            self.e.models[name] = dict(MODELS[name], bytes=4, files=SAMPLE["files"])
+        source = self.e.paths[FASTMETAL]
+        source.mkdir(parents=True)
+        (source / WEIGHT).write_bytes(b"test")
+        self.c.installed.append(FASTMETAL)
+        stage = self.home / "stage"
+        cancel = threading.Event()
+        row = self.e.models[FASTWAN]
+        (source / WEIGHT).write_bytes(b"oops")
+        self.s._reuse_video(row, stage, cancel)
+        self.assertFalse((stage / WEIGHT).exists())
+        (source / WEIGHT).write_bytes(b"test")
+        self.s._reuse_video(row, stage, cancel)
+        if (stage / WEIGHT).exists():  # APFS supports clonefile, not every volume does.
+            self.assertTrue(valid(row, stage))
+            (stage / WEIGHT).write_bytes(b"copy")
+            self.assertEqual((source / WEIGHT).read_bytes(), b"test")
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            self.s._reuse_video(row, stage, cancel)
 
     def test_deferred_import_does_not_immediately_generate_files(self):
         self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)

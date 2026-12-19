@@ -103,7 +103,9 @@ def fetch_files(model, folder, progress, cancel):
             with tempfile.NamedTemporaryFile(dir=folder, delete=False, prefix=".fetch-") as tmp:
                 temp = Path(tmp.name)
             try:
-                if file["bytes"] >= 400 * 1024**2:
+                # Smaller speech packs can also exceed a single connection's
+                # lifetime. Keep their retries local to the affected ranges.
+                if file["bytes"] >= 32 * 1024**2:
                     from micarun.transfer import ranges
                     ok = ranges(url, temp, file["bytes"], cancel,
                                 lambda n:progress(completed+n,total))

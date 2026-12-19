@@ -2,7 +2,7 @@
 from .engines import RunError
 from .machine import MIB
 
-MODEL = "fastmetal-1-3b-qad"
+from .routing import FASTMETAL as MODEL, FASTWAN
 FPS = 16
 # Width, height, frame count, DiT MiB, streaming VAE MiB.
 PROFILES = {
@@ -13,6 +13,18 @@ PROFILES = {
 }
 
 
+def fastwan_name(key):
+    """Map a pinned Diffusers parameter to the local dense attention layout."""
+    if key == "__metadata__" or ".to_gate_compress." in key:
+        # The extra gate is only used by FastVideo's sparse CUDA backend.
+        return None
+    return (key.replace(".attn1.", ".")
+            .replace(".to_out.0.", ".to_out.")
+            .replace(".ffn.net.0.proj.", ".ffn.fc_in.")
+            .replace(".ffn.net.2.", ".ffn.fc_out.")
+            .replace(".norm2.", ".self_attn_residual_norm.norm."))
+
+
 def validate_motion(args):
     prompt, seed = args.get("prompt"), args.get("seed",42)
     profile = args.get("profile","standard")
@@ -20,12 +32,15 @@ def validate_motion(args):
         raise RunError("请输入 1 至 1200 个字符的画面描述。")
     if type(seed) is not int or not 0 <= seed <= 0xffffffff:
         raise RunError("随机种子应是 0 至 4294967295 之间的整数。")
-    if not isinstance(profile,str) or profile not in PROFILES or args.get("model",MODEL) != MODEL:
+    model = args.get("model", MODEL)
+    if not isinstance(profile,str) or profile not in PROFILES or model not in (MODEL, FASTWAN):
         raise RunError("视频规格或模型不受支持。")
-    adaptive = args.get("adaptive",True)
+    adaptive = args.get("adaptive", model == MODEL)
     if type(adaptive) is not bool:
         raise RunError("视频精度选择无效。")
-    return dict(model=MODEL, prompt=prompt.strip(), seed=seed, profile=profile, adaptive=adaptive)
+    if model == FASTWAN and adaptive:
+        raise RunError("FastWan 2.1 使用固定 16 位推理，不支持末步降位。")
+    return dict(model=model, prompt=prompt.strip(), seed=seed, profile=profile, adaptive=adaptive)
 
 
 def final_precision(enabled, pressure, available, spare):
@@ -37,8 +52,10 @@ def final_precision(enabled, pressure, available, spare):
     return 8
 
 
-def charges(profile):
+def charges(profile, model=MODEL):
     _, _, _, denoise, decode = PROFILES[profile]
+    if model == FASTWAN:
+        denoise += 2048
     return tuple(n*MIB for n in (2304,denoise,decode,320))
 
 

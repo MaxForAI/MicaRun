@@ -7,6 +7,7 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
+.PHONY: routing-test speech-test vox-decoder-test
 .PHONY: elastic-test video-model generation-test offline-five ui-video ui-nine precision-test precision-kernel
 
 precision-kernel:
@@ -18,6 +19,15 @@ VIDEO_PACK = $(CURDIR)/.build/video-pack/fastmetal-1-3b-qad
 
 video-model:
 	$(PYTHON) -B runtime/micarun/catalog.py resources/catalog.json .build/video-pack fastmetal-1-3b-qad
+
+routing-test:
+	$(PYTHON) -B -u tools/routing_smoke.py $(foreach pack,$(PACKS),--pack "$(pack)")
+
+vox-decoder-test:
+	dist/full/MicaRun.app/Contents/Resources/engine/python/bin/python3.13 -I -B -u tools/vox_decoder_check.py --pack "$(PACK)"
+
+speech-test:
+	$(PYTHON) -B -u tools/speech_smoke.py --pack "$(PACK)"
 
 generation-test:
 	$(PYTHON) -B -u tools/generation_smoke.py

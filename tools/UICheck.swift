@@ -86,11 +86,118 @@ final class UICheck {
         print("UI 9B copy and source removed from isolated storage")
     }
 
+    func choose(_ field:String, _ value:String) async throws {
+        try await perform("let item=$('\(field)');item.value='\(value)';item.dispatchEvent(new Event('change'))")
+    }
+
+    func checkPickers() async throws {
+        try await perform("go('tts');document.querySelector('[data-action=example]').click()")
+        try await expect("$('ttsModel').options.length===3 && $('ttsModel').value===voiceMac")
+        try await choose("ttsModel","voxcpm2-4bit")
+        try await expect("$('instructions') && !$('voice') && !$('rate') && $('script').value.includes('MicaRun') && document.querySelector('[data-action=speak]').disabled")
+        try await perform("let i=$('instructions');i.value='声音自然，语速稍慢';i.dispatchEvent(new Event('input'))")
+        try await snap("switch-vox")
+        try await choose("ttsModel","fish-s2-pro-8bit")
+        try await expect("$('instructions').value==='' && $('rate') && $('script').value.includes('MicaRun')")
+        try await perform("document.querySelector('.pendingModel [data-action=download]').click()")
+        try await expect("$('dialog').open && $('dialog').innerText.includes('商用') && $('dialog').querySelector('[data-action=importModel]') && $('dialog').querySelector('[data-action=fishLicense]') && $('dialog').innerText.includes('6.73 GB') && $('installMode').disabled && $('beginInstall').innerText==='开始下载'")
+        try await snap("switch-fish")
+        try await perform("$('dialog').querySelector('[data-action=close]').click()")
+        try await choose("ttsModel","voxcpm2-4bit")
+        try await expect("$('instructions').value.includes('自然') && !storeState.transfer")
+        try await perform("go('models');document.querySelector('[data-action=goTts]').click()")
+        try await expect("$('ttsModel').value===voiceMac && $('voice') && !document.querySelector('.pendingModel')")
+        try await perform("go('asr')")
+        try await choose("asrModel","whisper-tiny")
+        try await expect("$('asrModel').options.length===4 && document.querySelector('.pendingModel [data-id=whisper-tiny]')")
+        try await perform("go('video')")
+        try await expect("$('videoAsrModel').value==='whisper-base' && $('videoModel').options.length===2")
+        try await choose("videoAsrModel","whisper-small")
+        try await expect("current('asr')==='whisper-tiny' && current('videoAsr')==='whisper-small'")
+        try await choose("videoAsrModel","whisper-base")
+        try await perform("go('asr')")
+        try await choose("asrModel","whisper-base")
+        try await perform("go('generate');document.querySelector('[data-action=scene]').click()")
+        try await choose("generateModel","fastwan-2-1-1-3b")
+        try await expect("motionParams().model==='fastwan-2-1-1-3b' && !motionParams().adaptive && document.querySelector('.tailSetting').hidden && $('motionText').value.includes('oast')")
+        try await snap("switch-fastwan")
+        try await choose("generateModel","fastmetal-1-3b-qad")
+        try await perform("go('api')")
+        try await expect("document.querySelectorAll('.apiEndpoints select').length===6 && $('api-ttsModel').value===voiceMac")
+        try await choose("api-ttsModel","voxcpm2-4bit")
+        try await expect("$('dialog').open && $('beginInstall').innerText.includes('API 默认') && current('tts',true)===voiceMac")
+        try await perform("$('dialog').querySelector('[data-action=close]').click()")
+        try await choose("api-videoModel","apple-vision-v2")
+        try await expect("state.routes['api:video']==='apple-vision-v2' && apiExample().includes('model=apple-vision-v2') && apiExample().includes('audio_model=whisper-base') && current('video')==='apple-vision'")
+        try await choose("api-videoModel","apple-vision")
+        try await choose("api-chatModel","qwen3-06-4bit")
+        try await expect("apiExample().includes(starter) && current('chat')==='auto' && state.routes['api:chat']===starter")
+        try await choose("api-chatModel","auto")
+        try await perform("go('chat')")
+        print("UI model pickers, download prompts and independent API defaults verified")
+    }
+
+    func checkPacks() async throws {
+        try await expect("!profile.current && profile.sample?.tps>0",tries:200)
+        try await perform("go('models')")
+        try await snap("models-installed")
+        for id in ["voxcpm2-4bit","fish-s2-pro-8bit"] {
+            if try await js("return usable('\(id)')") != "true" { continue }
+            try await perform("go('models');document.querySelector('[data-action=use][data-id=\(id)]').click()")
+            try await expect("route==='tts' && $('ttsModel').value==='\(id)' && !$('voice') && $('instructions')")
+            try await perform("let a=$('script');a.value='你好，今天天气很好，我们一起去公园散步。';a.dispatchEvent(new Event('input'));let i=$('instructions');i.value='轻松自然，语速适中';i.dispatchEvent(new Event('input'));document.querySelector('[data-action=speak]').click()")
+            try await expect("state.tasks.some(t=>t.model==='\(id)' && t.running) && $('ttsModel').disabled",tries:120)
+            try await expect("speech.task.status==='done' && !state.workers.tts && $('ttsModel').disabled===false",tries:1500)
+            try await expect("speech.task.duration>1 && speech.task.model==='\(id)' && speech.task.peak>0 && !speech.task.path")
+            try await snap("speech-"+id)
+            try await perform("document.querySelector('[data-action=export]').click()")
+            let wav = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+            guard wav.count>4000 && wav.prefix(4)==Data("RIFF".utf8) else { throw CocoaError(.fileReadCorruptFile) }
+            try await perform("go('api')")
+            try await choose("api-ttsModel",id)
+            try await expect("apiExample().includes('\(id)') && state.routes['api:tts']==='\(id)'")
+            try await perform("document.querySelector('.scroll').scrollTop=195")
+            try await snap("api-"+id)
+        }
+        if try await js("return usable('whisper-tiny')")=="true" {
+            try await perform("go('asr')")
+            try await choose("asrModel","whisper-tiny")
+            try await perform("mica.receive({event:'file',id:speech.task.id,name:'本地语音.wav'});document.querySelector('[data-action=transcribe]').click()")
+            try await expect("recognition.task?.status==='done' && recognition.task.model==='whisper-tiny'",tries:220)
+            try await snap("recognition-tiny")
+        }
+        if try await js("return usable('fastwan-2-1-1-3b')")=="true" {
+            try await perform("go('generate')")
+            try await choose("generateModel","fastwan-2-1-1-3b")
+            try await choose("motionFormat","quick")
+            try await perform("document.querySelector('[data-action=scene]').click();document.querySelector('[data-action=makeMovie]').click()")
+            try await expect("motion.task?.status==='done' && motion.task.model==='fastwan-2-1-1-3b' && motion.task.finalBits===16 && motion.task.frames===17",tries:1300)
+            try await snap("movie-fastwan")
+        }
+        try await perform("go('tts')")
+        try await choose("ttsModel","macos-speech")
+        try await expect("current('tts',true)!==voiceMac && $('voice') && !$('instructions')")
+        try await perform("go('api');document.querySelector('.scroll').scrollTop=180")
+        try await snap("switch-api")
+        print("UI optional engines verified")
+    }
+
     func start(){
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] != nil {
+                    try await checkPacks()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
+                if CommandLine.arguments.contains("--tts") {
+                    try await expect("route==='tts' && $('ttsModel').value==='macos-speech'")
+                    try await snap("launch-speech")
+                    try await perform("go('chat')")
+                }
                 if CommandLine.arguments.contains("--models") {
                     try await expect("route==='models' && $('precision-'+starter) && $('plan-qwen35-9b-8bit')")
                     try await expect("!profile.current && profile.sample?.tps>0 && profile.recommended",tries:180)
@@ -101,6 +208,7 @@ final class UICheck {
                 try await expect("!profile.current && profile.sample?.tps>0 && profile.first && profile.recommended && $('recommend').innerText.includes('实测')",tries:180)
                 print("PROFILE", try await js("return JSON.stringify(profile)"))
                 try await snap("home")
+                try await checkPickers()
                 try await perform("document.querySelector('[data-preset]').click()")
                 try await expect("document.querySelector('#input').value.length>3")
                 try await perform("let a=$('input');a.value='中国的首都是哪里？请只回答城市名。';a.dispatchEvent(new Event('input'));$('send').click()")
@@ -235,7 +343,7 @@ final class UICheck {
                 try await expect("apiState.enabled===false")
                 try await snap("api-off")
                 try await perform("$('port').value='';$('port').dispatchEvent(new Event('input'));document.querySelector('[data-action=apiOn]').click()")
-                try await expect("apiState.enabled && apiState.port>0 && !apiState.key && !document.body.innerText.includes('mica-')")
+                try await expect("apiState.enabled && apiState.port>0 && !apiState.key && document.querySelector('[data-action=copySchema]') && !document.body.innerText.includes('mica-')")
                 try await snap("api")
                 try await perform("document.querySelector('[data-action=newKey]').click();document.querySelector('[data-action=rotate]').click()")
                 try await expect("apiState.enabled && !apiState.key")

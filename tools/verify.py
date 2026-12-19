@@ -8,6 +8,8 @@ import subprocess
 import sys
 from collections import Counter
 
+from python_runtime import ABI, validate, validate_speech_runtime
+
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "runtime"))
 from micarun.catalog import read_catalog, valid
@@ -35,6 +37,13 @@ def verify(app):
     bundle = app / "Contents"
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
     engine = bundle / "Resources/engine"
+    site = engine / f"python/lib/python{ABI}/site-packages"
+    validate(site)
+    validate_speech_runtime(site)
+    notices = bundle / "Resources/ThirdParty"
+    for file in (BASE / "requirements.lock", BASE / "licenses/README.md"):
+        if (notices / file.name).read_bytes() != file.read_bytes():
+            raise ValueError(f"Rebuild stale package notice: {file.name}")
     for source, frozen in [(BASE/"app/web",bundle/"Resources/web"), (BASE/"runtime",engine)]:
         for item in source.rglob("*"):
             if item.suffix not in {".py",".css",".html",".svg",".js",".json"} or "__pycache__" in item.parts:
@@ -54,12 +63,15 @@ def verify(app):
     registry = read_catalog(engine / "catalog.json")
     standard = read_catalog(BASE / "resources/catalog.json")
     full = {k:dict(v,bundled=not v.get("optional",False)) for k,v in standard.items()}
-    video = {k:dict(v,bundled=v["bundled"] or v["kind"]=="generate") for k,v in full.items()}
+    video = {k:dict(v,bundled=v["bundled"] or k=="fastmetal-1-3b-qad") for k,v in full.items()}
     if registry not in (standard,full,video):
         raise ValueError("Packaged catalog does not match the project registry")
     print("Edition", "offline with video" if registry == video else "offline" if registry == full else "full")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
+    folders = {f.name for f in (engine / "models").iterdir()}
+    if folders != {m["id"] for m in registry.values() if m["bundled"]}:
+        raise ValueError("Model directories do not match the bundled set")
     for model in registry.values():
         folder = engine / "models" / model["id"]
         if model["bundled"]:

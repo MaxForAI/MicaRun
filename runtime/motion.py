@@ -9,7 +9,7 @@ import time
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from micarun.motion_spec import PROFILES, stage, validate_motion
+from micarun.motion_spec import MODEL, PROFILES, stage, validate_motion
 
 
 def report(event, **values):
@@ -60,11 +60,11 @@ def main():
         save(encode(folder, config["prompt"], progress))
     elif phase == 1:
         from micarun.wan import Denoiser, noise
-        model = Denoiser(folder, restore(1, (1,512,4096)), shape)
+        model = Denoiser(folder, restore(1, (1,512,4096)), shape, config["model"])
         seed = config["seed"]
         z = noise(seed,0,shape) if cursor == 1 else restore(cursor, shape)
         while cursor <= 3:
-            if cursor == 3:
+            if cursor == 3 and config["model"] == MODEL:
                 report("select", cursor=cursor)
                 bits = json.loads(sys.stdin.buffer.readline(128))["bits"]
                 if bits == 6:

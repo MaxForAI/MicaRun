@@ -9,6 +9,7 @@ from .engines import RunError
 from .elastic import ELASTIC_ID, NINE
 from .precision import WHISPER, reservation
 from .motion_spec import charges, label, stage, validate_motion
+from .routing import SYSTEM, VOX, FISH, VOICES, LANGUAGES, VISION, VISION_V2
 
 DEFAULT_MODEL = "qwen3-06-4bit"
 PRESETS = {"balanced", "quality", "compact"}
@@ -49,13 +50,26 @@ def validate(kind, args):
     if kind == "tts":
         text = args.get("text")
         voice, rate = args.get("voice", "auto"), args.get("rate", 190)
-        if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000:
+        model = args.get("model", SYSTEM)
+        instructions = args.get("instructions", "")
+        if model not in (SYSTEM, VOX, FISH):
+            raise RunError("该模型不支持语音合成。")
+        if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000 or "\0" in text:
             raise RunError("请输入 1 到 5000 个字符。")
-        if voice not in ("Tingting", "Samantha", "auto", "Meijia", "Daniel", "Karen"):
+        if not isinstance(instructions, str) or len(instructions) > 200 or "\0" in instructions:
+            raise RunError("请将声音描述控制在 200 字内。")
+        if voice not in VOICES:
             raise RunError("语音选项无效。")
         if type(rate) is not int or not 100 <= rate <= 310:
             raise RunError("朗读语速超出范围。")
-        return dict(text=text.strip(), voice=voice, rate=rate)
+        if model == SYSTEM and instructions.strip():
+            raise RunError("系统语音不支持声音描述，请选择本地神经语音模型。")
+        if model != SYSTEM and voice != "auto":
+            raise RunError("此模型不支持 macOS 音色，请改用声音描述。")
+        if model == VOX and rate != 190:
+            raise RunError("VoxCPM2 请使用默认速度，在声音描述中指明语速。")
+        return dict(model=model, text=text.strip(), voice=voice, rate=rate,
+                    instructions=instructions.strip())
     if kind == "quantize":
         if (type(args.get("bits")) is not int or type(args.get("model")) is not str
                 or not ID_PATTERN.fullmatch(args["model"])):
@@ -73,14 +87,21 @@ def validate(kind, args):
         if (not isinstance(path, str) or not path.startswith("/") or "\0" in path
                 or type(step) is not int or step not in (1,2,5,10,30) or type(audio) is not bool):
             raise RunError("请检查视频文件和采样间隔。")
-        return dict(path=path, step=step, audio=audio)
+        model = args.get("model", VISION)
+        asr = args.get("audioModel", WHISPER)
+        if model not in (VISION, VISION_V2) or not isinstance(asr, str) or not ID_PATTERN.fullmatch(asr):
+            raise RunError("视频分析模型无效。")
+        return dict(path=path, step=step, audio=audio, model=model, audioModel=asr)
     if kind == "asr":
         language, path = args.get("language", "auto"), args.get("path")
-        if language not in ("auto", "zh", "en", "ja", "ko", "fr", "de", "es"):
+        model = args.get("model", WHISPER)
+        if not isinstance(model, str) or not ID_PATTERN.fullmatch(model):
+            raise RunError("请选择有效的语音识别模型。")
+        if language not in LANGUAGES:
             raise RunError("转写语言无效。")
         if not isinstance(path, str) or not path.startswith("/") or "\0" in path:
             raise RunError("请先选择音频文件。")
-        return dict(path=path, language=language, simplified=args.get("simplified", True) is not False)
+        return dict(model=model, path=path, language=language, simplified=args.get("simplified", True) is not False)
     raise RunError("未知任务类型。")
 
 
@@ -238,7 +259,7 @@ def lighter_copy(job, row, pressure, free, level, now):
 
 
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0):
+         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
@@ -250,6 +271,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
+
+    if asr_reserve is None:
+        asr_reserve = models[WHISPER]["estimateMiB"] * MIB
 
     if job.kind == "quantize":
         if job.args["model"] not in installed:
@@ -271,8 +295,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             return Decision("reject", "请先在模型库下载完整的视频生成模型。")
         if pressure == "warning":
             return Decision("wait", "内存紧张，等待恢复")
-        amounts = charges(job.args["profile"])
-        reserve = models["whisper-base"]["estimateMiB"]*MIB
+        amounts = charges(job.args["profile"], model)
+        reserve = asr_reserve
         if max(amounts) + reserve > cap:
             return Decision("reject", "预算不足以完成该规格的视频，请选择更小的画面。")
         amount = amounts[stage(job.cursor)]
@@ -286,27 +310,37 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     if job.kind == "video":
         if pressure == "warning":
             return Decision("wait", "内存紧张，等待恢复")
-        voice = 0 if "asr" in busy else models["whisper-base"]["estimateMiB"]*MIB
+        asr = job.args.get("audioModel", WHISPER)
+        if job.args.get("audio", True) and (asr not in installed or models[asr]["kind"] != "asr"):
+            return Decision("reject", "指定的字幕模型尚未就绪。")
+        voice = 0 if "asr" in busy or not job.args.get("audio", True) else models[asr]["estimateMiB"]*MIB
         desired = VIDEO_RESERVE + voice
         if desired > cap:
             return Decision("reject", "预算不足以同时容纳视频和转写预留。")
         if desired <= room:
             return Decision("run", "从已完成的画面继续" if job.resumed else "后台画面分析",
-                            VIDEO_RESERVE)
+                            VIDEO_RESERVE, job.args.get("model", VISION))
         if warm and "chat" not in busy and not job.resumed:
             return Decision("evict", "为视频分析释放闲置文本模型")
         return Decision("wait", "等待视频分析空间")
 
-    if job.kind != "chat":
-        if job.kind == "asr" and "whisper-base" not in installed:
-            return Decision("reject", "语音识别模型缺失或损坏，请重新安装应用。")
-        if job.kind=="asr":
-            for bits in profiles(job,models[WHISPER],pressure):
-                cost=variant_cost(job,models[WHISPER],bits)
-                if cost<=room:
-                    return Decision("run","离线转写",cost,WHISPER,bits=bits)
-        elif 192*MIB <= room:
-            return Decision("run", "独立语音通道", 192*MIB)
+    if job.kind in ("asr", "tts"):
+        name = job.args.get("model", WHISPER if job.kind == "asr" else SYSTEM)
+        if name == SYSTEM and job.kind == "tts":
+            options = [(192*MIB, 0)]
+        else:
+            if name not in installed or models[name]["kind"] != job.kind:
+                return Decision("reject", "指定的语音模型尚未安装、类型不符或已损坏。")
+            row = models[name]
+            options = [(variant_cost(job, row, b), b) for b in profiles(job, row, pressure)]
+        if min(cost for cost, bits in options) > cap:
+            return Decision("reject", "当前预算放不下这个语音模型，请选用更小的模型。")
+        if pressure == "warning" and job.kind == "tts" and name != SYSTEM:
+            return Decision("wait", "内存紧张，等待语音模型加载空间")
+        for cost, bits in options:
+            if cost <= room:
+                return Decision("run", "离线转写" if job.kind == "asr" else "本地语音合成",
+                                cost, name, bits=bits)
         if warm and "chat" not in busy:
             return Decision("evict", "为语音释放闲置文本模型")
         return Decision("wait", "等待可用内存")
@@ -329,7 +363,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             choices.remove(warm)
             choices.insert(0, warm)
     # Always leave capacity for foreground transcription. The active ASR slot already counts.
-    reserve = 0 if "asr" in busy else models["whisper-base"]["estimateMiB"] * MIB
+    reserve = 0 if "asr" in busy else asr_reserve
     if pressure == "warning":
         reserve += 384 * MIB
     after_idle = headroom + resident.get("chat", 0)

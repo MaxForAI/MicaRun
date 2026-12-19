@@ -4,6 +4,11 @@
     "url": "https://files.pythonhosted.org/packages/be/9c/2b24f1df996286ddb656b509ae0d2a732878a8491712e91bb234d85c459b/mlx-0.32.5-cp313-cp313-macosx_14_0_arm64.whl",
     "sha256": "4e073e8a5668bb957dbee82a571e7c8379bcd75f0a24a986228d661ab90bcd05"
   },
+  "mlx-audio": {
+    "version": "0.6.12",
+    "url": "https://files.pythonhosted.org/packages/62/5d/f07c5e5a0206e8d24609fe3449e3e0970c8b48ac1bfd8b600a58277370dc/mlx_audio-0.6.12-py3-none-any.whl",
+    "sha256": "9de18c5223cd2ee0aa37c57f7e4cbee0bb856fe0f259ce66fc04a55e406ca310"
+  },
   "mlx-metal": {
     "version": "0.32.5",
     "url": "https://files.pythonhosted.org/packages/82/9f/de0f97f5f59cef6335c5a22ce9f262da0f1743f70e7ab080286f5fb3bdee/mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",

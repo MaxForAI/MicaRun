@@ -116,7 +116,7 @@ def main():
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
-            video = args.with_video and model["kind"]=="generate"
+            video = args.with_video and model["id"]=="fastmetal-1-3b-qad"
             if not model["bundled"] and not video and (not args.offline or model.get("optional")):
                 continue
             src = weights(model)

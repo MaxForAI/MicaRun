@@ -16,6 +16,7 @@ markdown-it-py==4.4.0
 markupsafe==3.0.4
 mdurl==0.1.2
 mlx==0.32.5
+mlx-audio==0.6.12
 mlx-lm==0.32.2
 mlx-metal==0.32.5
 numpy==2.5.5

@@ -9,9 +9,8 @@ import tempfile
 import time
 
 from .catalog import Cancelled, valid
-from .engines import Advance, IntegrityError, RunError, Yielded, stop_child, TaskInterrupt
-from .motion_spec import FPS, MODEL, PROFILES, label, stage
-from .video import messages
+from .engines import messages, Advance, IntegrityError, RunError, Yielded, stop_child, TaskInterrupt
+from .motion_spec import FPS, PROFILES, label, stage
 
 
 class Checkpoint:
@@ -30,22 +29,23 @@ def signature(model, folder):
     files = [folder, *(folder / item["name"] for item in model["files"])]
     try:
         if folder.parent.is_symlink() or any(f.is_symlink() for f in files):
-            raise IntegrityError(MODEL)
+            raise IntegrityError(model["id"])
         return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
                      for s in (f.stat() for f in files))
     except OSError as ex:
-        raise IntegrityError(MODEL) from ex
+        raise IntegrityError(model["id"]) from ex
 
 
 def verify(engines, task, emit):
-    model, folder = engines.models[MODEL], engines.paths[MODEL]
+    key = task.args["model"]
+    model, folder = engines.models[key], engines.paths[key]
     current = signature(model, folder)
     if task.fingerprint and task.fingerprint != current:
         raise RunError("视频权重在运行期间发生了变化，请检查模型后重新开始。")
     if engines.motion_verified != current:
         emit("stage", label="校验本地视频模型")
         if not valid(model, folder, cancel=TaskInterrupt(task)) or signature(model, folder) != current:
-            raise IntegrityError(MODEL)
+            raise IntegrityError(model["id"])
         engines.motion_verified = current
     task.fingerprint = current
 
@@ -80,7 +80,7 @@ def calculate(engines, task, emit, phase):
         engines._children["generate"] = proc
     try:
         engines.changed()
-        request = dict(args=task.args, folder=str(engines.paths[MODEL]),
+        request = dict(args=task.args, folder=str(engines.paths[task.args["model"]]),
                        checkpoint=str(task.checkpoint.path), cursor=task.cursor)
         proc.stdin.write((json.dumps(request,ensure_ascii=False)+"\n").encode())
         selected = False
@@ -139,7 +139,7 @@ def run_motion(engines, task, emit):
         clip.replace(output)
     finally:
         cp.times[phase] += round((time.monotonic()-start)*1000)
-    return dict(model=MODEL, path=str(output), preview=cover, width=width, height=height,
+    return dict(model=task.args["model"], path=str(output), preview=cover, width=width, height=height,
                 frames=frames, fps=FPS, seed=task.args["seed"], resumed=task.resumed,
                 duration=frames/FPS, elapsedMs=round((time.monotonic()-task.work_started)*1000),
                 stageMs=cp.times, peaks=cp.peaks, latentDigest=cp.hashes[4],
