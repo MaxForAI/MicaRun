@@ -1,10 +1,14 @@
 """Opt-in, fixed-revision model downloads owned by the desktop application."""
 from pathlib import Path
+import shutil
 import tempfile
+import uuid
 import threading
 
 from .catalog import Cancelled, expected_files, fetch_files, valid
 from .engines import RunError
+from .machine import MIB
+from .precision import modes, targets, estimate
 
 
 class Store:
@@ -49,13 +53,41 @@ class Store:
                    (job.kind in ("generate","quantize") and name == job.args["model"])
                    for job in [*c.queue, *c.busy.values()])
 
-    def start(self, name, sources=None):
+    def _intent(self, model, request):
+        if request is None:
+            return None, None
+        if type(request) is not dict or not self.control.bank:
+            raise RunError("精度设置无效。")
+        name = model["id"]
+        mode, prepare = request.get("mode"), request.get("prepare")
+        if mode not in modes(model):
+            raise RunError("请先选择支持的推理精度。")
+        if prepare is not None and (mode != "auto" or type(prepare) is not int):
+            raise RunError("仅 Auto 支持预备轻量副本。")
+        if mode.isdigit() and int(mode) in targets(model):
+            prepare = int(mode)
+        bank = self.control.bank
+        if prepare is not None and (name,prepare) in bank.versions:
+            prepare = None
+        if prepare is not None:
+            bank.validate_new(name, prepare)
+        required = model["bytes"] + (estimate(model,prepare) if prepare else 0)
+        if shutil.disk_usage(bank.root.parent).free < required + 512*MIB:
+            raise RunError("剩余空间不足以保存所选模型和精度，请检查本机存储。")
+        return mode, prepare
+
+    def start(self, name, sources=None, intent=None):
         model, target = self.model(name)
         if model.get("localOnly"):
             if type(sources) is not dict or any(type(sources.get(k)) is not str for k in ("bank","tokenizer")):
                 raise RunError("该模型只支持导入本地权重。")
         elif sources is not None:
-            raise RunError("该模型不支持本地导入。")
+            if (type(sources) is not dict or type(sources.get("model")) is not str
+                    or model["kind"] != "chat"):
+                raise RunError("该模型不支持本地导入。")
+            folder = Path(sources["model"])
+            if not folder.is_absolute() or folder.is_symlink() or not folder.is_dir():
+                raise RunError("请选择本机模型目录。")
         c = self.control
         with c.condition:
             if self.closing or c.paused or c.stopping:
@@ -69,14 +101,15 @@ class Store:
             if target.parent.is_symlink() or target.is_symlink() or (
                     target.exists() and not self.owned(model, target)):
                 raise RunError("目标目录有其他文件，已保留原文件。请先检查模型目录。")
+            mode, prepare = self._intent(model, intent)
             self.cancel = threading.Event()
             self.current = {"name": name, "bytes": 0, "total": model["bytes"]}
             self.thread = threading.Thread(target=self._download, name="download", daemon=True,
-                                           args=(model, target, self.cancel, sources))
+                                           args=(model, target, self.cancel, sources, mode, prepare))
             c.emit(self.describe())
             self.thread.start()
 
-    def _download(self, model, target, cancel, sources=None):
+    def _download(self, model, target, cancel, sources=None, mode=None, prepare=None):
         c = self.control
         name = model["id"]
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
@@ -100,6 +133,9 @@ class Store:
                 if model.get("localOnly"):
                     from .p14 import import_bank
                     import_bank(model, stage, progress, cancel, sources)
+                elif sources is not None:
+                    from .p14 import copy_sources
+                    copy_sources(model,stage,progress,cancel,{"model":Path(sources["model"])})
                 else:
                     self.fetch(model, stage, progress, cancel)
                 if not valid(model, stage, cancel=cancel):
@@ -122,6 +158,17 @@ class Store:
                             previous.rename(target)
                         raise
                     c.installed.append(name)
+                    # A preparation failure must not misreport a valid source as a
+                    # failed download. Only a published copy can become the default.
+                    try:
+                        if prepare:
+                            c.submit("pack-"+uuid.uuid4().hex, "quantize",
+                                     dict(model=name,bits=prepare,useAuto=mode=="auto"))
+                            message = f"源文件已安装，正在准备 {prepare} 位副本。"
+                        elif mode:
+                            c.bank.save(name, mode)
+                    except RunError as exc:
+                        message = "源文件已安装，精度未切换。" + str(exc)
                     c.condition.notify_all()
         except Cancelled:
             result, message = "cancelled", "已取消下载。"

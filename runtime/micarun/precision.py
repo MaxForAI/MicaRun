@@ -41,6 +41,11 @@ def modes(model):
 def estimate(model, bits):
     if model["id"]==WHISPER:
         return SPEECH_SIZES[bits]
+    # Layout-specific estimates for the pinned recipe include auxiliary files
+    # and leave out the vision tower in text-only copies.
+    expected = model.get("precisionBytes", {}).get(str(bits))
+    if expected:
+        return expected
     # Upper estimate. Each group of 64 values has a 16 bit scale and bias.
     # Keep a margin for metadata, tokenizer and untouched parameters.
     weights=sum(f["bytes"] for f in model["files"] if f["name"].endswith(".safetensors"))

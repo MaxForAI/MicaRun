@@ -146,7 +146,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             bridge.send(msg)
         case "pick": media.filePanel(in:window, id:id)
         case "importBank":
-            selectBankSource(tokenizer: false)
+            selectBankSource(tokenizer: false, precision: msg["precision"] as? Message)
+        case "importModel":
+            if let model = msg["model"] as? String {
+                selectModelSource(model: model, precision: msg["precision"] as? Message)
+            }
         case "pickVideo": media.filePanel(in:window, id:id, movie:true)
         case "saveText": media.exportText(msg, in:window)
         #if UI_CHECKS
@@ -187,7 +191,23 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
     }
 
-    private func selectBankSource(tokenizer: Bool, bank: String = "") {
+    private func selectModelSource(model: String, precision: Message?) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.message = "选择与模型库版本一致的 MLX 目录。应用只复制并校验清单中的文件。"
+        panel.prompt = "验证并导入"
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, let folder = panel.url else { return }
+            var request: Message = ["op":"importModel","model":model,"folder":folder.path]
+            request["precision"] = precision
+            self.bridge.send(request)
+        }
+    }
+
+    private func selectBankSource(tokenizer: Bool, bank: String = "", precision: Message?) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -199,9 +219,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let url = panel.url else { return }
             if tokenizer {
-                self.bridge.send(["op":"importBank","folders":["bank":bank,"tokenizer":url.path]])
+                var request: Message = ["op":"importBank","folders":["bank":bank,"tokenizer":url.path]]
+                request["precision"] = precision
+                self.bridge.send(request)
             } else {
-                DispatchQueue.main.async { self.selectBankSource(tokenizer:true, bank:url.path) }
+                DispatchQueue.main.async { self.selectBankSource(tokenizer:true, bank:url.path, precision:precision) }
             }
         }
     }

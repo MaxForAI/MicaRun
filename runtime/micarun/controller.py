@@ -185,7 +185,10 @@ class Controller:
                 raise RunError("队列已满，请稍后再试。")
             self.recent.append(task_id)
             self.queue.append(job)
-            self._send(job, "queued")
+            if kind == "quantize":
+                self._send(job, "queued", model=job.args["model"], bits=job.bits)
+            else:
+                self._send(job, "queued")
             self.condition.notify_all()
         return job
 

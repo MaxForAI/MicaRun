@@ -10,6 +10,9 @@
     "license": "apache-2.0",
     "bundled": true,
     "estimateMiB": 1050,
+    "precisionBytes": {
+      "3": 276882846
+    },
     "files": [
       {
         "name": "added_tokens.json",
@@ -69,6 +72,11 @@
     "license": "apache-2.0",
     "bundled": false,
     "estimateMiB": 1480,
+    "precisionBytes": {
+      "3": 276883359,
+      "4": 351381711,
+      "6": 500377879
+    },
     "files": [
       {
         "name": "added_tokens.json",
@@ -128,6 +136,9 @@
     "license": "apache-2.0",
     "bundled": false,
     "estimateMiB": 3970,
+    "precisionBytes": {
+      "3": 1776182004
+    },
     "files": [
       {
         "name": "added_tokens.json",
@@ -218,6 +229,9 @@
     "optional": true,
     "manualOnly": true,
     "estimateMiB": 6600,
+    "precisionBytes": {
+      "3": 3599975442
+    },
     "files": [
       {
         "name": "added_tokens.json",
@@ -280,6 +294,11 @@
     "bundled": false,
     "optional": true,
     "manualOnly": true,
+    "precisionBytes": {
+      "3": 3945871082,
+      "4": 5064963970,
+      "6": 7303149578
+    },
     "files": [
       {
         "name": "chat_template.jinja",
@@ -336,6 +355,9 @@
     "optional": true,
     "manualOnly": true,
     "estimateMiB": 10600,
+    "precisionBytes": {
+      "3": 6477863746
+    },
     "files": [
       {
         "name": "added_tokens.json",

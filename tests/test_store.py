@@ -9,6 +9,7 @@ from micarun.catalog import valid, Cancelled
 from micarun.controller import Controller
 from micarun.engines import IntegrityError, RunError
 from micarun.store import Store
+from micarun.precision import PrecisionBank
 
 LARGE = "qwen3-06-8bit"
 WEIGHT = "model.safetensors"
@@ -110,6 +111,40 @@ class ModelLibrary(unittest.TestCase):
         with self.assertRaises(RunError):
             self.s.remove(LARGE)
         self.assertTrue(self.dest.is_dir())
+
+    def test_import_only_copies_catalog_files_and_applies_mode(self):
+        source = self.home/"weights"
+        source.mkdir()
+        (source/WEIGHT).write_bytes(b"test")
+        (source/"other").write_bytes(b"keep")
+        self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
+        self.s.start(LARGE,sources={"model":str(source)},intent={"mode":"8"})
+        self.s.thread.join(timeout=3)
+        self.assertTrue(valid(SAMPLE,self.dest))
+        self.assertEqual(self.c.bank.selected[LARGE],"8")
+        self.assertFalse((self.dest/"other").exists())
+        self.s.remove(LARGE)
+        self.assertEqual((source/WEIGHT).read_bytes(),b"test")
+
+    def test_composite_install_validation_and_preparation(self):
+        self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
+        for intent in ({"mode":"16"},{"mode":"auto","prepare":2},
+                       {"mode":"4","prepare":3},{"mode":"auto","prepare":True}):
+            with self.assertRaises(RunError):
+                self.s.start(LARGE,intent=intent)
+        self.s.start(LARGE,intent={"mode":"auto","prepare":4})
+        self.s.thread.join(timeout=3)
+        with self.c.condition:
+            self.assertTrue(self.c.condition.wait_for(lambda:"quantize" in self.c.busy,2))
+            task=self.c.busy["quantize"]
+            self.assertEqual(task.args,dict(model=LARGE,bits=4,useAuto=True))
+            self.assertNotIn(LARGE,self.c.bank.selected)
+            with self.assertRaises(RunError):
+                self.s.remove(LARGE)
+            self.c.cancel(task.id)
+            self.e.allow.set()
+            self.assertTrue(self.c.condition.wait_for(lambda:not self.c.busy,2))
+        self.assertTrue(valid(SAMPLE,self.dest))
 
     def test_busy_then_unload(self):
         self.install()

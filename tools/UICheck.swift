@@ -126,6 +126,15 @@ final class UICheck {
                     try await expect("$('dialog').open && $('dialog').innerText.includes('Hugging Face')")
                     try await snap("download")
                     try await perform("document.querySelector('[data-action=close]').click()")
+                    if try await js("return !!$('plan-qwen35-9b-8bit')") == "true" {
+                        try await perform("let x=$('plan-qwen35-9b-8bit');x.value='4';x.dispatchEvent(new Event('change'));document.querySelector('[data-action=download][data-id=qwen35-9b-8bit]').click()")
+                        try await expect("$('dialog').open && $('installSizes').innerText.includes('本地副本') && $('installMode').value==='4' && $('beginInstall').innerText.includes('量化') && $('planExtra').hidden")
+                        try await snap("download-9b")
+                        try await perform("let x=$('installMode');x.value='auto';x.dispatchEvent(new Event('change'));$('autoCopy').value='6';$('autoCopy').dispatchEvent(new Event('change'))")
+                        try await expect("!$('planExtra').hidden && $('installSizes').innerText.includes('6 位') && installIntent(modelBy('qwen35-9b-8bit')).prepare===6")
+                        try await snap("auto-9b")
+                        try await perform("document.querySelector('[data-action=close]').click()")
+                    }
                 }
                 try await perform("document.querySelector('[data-route=generate]').click();document.querySelector('[data-action=scene]').click()")
                 try await expect("$('motionText').value.includes('oast') && $('motionFormat').value==='standard' && $('motionAdaptive').checked")

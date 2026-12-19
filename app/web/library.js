@@ -47,6 +47,7 @@ function receiveStore(e){
   }else if(e.result||e.transfer){
     storeState.error=storeState.failed="";
   }
+  if(e.result==="installed")planned.delete(e.name);
   if(e.message)toast(e.message);
   if(e.result==="installed"||e.result==="removed")post("refreshProfile");
   renderProfile();
@@ -59,6 +60,15 @@ function refreshProgress(){
   const percent=Math.floor(f.bytes/f.total*100);
   $("installProgress").style.width=percent+"%";
   $("installBytes").textContent=percent>=100?"正在校验文件…":mb(f.bytes)+" / "+mb(f.total)+" · "+percent+"%";
+}
+const planned=new Map();
+function planPicker(m,dialog=false){
+  const info=packInfo(m.id),value=planned.get(m.id)||selectedMode(m);
+  const choices=info.choices.map(v=>`<option value="${v}" ${v===value?"selected":""}
+    ${info.damaged.includes(v)?"disabled":""}>${esc(modeTitle(m,v).replace("生成…","量化"))}</option>`);
+  const attrs=dialog?'id="installMode"':`id="plan-${m.id}" data-plan="${m.id}"`;
+  return `<span class="precisionPicker"><select ${attrs} aria-label="安装 ${esc(m.title)} 的推理精度"
+    ${!info.choices.length||storeState.transfer?.name===m.id?"disabled":""}>${choices.join("")}</select>${icon("chevrons",14)}</span>`;
 }
 function modeTitle(m,mode){
   const info=packInfo(m.id);
@@ -120,8 +130,8 @@ function modelRow(m){
   const unavailable=storeState.transfer||state.paused||!ready;
   let detail=(motion?"视频生成 · 8 位 · 含文字编码与视频解码":audio?"语音转写 · 多语种":
     m.localOnly?"对话 · 2–4 位混合 · 需 P14 分片和分词器":
-    `对话 · ${m.bits} 位 · 可在本机生成 ${Object.keys(packInfo(name).estimates).reverse().join(" / ")} 位`);
-  if(m.manualOnly&&!m.localOnly)detail+=" · 手动启用";
+    `对话 · 原始 ${m.bits} 位${name==="qwen35-9b-8bit"?" · 仅文本":""}`);
+  if(m.manualOnly&&!m.localOnly)detail+=" · 手动选用";
   let tools="";
   if(m.bundled){
     detail="内置文件缺失或损坏";
@@ -138,9 +148,10 @@ function modelRow(m){
     tools=`<small>${mb(m.bytes)}</small>`+button(m.localOnly?"importBank":"download",action,m.localOnly?"folder":"download","getModel",attr+(unavailable?" disabled":""));
   }
   const recommended=profile.recommended===name?'<span class="recommended">推荐</span>':"";
-  return `<div class="modelUnit downloadRow"><div class="modelName">${modelTile(m.kind)}
+  const allowPlan=route==="models"&&!m.bundled&&storeState.items[name]!=="external";
+  return `<div class="modelUnit downloadRow ${allowPlan?"plannedRow":""}"><div class="modelName">${modelTile(m.kind)}
     <div><div class="nameLine"><strong>${esc(m.title)}</strong>${recommended}</div><small>${detail}</small></div></div>
-    <div class="model-actions">${tools}</div></div>`;
+    ${allowPlan?planPicker(m):""}<div class="model-actions">${tools}</div></div>`;
 }
 function hardwareSummary(){
   const sample=profile.sample||{};
@@ -164,6 +175,9 @@ function library(){
       ${field("自动选择模型","从已安装的对话模型中选择，精度按上方设置执行。",prefs())}
       </div></section>`);
   preferences();
+  document.querySelectorAll("[data-plan]").forEach(select=>{
+    select.onchange=()=>planned.set(select.dataset.plan,select.value);
+  });
   document.querySelectorAll("[data-precision]").forEach(select=>{
     select.onchange=()=>changeMode(modelBy(select.dataset.precision),select);
   });
@@ -250,18 +264,67 @@ function hardwareDialog(){
     </div><p>${name?"建议使用 "+esc(modelLabel(name,modelBy(name)?.bits))+"。":""}${esc(profile.message||profile.reason||"")}</p>
     <div class="row">${action}<div class="spacer"></div>${button("close","完成","","primary")}</div>`);
 }
+function installIntent(m){
+  const mode=planned.get(m.id)||selectedMode(m);
+  const prepare=$("autoCopy")?.value;
+  return mode==="auto"&&prepare?{mode,prepare:Number(prepare)}:{mode};
+}
+function acceptInstall(b,operation){
+  const model=b.dataset.id,precision=installIntent(modelBy(model));
+  $("dialog").close();
+  post(operation,{model,precision});
+}
+function refreshInstall(m){
+  const p=installIntent(m),info=packInfo(m.id);
+  const target=p.prepare || (info.estimates[p.mode]&&!info.versions[p.mode]?Number(p.mode):0);
+  const size=target?info.estimates[String(target)]:0;
+  const sourceLabel=m.localOnly?"导入文件":"源文件";
+  const summary=`<div>${sourceLabel}<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>`+
+    (target?`<div>本地副本<span>${esc(bitsLabel(m,target))} · 约 ${mb(size)}</span></div>
+        <div>预计占用<span>约 ${mb(size+m.bytes)}</span></div>`:"");
+  $("installSizes").innerHTML=summary;
+  const risk=target===3?"3 位可能明显影响回答质量，尤其是小模型。":"再次量化可能影响回答质量。";
+  const format=m.id==="qwen35-9b-8bit"?"当前仅用于文本对话。":"";
+  const note=target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
+    m.localOnly?"仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。":
+    m.kind==="generate"?"6 位选项只影响最后一步的部分前馈层。":"";
+  const from=m.localOnly?"":"从 Hugging Face 下载固定版本。";
+  $("installDetails").textContent=from+format+note;
+  $("beginInstall").textContent=m.localOnly?"选择目录":target?"下载并量化":"开始下载";
+}
 function modelDialog(name,remove){
   const m=modelBy(name);
   if(!m||m.bundled)return;
-  const message=remove?
-    (m.localOnly?"移除本应用管理的 "+mb(m.bytes)+" 副本。原始目录不会改变。需要时可再次导入。":"从本机删除此版本的 "+mb(m.bytes)+" 模型文件。需要时可以重新下载，已有对话仍会保留。"):
-    "将从 Hugging Face 下载约 "+mb(m.bytes)+" 的文件至本机。仅下载目录中固定的版本，不发送对话。取消后再次下载会重新开始。";
-  $("dialog").innerHTML='<h3>'+esc(modelLabel(name))+'</h3><p>'+message+
-    '</p><div class="model-source">'+esc(m.repository)+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"")+" · "+esc(m.license.toUpperCase())+
-    '</div><div class="row"><div class="spacer"></div>'+button("close","取消")+
-    button(remove?"confirmRemove":"confirmInstall",remove?"移除模型":"开始下载",remove?"":"download",
-           remove?"destructive":"primary",'data-id="'+name+'"')+'</div>';
-  if(!$("dialog").open)$("dialog").showModal();
+  const attr=`data-id="${name}"`;
+  if(remove){
+    const note=m.localOnly?"原始目录不会改变，需要时可再次导入。":"需要时可以重新下载。";
+    modal(`<h3>移除 ${esc(m.title)}？</h3><p>从本机移除 ${mb(m.bytes)} 的源文件，已有对话会保留。${note}</p>
+      ${dialogEnd(button("confirmRemove","移除模型","","destructive",attr))}`);
+    return;
+  }
+  const info=packInfo(name);
+  const options=Object.keys(info.estimates).reverse().filter(v=>!info.versions[v]&&!info.damaged.includes(v));
+  const auto=options.length?`<label id="planExtra">为 Auto 预备轻量版
+        ${opt("autoCopy","",[["","暂不生成"],...options.map(v=>[v,`${bitsLabel(m,v)} · ${mb(info.estimates[v])}`])])}</label>`:"";
+  const repo=m.repository+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"");
+  const local=m.kind==="chat"&&!m.localOnly?button("importModel","本地导入","folder","flat link",attr+' title="仅导入与当前仓库版本一致的文件"'):"";
+  modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${m.localOnly?"本地导入":"安装模型"}</small><h3>${esc(m.title)}</h3></div></div>
+    <div class="installPlan"><label>推理精度${planPicker(m,true)}</label>${auto}</div>
+    <div class="quantSummary" id="installSizes"></div><p id="installDetails"></p>
+    <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())}</div>
+    <div class="row">${local}<div class="spacer"></div>${button("close","取消")}
+    ${button(m.localOnly?"chooseBank":"confirmInstall","继续","","primary",attr+' id="beginInstall"')}</div>`);
+  function refresh(){
+    if($("planExtra"))$("planExtra").hidden=$("installMode").value!=="auto";
+    refreshInstall(m);
+  }
+  $("installMode").onchange=e=>{
+    planned.set(name,e.target.value);
+    if($("plan-"+name))$("plan-"+name).value=e.target.value;
+    refresh();
+  };
+  if($("autoCopy"))$("autoCopy").onchange=refresh;
+  refresh();
 }
 const modelActions={
   hardware:hardwareDialog,
@@ -277,15 +340,13 @@ const modelActions={
     $("dialog").close();
     submit("quantize",{model,bits,useAuto},{model,bits},true);
   },
-  importBank:()=>{
-    $("dialog").innerHTML='<h3>导入 35B 弹性权重</h3><p>仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。将校验并复制约 14 GB 数据。原始文件不变。需手动选择模型，自动调度不会加载它。</p><div class="row"><div class="spacer"></div>'+button("close","取消")+button("chooseBank","选择目录","folder","primary")+'</div>';
-    $("dialog").showModal();
-  },
-  chooseBank:()=>{$("dialog").close();post("importBank");},
+  importBank:b=>modelDialog(b.dataset.id,false),
+  chooseBank:b=>acceptInstall(b,"importBank"),
+  importModel:b=>acceptInstall(b,"importModel"),
   download:b=>modelDialog(b.dataset.id,false),
   remove:b=>modelDialog(b.dataset.id,true),
   stopDownload:()=>post("stopDownload"),
-  confirmInstall:b=>{$("dialog").close();post("download",{model:b.dataset.id});},
+  confirmInstall:b=>acceptInstall(b,"download"),
   confirmRemove:b=>{$("dialog").close();post("removeModel",{model:b.dataset.id});},
   modelFolder:()=>post("modelFolder")
 };

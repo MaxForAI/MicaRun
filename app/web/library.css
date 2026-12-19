@@ -1,5 +1,5 @@
 .panels:has(.library){width:min(calc(100% - 80px),920px);padding-top:25px}
-.library{--inset:18px;--menu:146px;--links:120px;--gap:20px;--columns:minmax(0,1fr) var(--menu) var(--links)}
+.library{--inset:18px;--menu:146px;--links:148px;--gap:20px;--columns:minmax(0,1fr) var(--menu) var(--links)}
 .libraryHead,.installedRow{display:grid;align-items:center;grid-template-columns:var(--columns);gap:var(--gap)}
 .libraryHead{margin:0 calc(var(--inset) + 1px) 10px 1px}
 .library h2{font-size:15px;font-weight:500;line-height:22px}
@@ -20,6 +20,7 @@
 .loaded .dot{width:5px;height:5px}
 .recommended{color:var(--accent);background:var(--wash);padding:1px 6px;border-radius:5px;font-weight:500}
 .model-actions{justify-content:flex-end;gap:13px;flex:none}
+.installedRow .model-actions{gap:20px}
 .useModel,.getModel,.infoButton,.hardwareLink,.link{color:var(--accent);font-size:13px;border-radius:7px}
 .useModel{min-height:29px;padding:0 6px}
 .infoButton,.moreSpace{width:25px;height:27px;color:var(--muted)}
@@ -36,6 +37,14 @@
 .hardwareLink:hover{color:var(--accent)}
 .hardwareLink i{height:12px;width:1px;background:var(--edge);margin:0 2px}
 .downloadRow{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 0}
+.plannedRow{display:grid;grid-template-columns:var(--columns);gap:var(--gap)}
+.plannedRow .track.install{width:min(210px,21vw)}
+.plannedRow .precisionPicker select{background:var(--canvas);border-color:var(--line)}
+.installPlan{margin-top:15px}
+.installPlan label{display:flex;justify-content:space-between;padding:3px 0}
+.installPlan label[hidden]{display:none}
+.installPlan select,.installPlan .precisionPicker{width:152px}
+.installPlan+.quantSummary{margin-top:10px}
 .downloadRow .model-actions small{font-variant-numeric:tabular-nums}
 .getModel{min-height:28px;padding:0 11px;color:var(--accent);background:var(--wash);font-weight:500}
 .getModel:hover:not(:disabled){background:var(--tint)}
@@ -57,7 +66,7 @@
 .quantProgress .flat{min-height:24px;color:var(--accent);padding:0 3px}
 @media(max-width:1020px){
  .panels:has(.library){width:calc(100% - 48px)}
- .library{--inset:15px;--menu:127px;--links:104px;--gap:12px}
+ .library{--inset:15px;--menu:127px;--links:137px;--gap:12px}
  .modelName{gap:10px}
  .model-actions{gap:6px}
  .modelTile{height:31px;width:31px}

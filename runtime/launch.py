@@ -92,9 +92,11 @@ def main():
                         control.pause()
                         store.stop()
                     elif op == "download":
-                        store.start(msg.get("model"))
+                        store.start(msg.get("model"), intent=msg.get("precision"))
+                    elif op == "importModel":
+                        store.start(msg.get("model"), sources={"model":msg.get("folder")}, intent=msg.get("precision"))
                     elif op == "importBank":
-                        store.start(bank["id"], sources=msg.get("folders"))
+                        store.start(bank["id"], sources=msg.get("folders"), intent=msg.get("precision"))
                     elif op == "stopDownload":
                         store.stop()
                     elif op == "setPrecision":

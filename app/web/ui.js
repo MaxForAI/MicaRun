@@ -426,7 +426,11 @@ function receive(e){
     if(route==="chat")syncComposer();
     updateTimer();return;
   }
-  const task=jobBy(e.id);
+  let task=jobBy(e.id);
+  if(!task&&type==="queued"&&e.kind==="quantize"){
+    task={id:e.id,kind:e.kind,model:e.model,bits:e.bits,time:new Date().toLocaleTimeString("zh-CN",{hour12:false})};
+    jobs.unshift(task);
+  }
   if(!task){if(type==="failed")toast(e.message);return;}
   if(type==="frame"||type==="videoInfo"){movieEvent(task,e);return;}
   if(type==="delta"){

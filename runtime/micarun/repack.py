@@ -99,6 +99,12 @@ def rewrite(config, original, bits):
     return config
 
 
+def metadata(config, table, total):
+    index = {"metadata":{"total_size":total},"weight_map":{k:WEIGHTS for k in table}}
+    return {name:(json.dumps(content,indent=2,ensure_ascii=False)+"\n").encode()
+            for name,content in (("config.json",config),(INDEX,index))}
+
+
 def convert(folder, out, original, bits, report):
     import mlx.core as mx
     import numpy as np
@@ -170,9 +176,8 @@ def convert(folder, out, original, bits, report):
         if saved != total:
             raise ValueError("Incomplete checkpoint")
         os.fsync(stream.fileno())
-    index = {"metadata":{"total_size":total},"weight_map":{k:WEIGHTS for k in table}}
-    for name, content in (("config.json",config),(INDEX,index)):
-        (out/name).write_text(json.dumps(content,indent=2,ensure_ascii=False)+"\n")
+    for name, data in metadata(config,table,total).items():
+        (out/name).write_bytes(data)
     mx.synchronize()
     mx.clear_cache()
     return dict(peak=mx.get_peak_memory(),tensors=len(table),projections=len(groups),

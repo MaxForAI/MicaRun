@@ -19,15 +19,21 @@ def import_bank(model, stage, progress, cancel, sources):
     folders = {k:Path(sources[k]) for k in ("tokenizer","bank")}
     if any(not d.is_absolute() or not d.is_dir() or d.is_symlink() for d in folders.values()):
         raise RuntimeError("请选择本机的分片目录和分词器目录。")
+    copy_sources(model, stage, progress, cancel, folders)
+
+
+def copy_sources(model, stage, progress, cancel, folders):
+    """Only import the exact catalog files. Store hashes the copy before use."""
     stage.mkdir(mode=0o700)
     n = 0
     for spec in model["files"]:
         if cancel.is_set():
             raise Cancelled
         name = spec["name"]
-        file = folders[spec["source"]]/name
+        file = folders[spec.get("source","model")]/name
         if not matches(file,spec,full=False):
-            raise RuntimeError(f"需要原始 P14 版本的 {name}，已保留源文件。")
+            family="原始 P14" if model.get("localOnly") else model["title"]
+            raise RuntimeError(f"需要 {family} 对应版本的 {name}，已保留源文件。")
         # APFS clones have independent data and metadata. Cross-volume import
         # falls back to a bounded cancellable copy. Store checks every SHA-256.
         dst = stage/name
