@@ -108,6 +108,7 @@ def metadata(config, table, total):
 def convert(folder, out, original, bits, report):
     import mlx.core as mx
     import numpy as np
+    from .affine_fit import fit_affine
     mx.set_cache_limit(32*1024**2)
     paths=sorted(folder.glob("model*.safetensors"))
     table, groups, consumed, dst, header, total = layout(paths, original, bits)
@@ -150,6 +151,10 @@ def convert(folder, out, original, bits, report):
             w,s,b=(block(k,start,n) for k in keys)
             expanded=mx.dequantize(w,s,b,group_size=GROUP,bits=original,mode="affine")
             packed=mx.quantize(expanded,group_size=GROUP,bits=bits,mode="affine")
+            # Repeated quantization at 4 -> 3 bits is particularly lossy.
+            # Higher precision sources keep the native pinned MLX algorithm.
+            if original == 4 and bits == 3:
+                packed = fit_affine(mx,expanded,packed,bits)
             mx.eval(*packed)
             for key,x in zip(keys,packed):
                 info=dst[key]
