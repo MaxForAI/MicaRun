@@ -65,6 +65,13 @@ def probe(engine,pack,home):
         with wave.open(str(Path(result["path"])), "rb") as f:
             preserved=f.readframes(first_length//2)
         assert hashlib.sha256(preserved).hexdigest()==checksum
+        b.submit("review", "asr", path=result["path"], language="zh")
+        transcription = b.done("review")["text"]
+        print("Offline transcription after resume", transcription, flush=True)
+        assert "style instruction" not in transcription.lower()
+        assert any(word in transcription for word in ("清晨", "城市", "面包", "街角"))
+        assert any(word in transcription for word in ("中午", "风筝", "回家"))
+        data["baseTranscript"] = transcription
         samples=[e.get("footprints",{}).get("tts") or 0 for e in b.events]
         data.update(model=key, yieldMs=yielded, resumed=result["resumed"], parts=result["segmentsCount"],
                     elapsedMs=result["elapsedMs"], peakMLXBytes=result["peak"],

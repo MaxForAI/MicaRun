@@ -9,7 +9,7 @@ import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from micarun.routing import FISH, VOX
-from micarun.voice_decode import VoxDecoder
+from micarun.voice_decode import VoxDecoder, fish_text, prepare_fish_decoder
 
 
 def monitor(parent):
@@ -37,10 +37,13 @@ def main():
     mx.set_cache_limit(128*1024**2)
     mx.set_memory_limit(VoxDecoder.memory_hint if model == VOX else 8192*1024**2)
     network = load_model(folder, strict=True)
+    params = dict(verbose=False)
     if model == VOX:
         network.audio_vae = VoxDecoder(network.audio_vae)
-    params = dict(instruct=request["instructions"] or None, verbose=False)
-    if model == FISH:
+        params["instruct"] = request["instructions"] or None
+    else:
+        prepare_fish_decoder(network.codec)
+        mx.clear_cache()
         # Keep the causal DAC state between windows within a sentence.
         params.update(speed=request["rate"] / 190, stream=True, streaming_interval=2.0)
     for index in range(request["cursor"], len(request["parts"])):
@@ -50,6 +53,8 @@ def main():
         # interrupted job can continue directly at its first uncommitted chunk.
         mx.random.seed(42)
         limit = min(1024, max(110, 40 + len(text)*(6 if model == FISH else 5)))
+        if model == FISH:
+            text = fish_text(text, request["instructions"])
         partial = root / "rendering.pcm"
         samples = rate = 0
         with partial.open("wb") as audio:

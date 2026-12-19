@@ -1,10 +1,14 @@
 """Regression coverage for UI/API model choice, per-worker cost and immutable tasks."""
 import json
+import threading
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from test_core import MODELS, Machine, Simulation, SimulatedController
 from micarun.api_inputs import (Problem, audio_request, chat_request, generation_request,
                                 speech_request, video_request)
+from micarun.api_server import Handler
 from micarun.engines import RunError
 from micarun.machine import MIB, GIB
 from micarun.motion_spec import charges, fastwan_name
@@ -14,6 +18,7 @@ from micarun.precision import modes, targets
 from micarun.routing import (FASTMETAL, FASTWAN, FISH, VOX, SYSTEM, VISION, VISION_V2,
                              WHISPER, api_defaults, available_models, updated_routes)
 from micarun.speech import split_text
+from micarun.voice_decode import fish_text
 from micarun.store import Store
 
 TINY = "whisper-tiny"
@@ -134,6 +139,35 @@ class Routing(unittest.TestCase):
         with self.assertRaises(Problem) as error:
             generation_request(b'{"prompt":"lake"}', FASTMETAL, [FASTWAN])
         self.assertEqual(error.exception.code,404)
+
+    def test_fish_places_cues_inline_without_reading_the_instruction_label(self):
+        text = "今天[laugh]出去散步。"
+        self.assertEqual(fish_text(text,"  "), text)
+        self.assertEqual(fish_text(text,"温柔\n自然"), "[温柔 自然]"+text)
+        self.assertEqual(fish_text(text,"[pause][calm]"), "[pause][calm]"+text)
+        self.assertEqual(fish_text(text,"A calm [clear] voice"), "[A calm （clear） voice]"+text)
+
+    def test_speech_timeout_only_renews_for_a_new_segment(self):
+        handler = object.__new__(Handler)
+        handler.available, handler.task_id, handler.request = {"tts":[FISH]}, "speech", object()
+        handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
+        handler.control = Mock()
+        for second in (1, 2):
+            def submit(job, kind, args, sink):
+                sink(dict(event="stage", current=1))
+                sink(dict(event="stage", current=second))
+                sink(dict(event="done"))
+            handler.control.submit.side_effect = submit
+            with patch("micarun.api_server.time.monotonic", side_effect=[0,1000,2000,3000]), \
+                    patch("micarun.api_server.select.select", return_value=([],[],[])), \
+                    handler.events("tts", {"model":FISH}) as items:
+                if second == 1:
+                    with self.assertRaises(Problem) as error:
+                        list(items)
+                    self.assertEqual(error.exception.code, 504)
+                else:
+                    self.assertEqual(list(items)[-1]["event"], "done")
+            self.assertFalse(handler.server.jobs)
 
     def test_sentence_limits_and_tags(self):
         text = "清晨我们一起出发，后来在山下喝了一杯咖啡。"*36

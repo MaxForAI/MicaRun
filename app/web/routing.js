@@ -10,7 +10,7 @@ const voiceMac="macos-speech",voiceFish="fish-s2-pro-8bit",voiceVox="voxcpm2-4bi
 const modelNotes={
   [voiceMac]:"内置声音，也可切换至 VoxCPM2 或 Fish Audio。",
   [voiceVox]:"可用文字描述音色和语速，输出 48 kHz 音频。",
-  [voiceFish]:"可在文稿中加入 [laugh] 等语气标记。商用需另获授权。",
+  [voiceFish]:"可在文稿中加入 [laughing] 等语气标记。商用需另获授权。",
   "whisper-tiny":"体积最小，适合快速听写。",
   "whisper-base":"内置多语种识别，适合日常录音。",
   "whisper-small":"多语种识别，适合对准确度要求较高的录音。",

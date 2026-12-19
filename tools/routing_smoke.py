@@ -62,6 +62,13 @@ def pcm(wav):
                 sha256=hashlib.sha256(wav).hexdigest())
 
 
+def check_words(transcript, language):
+    # WAV headers and nonzero signal alone will also pass for spoken style prompts.
+    text = transcript.lower()
+    expected = ("天气", "公园", "散步") if language == "zh" else ("beautiful", "walk", "park")
+    assert "style instruction" not in text and all(word in text for word in expected), transcript
+
+
 class Client:
     def __init__(self,b):
         self.b=b
@@ -237,6 +244,7 @@ def check(client,fixture,dest,parts):
                 if dest:
                     (dest/(model+"-"+language+".wav")).write_bytes(wav)
                 info=c.request("audio/transcriptions",form(file=wav,language=language,model=WHISPER),expected=WHISPER)
+                check_words(info["text"],language)
                 samples.update(transcript=info["text"])
                 results["tts"][model+"-"+language]=samples
                 print("PASS speech",model,language,samples,flush=True)

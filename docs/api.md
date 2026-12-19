@@ -47,7 +47,7 @@ curl -fsS "$base/audio/transcriptions" \
 
 ### 切换语音合成模型
 
-先在 MicaRun 中下载所选模型。下面的命令会在同一台 Mac 上生成两份音频。`instructions` 可描述音色、情感和说话方式，最多 200 字。两款神经语音都使用 `voice="auto"`，也可以省略 `voice`。
+先在 MicaRun 中下载或导入所选模型。下面的命令会在同一台 Mac 上生成两份音频。合成较长文稿时，客户端应留足等待时间。接口会在每完成一个新片段时重新计算超时，重试未完成片段不会重置计时。`instructions` 可描述音色、情感和说话方式，最多 200 字。两款神经语音都使用 `voice="auto"`，也可以省略 `voice`。
 
 ```sh
 curl -fsS "$base/audio/speech" \
@@ -64,7 +64,7 @@ curl -fsS "$base/audio/speech" \
 |---|---|
 | `macos-speech` | `voice` 可选 auto、Tingting、Samantha、Meijia、Daniel、Karen，具体取决于本机已装声音。支持 `speed`，不接受声音描述 |
 | `voxcpm2-4bit` | 通过 `instructions` 指定语速，`speed` 只能为 1 |
-| `fish-s2-pro-8bit` | 可在正文加入 `[laugh]` 等语气标记。可使用 `speed`，改变播放速度会改变音高。请先阅读 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) |
+| `fish-s2-pro-8bit` | `instructions` 会作为[行内语气标记](https://huggingface.co/fishaudio/s2-pro#fine-grained-inline-control)放在每个片段开头。正文还可直接写 `[laughing]` 等标记。可使用 `speed`，改变播放速度会改变音高。请先阅读 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) |
 
 ### 视频分析和生成
 

@@ -295,8 +295,9 @@ class Handler(BaseRequestHandler):
             s.jobs.add(self.task_id)
 
         def receive():
-            deadline = time.monotonic() + {"chat":390, "asr":3800, "tts":1900,
-                                           "generate":3800, "video":1900}[kind]
+            timeout = {"chat":390, "asr":3800, "tts":1900, "generate":3800, "video":1900}[kind]
+            deadline = time.monotonic() + timeout
+            completed = 0
             last = 0
             while True:
                 now = time.monotonic()
@@ -313,6 +314,11 @@ class Handler(BaseRequestHandler):
                     raise Problem(422, event["message"])
                 if event["event"] == "cancelled":
                     raise Problem(503, "本次任务已取消。")
+                # Long neural speech can outlast a single timeout. Advance only
+                # after a new committed segment, never on replay of the same one.
+                if kind == "tts" and event["event"] == "stage" and (event.get("current") or 0) > completed:
+                    completed = event["current"]
+                    deadline = now + timeout
                 yield event
                 if event["event"] == "done":
                     return

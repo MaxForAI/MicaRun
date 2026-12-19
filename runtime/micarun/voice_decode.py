@@ -1,4 +1,27 @@
-"""Memory-bounded inference for the pinned, deterministic VoxCPM2 audio VAE."""
+"""Model-specific local speech prompts and memory-bounded decoding."""
+import re
+
+
+def fish_text(text, instructions):
+    """S2 Pro uses inline cues. A system style prompt may itself be spoken."""
+    cue = " ".join(instructions.split())
+    if not cue:
+        return text
+    if not re.fullmatch(r"(?:\[[^][\n]+\]\s*)+", cue):
+        cue = "[" + cue.replace("[", "（").replace("]", "）") + "]"
+    return cue + text
+
+
+def prepare_fish_decoder(codec):
+    """Discard reference-audio layers after loading the verified Fish S2 Pro DAC."""
+    if not codec.causal or codec.sample_rate != 44100 or codec.frame_length != 2048:
+        raise ValueError("Unexpected Fish S2 Pro codec")
+    # Text-only synthesis uses streaming_step -> decode_step, which consumes
+    # the codebooks, post_module, upsample and decoder. Never trim a codec
+    # that is expected to encode a reference recording.
+    del codec.encoder
+    del codec.quantizer.pre_module
+    del codec.quantizer.downsample
 
 
 class VoxDecoder:

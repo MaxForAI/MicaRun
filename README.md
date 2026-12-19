@@ -28,7 +28,7 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 | 视频分析 | Apple Vision 文字识别 v3、v2，字幕默认 Whisper Base | 字幕可独立选择其他 Whisper 版本 |
 | 视频生成 | 需先安装一种模型 | FastMetal 约 8.07 GB、FastWan 约 12.52 GB。安装第二个时可复用已校验的相同文件 |
 
-新语音引擎内置于应用中。模型下载后即可在本地生成 WAV，无需云端账号或另装服务。VoxCPM2 可通过文字描述音色和语速，Fish 还支持 `[laugh]` 等标记。当前提供文字合成，不接受参考音频。Fish 权重受 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) 约束，商用需另获授权。
+新语音引擎内置于应用中。模型下载后即可在本地生成 WAV，无需云端账号或另装服务。VoxCPM2 可通过文字描述音色和语速，Fish 还支持 `[laughing]` 等标记。当前提供文字合成，不接受参考音频。Fish 权重受 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) 约束，商用需另获授权。
 
 ![为调用方选择模型](docs/images/api-09.png)
 

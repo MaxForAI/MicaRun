@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 import openai
 from openapi_spec_validator import validate
 
-from routing_smoke import ROOT, CN, Client, form, install, pcm, remove
+from routing_smoke import ROOT, CN, Client, check_words, form, install, pcm, remove
 from smoke import Bridge
 from video_smoke import generate
 from micarun.catalog import read_catalog
@@ -114,8 +114,16 @@ def verify(c, home):
             response = sdk.audio.transcriptions.create(model=WHISPER, file=("test.wav",wav,"audio/wav"),
                                                         language="zh", response_format="json")
             assert response.text and response.model == WHISPER
+            check_words(response.text, "zh")
             validate_output(spec, "audio/transcriptions", response.model_dump(exclude_unset=True))
             print("PASS SDK speech to transcription", name, response.text, flush=True)
+            if name == FISH:
+                with sdk.audio.speech.with_streaming_response.create(
+                        model=name, input=CN, voice="auto", speed=1.25, response_format="wav") as out:
+                    faster = pcm(out.read())
+                ratio = pcm(wav)["duration"] / faster["duration"]
+                assert faster["sampleRate"] == rate and abs(ratio-1.25) < .01, ratio
+                print("PASS Fish speed, measured duration ratio", round(ratio,3), flush=True)
             if name != SYSTEM:
                 queued_switch(c, name)
         movie = (home/"演示 01.mov").read_bytes()
