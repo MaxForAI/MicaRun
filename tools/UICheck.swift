@@ -387,10 +387,24 @@ final class UICheck {
         try await perform("$('updateSwitch').click()")
         try await expect("software.automatic")
         try await snap("software-update")
-        try await perform("window.mica.receive({...software,phase:'available',remote:'0.11.1',bytes:544000000,message:''})")
+        // Disable the real timer before simulating the phases. After a failed
+        // check it can otherwise fire while an offline fixture is on screen.
+        try await perform("$('updateSwitch').click()")
+        try await expect("!software.automatic && software.phase!=='checking'")
+        try await expect("!updateBusy()",tries:180)
+        try await perform("window.mica.receive({...software,automatic:true,phase:'available',remote:'0.11.1',bytes:544000000,message:''})")
         try await expect("document.querySelector('.updateBadge') && $('releaseInfo').innerText.includes('更新并重启')")
         try await expect("!updateBusy()")
         try await snap("software-available")
+        let previousSize = view.bounds.size
+        let appearance = view.window?.appearance
+        view.window?.setContentSize(NSSize(width:900,height:600))
+        view.window?.appearance = NSAppearance(named:.darkAqua)
+        try await expect("matchMedia('(prefers-color-scheme:dark)').matches && window.innerWidth<=900")
+        try await expect("$('releaseInfo').scrollWidth<=$('releaseInfo').clientWidth && document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth")
+        try await snap("software-compact")
+        view.window?.setContentSize(previousSize)
+        view.window?.appearance = appearance
         try await perform("chat.draft='unsaved';document.querySelector('[data-action=installUpdate]').click()")
         try await expect("$('dialog').open && $('dialog').innerText.includes('保存工作')")
         try await perform("$('dialog').querySelector('[data-action=close]').click()")
@@ -402,6 +416,7 @@ final class UICheck {
         try await expect("$('releaseInfo').innerText.includes('安装并重启') && document.querySelector('.updateBadge').innerText==='待重启'")
         try await perform("window.mica.receive({...software,phase:'error',message:'暂时无法连接 GitHub。可以继续离线使用。',cancellable:false})")
         try await expect("!document.querySelector('.updateBadge') && document.querySelector('[data-action=checkUpdate]') && $('releaseInfo').innerText.includes('离线')")
+        try await perform("post('setAutomaticUpdates',{enabled:true})")
     }
 
     func start(){

@@ -40,6 +40,8 @@ python3 -B tools/release.py verify
 4. 确认 Apple 接受了同一份文件、票据已装订、Gatekeeper 接受镜像和应用。工具随后对最终 DMG 签名，生成清单并单独签名，最后复验两个签名。保留 `.build/releases/` 的本地回执。已有同版本产物不会被静默覆盖。
 5. 得到公开发布授权后，在 GitHub 创建对应标签的草稿。将 `dist/notarized/X.Y.Z/` 中的三个文件原样上传。确认附件齐全后发布为 Latest 正式版。不要改名、重新压缩或编辑清单。出现问题时用更高的版本号和构建号发布修复。
 
+如果 `notarytool` 提示找不到 `MicaRun-Notary`，请在本机终端运行 `xcrun notarytool store-credentials MicaRun-Notary`，按 Apple 提示输入开发者账号、Team ID 和 [App 专用密码](https://support.apple.com/zh-cn/102654)。请勿在终端命令参数、Git 或聊天中填写密码。配置完成后运行 `make release-check`。若已取得 Apple 提交编号，使用 `resume` 继续。
+
 | 附件 | 用途 |
 | --- | --- |
 | `MicaRun-X.Y.Z-full-arm64.dmg` | 已签名、公证和装订的完整安装包 |

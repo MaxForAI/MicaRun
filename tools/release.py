@@ -36,6 +36,11 @@ def require(condition, message):
 def run(*args, capture=False):
     proc = subprocess.run(args, cwd=ROOT, text=True, capture_output=capture)
     if proc.returncode:
+        if capture and args[:2] == ("xcrun", "notarytool") and "No Keychain password item" in proc.stderr:
+            profile = args[args.index("--keychain-profile") + 1]
+            raise SystemExit(f"No Apple credentials for {profile}. Restore this profile in Keychain using "
+                             "xcrun notarytool store-credentials in an interactive terminal. "
+                             "Keep the signed job and retry the same command.")
         if capture:
             print((proc.stderr or proc.stdout)[-850:], file=sys.stderr)
         raise RuntimeError(f"{Path(args[0]).name} {args[1]} failed ({proc.returncode})")
