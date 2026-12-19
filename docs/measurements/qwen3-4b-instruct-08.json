@@ -1,0 +1,495 @@
+{
+  "model": "qwen3-4b-instruct",
+  "chip": "Apple M3 Pro",
+  "version": "0.8.0",
+  "total": 38654705664,
+  "sourceBytes": 2278969697,
+  "measurements": [
+    {
+      "bits": 4,
+      "summary": {
+        "zh": {
+          "median": 53.47,
+          "matched": 2
+        },
+        "en": {
+          "median": 52.86,
+          "matched": 2
+        },
+        "physical": 2707556992,
+        "peakMLX": 2551741932,
+        "coldMs": 2737
+      },
+      "samples": [
+        {
+          "text": "总段数：120\n\n三点解释如何计算和检查：\n\n1. **计算过程**：  \n每天有2台机器，每台机器转写20段录音，所以每天的总段数是：  \n2台 × 20段 = 40段/天。  \n连续工作3天，总段数为：  \n40段/天 × 3天 = 120段。\n\n2. **检查方法",
+          "cold": true,
+          "visibleMs": 2737,
+          "tokens": 96,
+          "tps": 53.47,
+          "activeBytes": 2265005064,
+          "peakBytes": 2534768096,
+          "lang": "zh",
+          "n": 1,
+          "physical": 2707245696,
+          "matched": true
+        },
+        {
+          "text": "我们来一步步计算列车的到达时间。\n\n已知信息：\n\n- 列车 **06:35** 从甲站出发  \n- 途中行驶 **95分钟**  \n- 到达前停车 **10分钟**（即在行驶结束后停车10分钟）\n\n### 第一步：计算行驶结束时间（即到达终点前的时间）\n\n出发时间：06:35  \n行驶时间：95分钟\n\n我们把95",
+          "cold": false,
+          "visibleMs": 132,
+          "tokens": 96,
+          "tps": 53.47,
+          "activeBytes": 2265005064,
+          "peakBytes": 2534768096,
+          "lang": "zh",
+          "n": 2,
+          "physical": 2707458688,
+          "matched": false
+        },
+        {
+          "text": "故宫位于北京中轴线中心，是明清两代的皇家宫殿，现为故宫博物院，是世界文化遗产之一。\n\n**第一天：故宫深度游**\n\n**路线：**  \n上午9:00—11:30：参观太和殿、中和殿、保和殿（三大殿），了解皇帝日常与重大典礼。  \n11:30—12:30：前往乾清宫、交泰殿、",
+          "cold": false,
+          "visibleMs": 131,
+          "tokens": 96,
+          "tps": 53.18,
+          "activeBytes": 2265005064,
+          "peakBytes": 2479193568,
+          "lang": "zh",
+          "n": 3,
+          "physical": 2707573376,
+          "matched": true
+        },
+        {
+          "text": "**Total:** 120\n\n---\n\n**Explanation and Check (in three points):**\n\n1. **Compute the total number of recordings processed:**  \n   Each computer processes 20 recordings per day.  \n   Over 3 days, one computer processes:  \n   \\( 20 \\text{ recordings/day} \\times 3 \\text{ days} = 60 \\text{ recordings} \\)  \n   Two computers: \\( 60 \\times",
+          "cold": false,
+          "visibleMs": 132,
+          "tokens": 96,
+          "tps": 52.42,
+          "activeBytes": 2265005064,
+          "peakBytes": 2510192096,
+          "lang": "en",
+          "n": 1,
+          "physical": 2707556992,
+          "matched": true
+        },
+        {
+          "text": "We are given:\n\n- A train **leaves at 06:35**\n- It spends **95 minutes moving**\n- Then **10 minutes stopped** before arrival\n- We are to **start with the arrival time in HH:MM**, then explain each step.\n\n---\n\n### Step 1: Understand the journey\n\nThe train:\n1. Leaves at **06:35**\n2. Moves for **95 minutes**\n3. Stops for **",
+          "cold": false,
+          "visibleMs": 129,
+          "tokens": 96,
+          "tps": 52.86,
+          "activeBytes": 2265005064,
+          "peakBytes": 2551741932,
+          "lang": "en",
+          "n": 2,
+          "physical": 2707556992,
+          "matched": false
+        },
+        {
+          "text": "Nestled in the heart of Beijing, the Forbidden City dominates the central axis of the city and stands as a testament to imperial Chinese history, its red walls and golden rooftops stretching across 9,000 rooms and 100 acres.\n\n**Day 1: Historic Core & Cultural Immersion**\n\n*Route:*  \nBegin your day at the **Forbidden City** (9:00 AM – 12:00 PM), starting from the South",
+          "cold": false,
+          "visibleMs": 128,
+          "tokens": 96,
+          "tps": 53.33,
+          "activeBytes": 2265021448,
+          "peakBytes": 2500099564,
+          "lang": "en",
+          "n": 3,
+          "physical": 2707622528,
+          "matched": true
+        }
+      ],
+      "checks": {
+        "zh": {
+          "passed": 5,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "6 个盒子，每个有 15 枚硬币：\n\n总硬币数 = 6 × 15 = 90 枚",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "00:25",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "X",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "6,8,12",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "我们来一步步分析题目：\n\n题目说：\n\n- A 在 B 之后 → A > B（时间上 A 比 B 晚）\n-",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "S98",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "15",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "1.5 GiB = 1.5 × 1024 MiB = 1536 MiB  \n删去 51",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        },
+        "en": {
+          "passed": 2,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "6 boxes × 15 coins = 90 coins total\n\nAfter removing 17 coins:\n\n90 - 17 = 73\n\n",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "24:25",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "X",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "We are given the numbers: 13, 6, -5, 8, -2, 12.\n\nStep 1: Identify the",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "B C A",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "S98",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "6",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "1.5 GiB = 1.5 × 1024 = 1536 MiB  \nSubtract 512 Mi",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        }
+      },
+      "paired": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 28.0541,
+          "agreement": 1.0
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 73.6142,
+          "agreement": 1.0
+        }
+      }
+    },
+    {
+      "bits": 3,
+      "summary": {
+        "zh": {
+          "median": 66.85,
+          "matched": 2
+        },
+        "en": {
+          "median": 59.33,
+          "matched": 1
+        },
+        "physical": 2202634544,
+        "peakMLX": 2050014688,
+        "coldMs": 2494
+      },
+      "samples": [
+        {
+          "text": "**总段数： 120**\n\n---\n\n**三点解释如何计算和检查：**\n\n1. **计算过程：**  \n   每天有两台机器，每台转写20段录音。  \n   每天的总段数 = 2台 × 20段 = 40段。  \n   连续工作3天，因此总段数 = 40段/天 × 3天",
+          "cold": true,
+          "visibleMs": 2494,
+          "tokens": 96,
+          "tps": 66.85,
+          "activeBytes": 1762229256,
+          "peakBytes": 2033040852,
+          "lang": "zh",
+          "n": 1,
+          "physical": 2202274096,
+          "matched": true
+        },
+        {
+          "text": "我们来一步步 solve the problem:\n\n**Given:**\n- A train departs from station **甲** at **06:35**.\n- It travels for **95 minutes**.\n- After traveling, it **stops for 10 minutes** before reaching the endpoint.\n\nWe are asked to **find the time when the train reaches the endpoint**, and **write the time in HH:MM format**.\n\n---\n\n### Step 1: Add 95 minutes",
+          "cold": false,
+          "visibleMs": 123,
+          "tokens": 96,
+          "tps": 66.9,
+          "activeBytes": 1762229256,
+          "peakBytes": 2033040852,
+          "lang": "zh",
+          "n": 2,
+          "physical": 2202536240,
+          "matched": false
+        },
+        {
+          "text": "北京故宫位于北京市中轴线的中段，紧邻天安门广场，是明清两代的皇家宫殿遗址，现为故宫博物院管理的国家一级博物馆。\n\n**第一天：故宫深度游**\n\n**路线：**  \n上午：参观午门至太和门，感受皇家宫殿的庄严布局。随后进入乾清门，参观乾清宫、交泰宫等重要建筑。  \n中午：在宁寿宫区域或御膳",
+          "cold": false,
+          "visibleMs": 123,
+          "tokens": 96,
+          "tps": 60.75,
+          "activeBytes": 1762229256,
+          "peakBytes": 1977466324,
+          "lang": "zh",
+          "n": 3,
+          "physical": 2202618160,
+          "matched": true
+        },
+        {
+          "text": "**Total number of recordings processed:**  \n**180**\n\n---\n\n### **Explanation (how to compute and check the total):**\n\n**Point 1: Compute the total number of recordings**  \n- Each computer processes **20 recordings per day**.  \n- There are **3 days**.  \n- So, in one day: 20 recordings  \n- Over 3 days: 20 × 3 = 60 recordings per computer  \n- Two",
+          "cold": false,
+          "visibleMs": 129,
+          "tokens": 96,
+          "tps": 52.9,
+          "activeBytes": 1762229256,
+          "peakBytes": 2008464852,
+          "lang": "en",
+          "n": 1,
+          "physical": 2202814768,
+          "matched": false
+        },
+        {
+          "text": "Let's determine the arrival time of the train step by step.\n\n### Given:\n- **Departure time:** 06:35  \n- **Travel time (moving):** 95 minutes  \n- **Stop time (delay):** 10 minutes  \n\nWe are asked to **find the arrival time** after the train has moved for 95 minutes and then stopped for 10 minutes.\n\n---\n\n### Step 1: Calculate the time after moving (",
+          "cold": false,
+          "visibleMs": 130,
+          "tokens": 96,
+          "tps": 59.65,
+          "activeBytes": 1762229256,
+          "peakBytes": 2050014688,
+          "lang": "en",
+          "n": 2,
+          "physical": 2202650928,
+          "matched": false
+        },
+        {
+          "text": "**Day 1: A Deep Dive into Beijing’s Historical Heart**\n\n*Beginning with a sentence locating the Forbidden City:*  \n\"Located in the center of Beijing, the Forbidden City—once the imperial residence—now stands as a vast complex of palaces, courtyards, and ceremonial halls, offering a profound glimpse into China’s imperial past.\"\n\n**Suggested Route:**  \n- **Morning (9:00–12:00):** Visit the **",
+          "cold": false,
+          "visibleMs": 122,
+          "tokens": 96,
+          "tps": 59.33,
+          "activeBytes": 1762229256,
+          "peakBytes": 1998372320,
+          "lang": "en",
+          "n": 3,
+          "physical": 2202667312,
+          "matched": true
+        }
+      ],
+      "checks": {
+        "zh": {
+          "passed": 2,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "6个盒子各有15枚硬币，所以总共有：\n\n6 × 15 = 90 枚硬币。\n\n取走17",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "00:15",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "X",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "8,12",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "我们来一步步 analyze the problem.\n\nWe are given a sequence of events or time relationships:\n\n- \"A in B after\" → A occurs **after** B",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "S98",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "10",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "文件大小为 1.5 GiB，删去 512 MiB。\n\n先统一单位：\n\n1.5 GiB = 1.",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        },
+        "en": {
+          "passed": 1,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "We start by calculating the total number of coins before any are removed.\n\nThere are **6 boxes**, each containing **15 coins**:\n\n$$\n6 \\",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "24:25",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "X",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "We are given a list of numbers:\n\n**13, 6, -5, 8, -2, 12**\n\nWe are asked to",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "B C A",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "The previous South code was S98.",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "To evaluate the expression:\n\n```python\nsum(range(2, 11, 3))\n```\n\nWe first understand what `range(2, ",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "1.5 GiB = 1536 MiB (since 1 GiB = 1024 MiB)\n\nShortened by ",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        }
+      },
+      "paired": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 41.719,
+          "agreement": 0.65833
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 92.8887,
+          "agreement": 0.60241
+        }
+      }
+    }
+  ],
+  "conversions": [
+    {
+      "event": "done",
+      "id": "pack3",
+      "kind": "quantize",
+      "model": "qwen3-4b-instruct",
+      "bits": 3,
+      "bytes": 1776182004,
+      "resumed": 0,
+      "useAuto": true,
+      "elapsedMs": 9786,
+      "peakBytes": 63045636,
+      "projections": 253,
+      "sampledPhysical": 199328464
+    }
+  ],
+  "autoWarningBits": 3,
+  "warningPriority": "memory"
+}

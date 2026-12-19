@@ -1,0 +1,26 @@
+{
+  "compact": {
+    "model": "qwen36-35b-p14",
+    "precisionLevel": 2,
+    "text": "北京",
+    "cold": true,
+    "activeBytes": 12588734730,
+    "footprint": 13042714640
+  },
+  "light": {
+    "model": "qwen36-35b-p14",
+    "precisionLevel": 1,
+    "text": "北京",
+    "cold": false,
+    "activeBytes": 13268211978,
+    "footprint": 13722191888
+  },
+  "source": {
+    "model": "qwen36-35b-p14",
+    "precisionLevel": 0,
+    "text": "北京",
+    "cold": false,
+    "activeBytes": 13972855050,
+    "footprint": 14427080744
+  }
+}

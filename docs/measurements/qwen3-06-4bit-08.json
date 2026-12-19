@@ -1,0 +1,495 @@
+{
+  "model": "qwen3-06-4bit",
+  "chip": "Apple M3 Pro",
+  "version": "0.8.0",
+  "total": 38654705664,
+  "sourceBytes": 351383618,
+  "measurements": [
+    {
+      "bits": 4,
+      "summary": {
+        "zh": {
+          "median": 255.95,
+          "matched": 2
+        },
+        "en": {
+          "median": 256.37,
+          "matched": 2
+        },
+        "physical": 786605328,
+        "peakMLX": 619479500,
+        "coldMs": 1819
+      },
+      "samples": [
+        {
+          "text": "总段数：**20 × 3 = 60**\n\n**三点解释：**\n\n1. **计算总段数**：  \n   每天有两台机器，每台转写20段录音，因此每天的总段数为 $2 \\times 20 = 40$ 段。  \n   3天后，总段数为 $40 \\times 3 = 120$",
+          "cold": true,
+          "visibleMs": 1819,
+          "tokens": 96,
+          "tps": 255.95,
+          "activeBytes": 335691784,
+          "peakBytes": 619479500,
+          "lang": "zh",
+          "n": 1,
+          "physical": 786220304,
+          "matched": true
+        },
+        {
+          "text": "首先，我们来逐步分析这个问题：\n\n1. **出发时间**：列车从甲站出发，时间为 **06:35**。\n\n2. **途中行驶时间**：95分钟。\n\n3. **到达时间**：  \n   - 06:35 + 95分钟 = **06:35 + 15分钟 = 06:50**。  \n   - 06:35 + 9",
+          "cold": false,
+          "visibleMs": 24,
+          "tokens": 96,
+          "tps": 251.74,
+          "activeBytes": 335691784,
+          "peakBytes": 574275996,
+          "lang": "zh",
+          "n": 2,
+          "physical": 786564368,
+          "matched": false
+        },
+        {
+          "text": "**北京两日游计划**\n\n**1. 位置与介绍：**  \n**故宫**位于北京的**紫禁城**内，是中国古代最著名的文化遗产之一，是世界文化遗产，是中国明清两朝的象征性建筑。\n\n**2. 一日行程：**  \n**第一天：故宫与颐和园**  \n- **上午**：前往**故宫博物院**，参观**明清建筑**和**故宫的建筑群**。  \n-",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 255.99,
+          "activeBytes": 335691784,
+          "peakBytes": 545456564,
+          "lang": "zh",
+          "n": 3,
+          "physical": 786646288,
+          "matched": true
+        },
+        {
+          "text": "Let's break this down step by step:\n\n### 1. **Total number of recordings:**\n- Each computer processes **20 recordings** a day.\n- There are **2 computers**.\n- Over **3 days**, the total number of recordings is:\n\n$$\n2 \\text{ computers} \\times 20 \\text{ recordings/day} \\times 3 \\text{ days} = 120 \\text{ recordings}\n$$\n\n### 2",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 256.37,
+          "activeBytes": 335691784,
+          "peakBytes": 557482396,
+          "lang": "en",
+          "n": 1,
+          "physical": 785630480,
+          "matched": true
+        },
+        {
+          "text": "Let's break down the problem step by step.\n\n### Given:\n- **Start time**: 06:35\n- **Train leaves at 06:35**\n- **Time spent moving**: 95 minutes\n- **Time spent stopped before arrival**: 10 minutes\n\n### Step 1: Convert the start time to a time in HH:MM format.\n\nWe already have the start time in **HH:MM** format: **06",
+          "cold": false,
+          "visibleMs": 24,
+          "tokens": 96,
+          "tps": 256.02,
+          "activeBytes": 335708168,
+          "peakBytes": 586400168,
+          "lang": "en",
+          "n": 2,
+          "physical": 786728208,
+          "matched": false
+        },
+        {
+          "text": "**Two-Day Itinerary for Beijing: Day 1 – The Heart of the Capital**\n\n**Location:** The Forbidden City (The Forbidden City of Beijing) is a symbol of China’s ancient heritage and a major historical site. Begin your journey at 8:00 AM, walking from the Temple Temple to the Temple Temple, or a nearby landmark.\n\n**Route:** Start at the Temple Temple, then proceed to the Temple Temple, and finally reach the Temple Temple. This route",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 257.72,
+          "activeBytes": 335691784,
+          "peakBytes": 556794304,
+          "lang": "en",
+          "n": 3,
+          "physical": 786695440,
+          "matched": true
+        }
+      ],
+      "checks": {
+        "zh": {
+          "passed": 0,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "我们有 **6 个盒子**，每个盒子中有 **15 枚硬币**。  \n所以，**6 × 15 = ",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "23:48",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "Y",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "13, 8, 12, 6, -2, -5",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "根据题意，我们有以下逻辑关系：\n\n- A 在 B 之后  \n- C 在 A 之前但在 B 之后  \n\n我们按照时间顺序",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "根据题目要求，仅返回 **南区** 的旧代码，即：\n\n**S98**。",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "Python 表达式 `sum(range(2, 11, 3))` 的值是：\n\n**11**\n\n所以，答案是：\n\n",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "首先，1.5 GiB 等于 1500 MiB（因为 1 GiB = 1000 MiB",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        },
+        "en": {
+          "passed": 1,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "After removing 17 coins from 6 boxes, each containing 15 coins, the total number of coins is:\n\n$$\n6 \\times 1",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "Let's calculate the end time step by step:\n\n- **Start time**: 23:48  \n- **Duration**: 37 minutes\n\n1",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "Y",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "To solve this problem, let's break it down step by step:\n\n### Step 1: Identify the numbers in the list:\nThe given list is:\n``",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "A C B",
+              "passed": false,
+              "finish": "stop"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "S98",
+              "passed": true,
+              "finish": "stop"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "To evaluate the expression:\n\n**`sum(range(2, 11, 3))`**\n\nLet's break it down:\n\n- `range(2",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "To solve this problem:\n\n1. Start with the original file size: **1.5 GiB**.\n2. Convert this to **MiB** (",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        }
+      },
+      "paired": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 48.9192,
+          "agreement": 1.0
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 147.6031,
+          "agreement": 1.0
+        }
+      }
+    },
+    {
+      "bits": 3,
+      "summary": {
+        "zh": {
+          "median": 301.19,
+          "matched": 0
+        },
+        "en": {
+          "median": 295.15,
+          "matched": 1
+        },
+        "physical": 709559592,
+        "peakMLX": 544981452,
+        "coldMs": 1795
+      },
+      "samples": [
+        {
+          "text": "**阿拉伯数字**：  \n\n**总段数**：  \n\n**计算和检查**：  \n\n**总结**：  \n\n**注意事项**：  \n\n**最终**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**阿拉伯数字**：  \n\n**",
+          "cold": true,
+          "visibleMs": 1795,
+          "tokens": 96,
+          "tps": 303.02,
+          "activeBytes": 261193736,
+          "peakBytes": 544981452,
+          "lang": "zh",
+          "n": 1,
+          "physical": 707478824,
+          "matched": false
+        },
+        {
+          "text": "**列车06:35**从甲站出发，**途中行驶95分钟**，然后**再**停**10分钟**。  \n\n**HH:MM**写到达时间，然后**再**停**10分钟**。  \n\n**HH:MM**写**HH:MM**，然后**HH:MM**写**HH:MM**。  \n\n**HH:MM**写**HH:MM**，然后**HH:",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 301.19,
+          "activeBytes": 261193736,
+          "peakBytes": 501121436,
+          "lang": "zh",
+          "n": 2,
+          "physical": 708904232,
+          "matched": false
+        },
+        {
+          "text": "**北京两日游计划**\n\n**说明**\n\n**1.位置**\n\n**2.路线**\n\n**3.交通**\n\n**4.注意事项**\n\n**计划**\n\n**总结**\n\n**建议**\n\n**注意事项**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**\n\n**建议**",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 299.87,
+          "activeBytes": 261193736,
+          "peakBytes": 464535988,
+          "lang": "zh",
+          "n": 3,
+          "physical": 709543208,
+          "matched": false
+        },
+        {
+          "text": "**Solutions:**\n\n**Total:**\n\n**20 recordings a day for three days.**\n\n**Total:**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day for three days.**\n\n**20 recordings a day",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 295.15,
+          "activeBytes": 261193736,
+          "peakBytes": 479494572,
+          "lang": "en",
+          "n": 1,
+          "physical": 710067496,
+          "matched": false
+        },
+        {
+          "text": "**A train arrives at 06:35 and **spend 95 minutes moving** and **another 10 minutes** before arriving. **Start** with its arrival time in **HH:MM**.\n\n**A train arrives at 06:35 and **spend 95 minutes moving** and **another 10 minutes** before arriving.** Start** with its arrival time in **HH:MM**.\n\n**A train arrives",
+          "cold": false,
+          "visibleMs": 24,
+          "tokens": 96,
+          "tps": 293.83,
+          "activeBytes": 261210120,
+          "peakBytes": 511902288,
+          "lang": "en",
+          "n": 2,
+          "physical": 710149416,
+          "matched": false
+        },
+        {
+          "text": "Okay, let's start with a two-day itinerary for Beijing. The user wants a two-day itinerary that includes a sentence locating the Forbidden City, then suggest a route, local transport, and practical tips for each day. \n\n**Sentence locating the Forbidden City:** \"The user is part of the sentence locating the Forbidden City, and the sentence is then suggested for the trip.\" \n\n**Suggestion for the trip:** \"The trip includes a route, local transport, and practical tips",
+          "cold": false,
+          "visibleMs": 23,
+          "tokens": 96,
+          "tps": 300.18,
+          "activeBytes": 261193736,
+          "peakBytes": 477725060,
+          "lang": "en",
+          "n": 3,
+          "physical": 709575976,
+          "matched": true
+        }
+      ],
+      "checks": {
+        "zh": {
+          "passed": 0,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "6 个 15 个 硅 17 个\n\n**6 个 15 个 17 个**\n\n",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "**结束时间** HH:MM**。**  \n\n**结束时间** HH:MM**。**  \n\n**结束时间** HH:MM**。**",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "** (X) **\n\n** (Y) **\n\n** (X) **\n\n** (Y) **\n\n** (X) **\n\n** (",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "   (13, 6, -5, 8, -2, 12)\n\n    (13, 6, -5,",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "**A** **B** **C** **D** **E** **F** **G** **H** **I** **J** **K",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "Okay, let's see what the problem is. The problem is that the code N05, new code N17, and then the code S9",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "**Python 表达式 sum(range(2, 11, 3)) 的值是多少？**\n\n**Answer:**\n\n**int** 2",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "**Answer:**\n\n**Integer:**\n\n**Answer:**\n\n**Integer:**\n\n**Integer:**\n\n**Integer:**\n**Integer:**\n**Integer:**\n",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        },
+        "en": {
+          "passed": 0,
+          "total": 8,
+          "cases": [
+            {
+              "test": "arithmetic",
+              "expected": "73",
+              "text": "**Solutions:**\n\n**Solutions:**\n\n**Solutions:**\n\n**Solutions:**\n\n**Solutions:**\n\n**Solutions:**\n\n**S",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "time",
+              "expected": "00:25",
+              "text": "**A recording starts at 23:48 and lasts 37 minutes.** \n\n**A recording starts at 23:48 and",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "state",
+              "expected": "X",
+              "text": "letras. (k) (k) (k) (k) (k) (k) (k) (k) (k) (k)",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "filter",
+              "expected": "6,8,12",
+              "text": "Okay, let's tackle this problem. The user is giving some examples. The problem is: \"Take the positive even numbers in 13, 6",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "order",
+              "expected": "BCA",
+              "text": "**A comes after B. C comes before A.**  \n\n**A comes after B. C comes before A.**  \n\n**A comes after B.",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "lookup",
+              "expected": "S98",
+              "text": "Okay, let's see what the problem is. The user is giving some examples, but the problem is not clear. The user is giving some examples, but",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "code",
+              "expected": "15",
+              "text": "Okay, let's see what the user wants. The user wants to evaluate the Python expression sum(range(2, 11, 3)). Output only",
+              "passed": false,
+              "finish": "length"
+            },
+            {
+              "test": "units",
+              "expected": "1024",
+              "text": "**A 1.5 GiB file is shortened by 512 MiB.** \n\n**Number of MiB remaining:** 512",
+              "passed": false,
+              "finish": "length"
+            }
+          ]
+        }
+      },
+      "paired": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 255.1513,
+          "agreement": 0.38333
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 487.2788,
+          "agreement": 0.44578
+        }
+      }
+    }
+  ],
+  "conversions": [
+    {
+      "event": "done",
+      "id": "pack3",
+      "kind": "quantize",
+      "model": "qwen3-06-4bit",
+      "bits": 3,
+      "bytes": 276882846,
+      "resumed": 0,
+      "useAuto": true,
+      "elapsedMs": 1653,
+      "peakBytes": 54706180,
+      "projections": 197,
+      "sampledPhysical": 179028664
+    }
+  ],
+  "autoWarningBits": 3,
+  "warningPriority": "memory"
+}
