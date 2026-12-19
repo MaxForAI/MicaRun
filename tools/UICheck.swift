@@ -12,8 +12,13 @@ final class UICheck {
         try await Task.sleep(nanoseconds:UInt64(ms)*1_000_000)
     }
     func js(_ code:String) async throws -> String {
-        let reply = try await view.evaluateJavaScript("String((()=>{" + code + "})())")
-        return reply as? String ?? ""
+        do {
+            let reply = try await view.evaluateJavaScript("String((()=>{" + code + "})())")
+            return reply as? String ?? ""
+        } catch {
+            let detail = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? error.localizedDescription
+            throw NSError(domain:"JS failed",code:1,userInfo:[NSLocalizedDescriptionKey:"\(code.prefix(160)) · \(detail)"])
+        }
     }
 
     func perform(_ action:String) async throws {
@@ -92,7 +97,7 @@ final class UICheck {
 
     func checkPickers() async throws {
         try await perform("go('tts');document.querySelector('[data-action=example]').click()")
-        try await expect("$('ttsModel').options.length===3 && $('ttsModel').value===voiceMac")
+        try await expect("$('ttsModel').options.length===5 && $('ttsModel').value===voiceMac")
         try await choose("ttsModel","voxcpm2-4bit")
         try await expect("$('playback').value==='live' && $('playback').options.length===3")
         try await expect("$('instructions') && !$('voice') && !$('rate') && $('script').value.includes('MicaRun') && document.querySelector('[data-action=speak]').disabled")
@@ -392,7 +397,7 @@ final class UICheck {
         try await perform("$('updateSwitch').click()")
         try await expect("!software.automatic && software.phase!=='checking'")
         try await expect("!updateBusy()",tries:180)
-        try await perform("window.mica.receive({...software,automatic:true,phase:'available',remote:'0.11.1',bytes:544000000,message:''})")
+        try await perform("window.mica.receive({...software,automatic:true,phase:'available',remote:'0.12.1',bytes:544000000,message:''})")
         try await expect("document.querySelector('.updateBadge') && $('releaseInfo').innerText.includes('更新并重启')")
         try await expect("!updateBusy()")
         try await snap("software-available")
@@ -424,6 +429,18 @@ final class UICheck {
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_CONVERSATIONS"] == "1" {
+                    try await checkConversations()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_WORKSPACE"] == "1" {
+                    try await checkWorkspace()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_UPDATES"] == "1" {
                     try await checkUpdates()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
@@ -443,7 +460,7 @@ final class UICheck {
                     return
                 }
                 if CommandLine.arguments.contains("--tts") {
-                    try await expect("route==='tts' && $('ttsModel').value==='macos-speech' && document.body.innerText.includes('选择 VoxCPM2 或 Fish 可边生成边播放')")
+                    try await expect("route==='tts' && $('ttsModel').value==='macos-speech' && document.body.innerText.includes('我的音色')")
                     try await snap("launch-speech")
                     try await perform("go('chat')")
                 }
@@ -601,6 +618,10 @@ final class UICheck {
                 try await perform("document.querySelector('[data-route=queue]').click()")
                 try await snap("activity")
                 try await perform("document.querySelector('[data-action=pause]').click()")
+                try await expect("$('dialog').open && $('dialog').innerText.includes('只释放闲置模型')")
+                try await perform("document.querySelector('[data-action=askStop]').click()")
+                try await expect("$('dialog').innerText.includes('取消')")
+                try await perform("document.querySelector('[data-action=confirm]').click()")
                 try await expect("state.paused && !state.releasing && state.receipt?.exited===1")
                 try await snap("paused")
                 try await perform("document.querySelector('[data-action=resume]').click()")

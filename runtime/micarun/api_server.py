@@ -13,7 +13,7 @@ import threading
 import time
 
 from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, JSON_LIMIT,
-                         MODELS, READ_ONLY, SCHEMA, SPEECH, UPLOADS, Problem, audio_request,
+                         MODELS, READ_ONLY, SCHEMA, SPEECH, VOICE_LIST, voices_filter, UPLOADS, Problem, audio_request,
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request)
 from .engines import RunError
@@ -162,13 +162,18 @@ class Handler(BaseRequestHandler):
             defaults = self.defaults = api_defaults(state["routes"])
             if target == SCHEMA:
                 from .openapi import schema
-                self.json(schema(self.available, defaults, self.server.port))
+                shared = any(row["available"] for row in self.control.voices.public(state["installed"]))
+                self.json(schema(self.available, defaults, self.server.port, shared=shared))
             elif target == MODELS:
                 self.list_models()
+            elif target == VOICE_LIST:
+                self.json({"object":"list","data":self.control.voices.public(
+                    state["installed"], voices_filter(self.query))})
             elif target == CHAT:
                 self.chat(*chat_request(body, defaults["chat"]))
             elif target == SPEECH:
-                self.media("tts", speech_request(body, defaults["tts"]), ".wav", b"audio/wav")
+                self.media("tts", speech_request(body, defaults["tts"], self.control.voices,
+                                                 state["installed"]), ".wav", b"audio/wav")
             elif target == ASR:
                 self.transcribe(*audio_request(ctype, body, defaults["asr"]))
             elif target == GENERATE:
@@ -220,16 +225,18 @@ class Handler(BaseRequestHandler):
                 token = b"Bearer " + self.server.secret.encode()
                 need(secrets.compare_digest(headers.get(b"authorization", b""), token),
                      "请提供当前会话的访问密钥。", 401)
-                need(req.target in READ_ONLY or req.target in ENDPOINTS, "接口不存在。", 404)
-                need(req.method == (b"GET" if req.target in READ_ONLY else b"POST"), "方法不支持。", 405)
+                target, sep, self.query = req.target.partition(b"?")
+                need(not sep or target==VOICE_LIST,"接口不存在。",404)
+                need(target in READ_ONLY or target in ENDPOINTS, "接口不存在。", 404)
+                need(req.method == (b"GET" if target in READ_ONLY else b"POST"), "方法不支持。", 405)
                 need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
                      "需直接提交带 Content-Length 的请求。")
                 length = int(headers.get(b"content-length", b"0"))
                 maximum = AUDIO_LIMIT if req.target in UPLOADS else JSON_LIMIT
                 need(0 <= length <= maximum, "请求内容过大。", 413)
-                need((req.target in READ_ONLY) == (length == 0), "请求长度无效。")
+                need((target in READ_ONLY) == (length == 0), "请求长度无效。")
                 ctype = headers.get(b"content-type", b"").decode("ascii")
-                if req.target not in READ_ONLY:
+                if target not in READ_ONLY:
                     fmt = "multipart/form-data" if req.target in UPLOADS else "application/json"
                     need(ctype.split(";")[0].strip().lower() == fmt, "请求格式不支持。", 415)
                 if self.conn.they_are_waiting_for_100_continue:
@@ -239,7 +246,7 @@ class Handler(BaseRequestHandler):
                 body.extend(item.data)
             elif isinstance(item, self.h.EndOfMessage):
                 need(req is not None and len(body) == length)
-                return req.target, ctype, bytes(body)
+                return target, ctype, bytes(body)
             else:
                 raise Problem(400, "请求格式不支持。")
 
@@ -251,6 +258,8 @@ class Handler(BaseRequestHandler):
                    (b"x-content-type-options",b"nosniff")]
         if code == 200 and getattr(self, "output_model", ""):
             headers.append((b"x-micarun-model", self.output_model.encode("ascii")))
+            if getattr(self,"initial_bits",0):
+                headers.append((b"x-micarun-initial-bits", str(self.initial_bits).encode()))
             headers.append((b"server-timing", f"queue;dur={self.queue_ms}".encode("ascii")))
         if content == b"audio/pcm":
             headers.append((b"x-micarun-sample-rate", str(self.sample_rate).encode()))
@@ -356,6 +365,7 @@ class Handler(BaseRequestHandler):
             for ev in events:
                 if ev["event"] == "started":
                     self.output_model = base["model"] = ev["model"]
+                    self.initial_bits = ev.get("bits",0)
                     if stream:
                         self.begin(b"text/event-stream; charset=utf-8")
                         self.streaming = True

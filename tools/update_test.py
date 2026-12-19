@@ -57,7 +57,11 @@ def bundle(exe, folder, info):
 def run_test(exe, root, scenario, private, public):
     print("Testing", scenario, flush=True)
     web = root / "web"
-    directory = web / "releases/download/v0.11.1"
+    candidate = plistlib.loads((ROOT / "app/Info.plist").read_bytes())
+    version = candidate["CFBundleShortVersionString"]
+    build = candidate["CFBundleVersion"]
+    assert int(build) > 1100
+    directory = web / f"releases/download/v{version}"
     directory.mkdir(parents=True)
     requests = []
 
@@ -74,7 +78,7 @@ def run_test(exe, root, scenario, private, public):
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(web)))
     repo = f"http://127.0.0.1:{server.server_port}"
-    info = plistlib.loads((ROOT / "app/Info.plist").read_bytes())
+    info = candidate.copy()
     info.pop("CFBundleIconFile", None)
     info.update(CFBundleIdentifier="app.micarun.updatetest." + uuid.uuid4().hex,
                 CFBundleName="MicaRunUpdateCheck", CFBundleExecutable=exe.name, MicaRunEdition="full",
@@ -82,7 +86,7 @@ def run_test(exe, root, scenario, private, public):
                 CFBundleShortVersionString="0.11.0", SUPublicEDKey=public.decode(), TestRepository=repo,
                 SUFeedURL=repo + "/unused", NSAppTransportSecurity={"NSAllowsLocalNetworking": True})
     installed = bundle(exe, root, info)
-    info.update(CFBundleVersion="1101", CFBundleShortVersionString="0.11.1")
+    info.update(CFBundleVersion=build, CFBundleShortVersionString=version, TestUpgraded=True)
     bundle(exe, root / "volume", info)
     os.symlink("/Applications", root / "volume/Applications")
     archive = directory / update_feed.archive_name(info)
@@ -103,7 +107,7 @@ def run_test(exe, root, scenario, private, public):
             stream.write(bytes([original[0] ^ 1]))
     (root / "scenario").write_text(scenario)
     (root / "latest.json").write_text(json.dumps({
-        "tag_name": "v0.11.1", "draft": False, "prerelease": False,
+        "tag_name": f"v{version}", "draft": False, "prerelease": False,
         "assets": [{"name": x.name, "state": "uploaded",
                     "size": x.stat().st_size + int(scenario == "wrong-size" and x == archive)}
                    for x in (archive, feed)],
@@ -121,8 +125,8 @@ def run_test(exe, root, scenario, private, public):
         print(scenario, result.returncode, states, requests, flush=True)
         result.check_returncode()
         got = plistlib.loads((installed / "Contents/Info.plist").read_bytes())
-        assert got["CFBundleVersion"] == ("1101" if scenario == "upgrade" else "1100")
-        assert requests and requests[0].startswith("/releases/download/v0.11.1/appcast.xml")
+        assert got["CFBundleVersion"] == (build if scenario == "upgrade" else "1100")
+        assert requests and requests[0].startswith(f"/releases/download/v{version}/appcast.xml")
         if scenario == "upgrade":
             assert states[-1] == "relaunched" and "waiting" in states and states.count("restarting") == 2
         elif scenario.startswith("cancel"):

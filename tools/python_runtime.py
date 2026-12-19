@@ -38,8 +38,12 @@ def validate_speech_runtime(site):
     """The runtime must be self-contained, including the upstream license notice."""
     license_file = f"mlx_audio-{locked()['mlx-audio']}.dist-info/licenses/LICENSE"
     for name in ("mlx_audio/tts/models/voxcpm2/voxcpm2.py",
+                 "mlx_audio/tts/models/qwen3_tts/qwen3_tts.py", "mlx_audio/codec/models/mimi/modules/__init__.py",
                  "mlx_audio/tts/models/fish_qwen3_omni/fish_speech.py",
-                 "mlx_audio/codec/models/fish_s1_dac/fish_s1_dac.py", license_file):
+                 "mlx_audio/codec/models/fish_s1_dac/fish_s1_dac.py", license_file,
+                 "misaki/transcription.py", "misaki/data/us_gold.json",
+                 "misaki/data/us_silver.json", "onnxruntime/LICENSE",
+                 "onnxruntime/capi/onnxruntime_pybind11_state.so", "pypinyin/__init__.py"):
         if not (site / name).is_file() or (site / name).stat().st_size == 0:
             raise ValueError(f"Missing speech component {name}")
 
@@ -50,14 +54,24 @@ def speech_runtime(site):
     # Upstream imports a dozen unrelated codecs at package import time. Their
     # optional DSP, microphone and server dependencies aren't used for WAV output.
     # Keep upstream model files intact, including the MIT license in dist-info.
-    for root, keep in [("codec/models", {"fish_s1_dac"}),
-                       ("tts/models", {"fish_qwen3_omni", "voxcpm2"})]:
+    for root, keep in [("codec/models", {"fish_s1_dac", "mimi"}),
+                       ("tts/models", {"fish_qwen3_omni", "voxcpm2", "qwen3_tts"})]:
         for child in (audio / root).iterdir():
             if child.is_dir() and child.name not in keep:
                 shutil.rmtree(child)
     for name in ("codec", "codec/models"):
         (audio / name / "__init__.py").write_text(
-            '"""MicaRun local build. Import the Fish DAC submodule directly."""\n')
+            '"""MicaRun local build. Import only the required codecs."""\n')
+    # Keep Misaki's Mandarin transcription module and two US dictionaries.
+    # The full text pipeline imports unrelated server and NLP dependencies.
+    for file in (site / "misaki").rglob("*"):
+        if file.is_file() and file.name not in {
+                "__init__.py", "transcription.py", "us_gold.json", "us_silver.json"}:
+            file.unlink()
+    for name in ("tools", "datasets", "transformers", "quantization", "backend"):
+        folder = site / "onnxruntime" / name
+        if folder.is_dir():
+            shutil.rmtree(folder)
     validate_speech_runtime(site)
 
 

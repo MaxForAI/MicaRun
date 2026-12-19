@@ -15,7 +15,7 @@ function apiExample(){
   const json=data=>args.push("  -H 'Content-Type: application/json'",`  -d '${JSON.stringify({model,...data})}'`);
   if(apiTab==="chat")json({messages:[{role:"user",content:"你好"}]});
   if(apiTab==="tts"){
-    json({input:"你好，欢迎使用本地语音。",...(model===voiceMac?{voice:"auto"}:{instructions:"自然、轻松的语气",...(apiLite?{lightweight:true}:{})}),response_format:apiStream?"pcm":"wav"});
+    json({input:"你好，欢迎使用本地语音。",...(model===voiceQwen?{voice:"vivian"}:model===voiceKokoro?{voice:"zf_xiaobei"}:model===voiceMac?{voice:"auto"}:{instructions:"自然、轻松的语气",...(apiLite?{lightweight:true}:{})}),response_format:apiStream?"pcm":"wav"});
     args.push(apiStream?"  --no-buffer -D - -o speech.pcm":"  -o speech.wav");
   }
   if(apiTab==="asr")args.push("  -F model="+model,"  -F file=@speech.wav");
@@ -31,7 +31,7 @@ function examplePanel(){
   const valid=usable(selected)&&(!extra||usable(extra));
   const pick=opt("exampleKind",apiTab,Object.entries(endpoints).map(([k,v])=>[k,v[0]]));
   const format=apiTab==="tts"?opt("speechFormat",apiStream?"pcm":"wav",[["wav","完整 WAV"],["pcm","流式 PCM"]]):"";
-  const lite=apiTab==="tts"&&selected!==voiceMac?`<label class="liveChoice"><input id="apiLite" type="checkbox" ${apiLite?"checked":""}>轻量推理</label>`:"";
+  const lite=apiTab==="tts"&&[voiceFish,voiceVox].includes(selected)?`<label class="liveChoice"><input id="apiLite" type="checkbox" ${apiLite?"checked":""}>轻量推理</label>`:"";
   const copyId=(model)=>button("copyModel","复制 ID","copy","flat",`data-model="${esc(model)}"`);
   const ids=`<div class="row apiExampleRow"><code>${esc(selected)}</code>${copyId(selected)}
       ${extra?`<code>${esc(extra)}</code>${copyId(extra)}`:""}</div>`;
@@ -66,12 +66,13 @@ function apiView(){
   panel(intro+'<div class="box controls">'+control+endpoint+'</div>'+
     '<div class="row sectionTitle apiHeading"><h3>API 默认模型</h3>'+button("openModels","管理模型","models","flat")+'</div>'+
     '<p class="description apiHint">请求中指定的 <code>model</code> 优先，省略时使用下方选择。这里的设置独立于桌面。</p>'+
-    progress+'<div class="box controls apiEndpoints">'+fields+'</div>'+examplePanel()+
+    progress+'<div class="box controls apiEndpoints">'+fields+'</div>'+apiVoicesPanel()+examplePanel()+
     '<p class="description apiHint">使用 <code>GET /v1/models</code> 查看已就绪模型，<code>GET /v1/openapi.json</code> 查看接口定义。均需密钥。</p>'+
     (on?button("copySchema","复制 OpenAPI 地址","copy","flat link"):""));
+  bindApiVoices();
   refreshProgress();
   $("page").querySelector(".scroll").scrollTop=scroll;
-  if($("port"))$("port").oninput=e=>{apiPort=e.target.value.trim();if(document.querySelector(".command"))document.querySelector(".command").textContent=apiExample();};
+  if($("port"))$("port").oninput=e=>{apiPort=e.target.value.trim();if(document.querySelector(".command:not(.voiceCommand)"))document.querySelector(".command:not(.voiceCommand)").textContent=apiExample();if(document.querySelector(".voiceCommand"))document.querySelector(".voiceCommand").textContent=voiceCurl();};
   if($("apiLite"))$("apiLite").onchange=e=>{apiLite=e.target.checked;apiView();};
   if($("speechFormat"))$("speechFormat").onchange=e=>{apiStream=e.target.value==="pcm";apiView();};
   $("exampleKind").onchange=e=>{apiTab=e.target.value;apiView();};

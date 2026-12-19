@@ -34,6 +34,8 @@ class Controller:
         self.pressure_hint = "unknown"
         self.idle = 120
         self.preference = "balanced"
+        self.conserve = self.follow_precision = self.suspended = False
+        self.timings = None
         self.adaptive = True
         self.deep = False
         self.adjust_pinned = False
@@ -59,10 +61,14 @@ class Controller:
         with self.condition:
             idle = config.get("idle", self.idle)
             preference = config.get("preference", self.preference)
+            conserve = config.get("conserve",self.conserve)
+            follow = config.get("followPrecision",self.follow_precision)
+            if preference=="compact":
+                preference,conserve="balanced",True
             adaptive = config.get("adaptive", self.adaptive)
             deep = config.get("deep", self.deep)
             adjust = config.get("adjustPinned", self.adjust_pinned)
-            if not all(type(flag) is bool for flag in (adaptive,deep,adjust)):
+            if not all(type(flag) is bool for flag in (adaptive,deep,adjust,conserve,follow)):
                 raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
@@ -79,9 +85,11 @@ class Controller:
             self.routes = routes
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.adjust_pinned = adjust
+            self.conserve, self.follow_precision = conserve,follow
             self.condition.notify_all()
             return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep,
-                    "adjustPinned": self.adjust_pinned, "routes": dict(self.routes)}
+                    "adjustPinned": self.adjust_pinned, "routes": dict(self.routes),
+                    "conserve": self.conserve,"followPrecision": self.follow_precision}
 
     def _read(self):
         pids = self.engines.pids()
@@ -121,9 +129,10 @@ class Controller:
                     activeBytes=chat.active_bytes if chat.pid else 0,
                     warmBits=getattr(chat, "bits", 0) if chat.pid else 0,
                     precisionLibrary=self.bank.information() if self.bank else {},
-                    warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
+                    warm=chat.model if chat.pid else "", paused=self.paused or self.suspended, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
+                    conserve=self.conserve,followPrecision=self.follow_precision,suspended=self.suspended,
                     asrReserve=self._asr_budget(),
                     adjustPinned=self.adjust_pinned, routes=dict(self.routes),
                     changes=list(self.history), precision=getattr(chat, "precision", None),
@@ -180,10 +189,12 @@ class Controller:
                 raise RunError("这个模型正在量化。")
             job.bits = bits
             return
-        desktop = self.bank is not None and job.sink is None
+        policy=job.args.pop("precision",None)
+        follow=policy=="desktop" or (not policy and self.follow_precision)
+        desktop = self.bank is not None and (job.sink is None or (follow and job.kind=="chat"))
         if desktop:
             job.variants = self.bank.available()
-            if job.kind=="chat":
+            if job.kind=="chat" and job.sink is None:
                 job.on_demand.update(q.args["model"] for q in [*self.queue,*self.busy.values()]
                                      if q.automatic_copy and not q.cancel.is_set())
             for name, row in self.engines.models.items():
@@ -192,7 +203,7 @@ class Controller:
                     fallback = "source" if name == ELASTIC_ID else str(row["bits"])
                 mode = self.bank.selected.get(name, fallback)
                 if mode == ON_DEMAND:
-                    if job.kind=="chat":
+                    if job.kind=="chat" and job.sink is None:
                         job.on_demand.add(name)
                     mode = "auto"
                 job.precision_modes[name] = mode
@@ -200,6 +211,8 @@ class Controller:
             chosen = job.args["model"]
             job.adaptive = desktop or self.adaptive and (chosen in ("auto", ELASTIC_ID)
                             or (self.adjust_pinned and job.sink is None and chosen in DENSE))
+            if policy=="source":
+                job.adaptive=False
         if job.kind == "generate":
             if job.args["model"] != VIDEO:
                 job.final_bits = 16
@@ -227,12 +240,17 @@ class Controller:
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
+        if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
+            job.args["precision"]=args["precision"]
+        if kind=="tts" and sink is None and job.args["stream"] and args.get("direct") is True:
+            job.args["direct"] = True
+        job.interactive = sink is None and kind in ("chat","tts","asr") and args.get("voiceTurn") is True
         with self.condition:
             if self.restart_ticket:
                 raise RunError("正在重启更新，请稍后重试。")
             self._configure(job)
             job.deep = self.deep
-            if self.paused or self.stopping:
+            if self.paused or self.stopping or self.suspended:
                 raise RunError("已暂停，请先恢复接单。")
             if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
                 raise RunError("任务编号重复。")
@@ -267,10 +285,49 @@ class Controller:
                     return True
         return False
 
+    def background(self, task_id):
+        """Only a desktop chat explicitly moved aside may yield to a spoken turn."""
+        with self.condition:
+            for job in [*self.queue,*self.busy.values()]:
+                if job.id==task_id and job.kind=="chat" and job.sink is None:
+                    job.background=True
+                    job.interactive=False
+                    self.condition.notify_all()
+                    break
+
+    def release_idle(self):
+        with self.condition:
+            if self.releasing:
+                return
+            start=time.monotonic()
+            pids,before,free,_=self._read()
+            for kind,engine in (("chat",self.engines.chat),("tts",getattr(self.engines,"voice",None))):
+                if engine and kind not in self.busy and engine.model:
+                    engine.unload()
+            after,_,available,_=self._read()
+            exited=[k for k,p in pids.items() if p not in after.values() and k in ("chat","tts") and k not in self.busy]
+            self.last_release=dict(exited=len(exited),before={k:before.get(k) for k in exited},
+                cause="idleOnly",availableBefore=free,availableAfter=available,
+                elapsedMs=round((time.monotonic()-start)*1000))
+            self.condition.notify_all()
+
+    def suspend(self):
+        with self.condition:
+            if self.paused or self.stopping or self.suspended:
+                return
+            self.suspended=True
+            self.reason="已暂停，保留本次会话的任务"
+            for job in self.busy.values():
+                job.interrupted=False
+                job.stage="正在暂停并保存进度"
+                job.yield_requested.set()
+            self.condition.notify_all()
+
     def pause(self):
         with self.condition:
             if self.paused:
                 return
+            self.suspended = False
             self.paused = self.releasing = True
             pids, footprints, available, _ = self._read()
             self.release_before = (pids, footprints, available, time.monotonic())
@@ -284,6 +341,10 @@ class Controller:
         with self.condition:
             if self.releasing or self.stopping:
                 raise RunError("引擎仍在退出，请等待释放完成。")
+            if self.suspended:
+                for task in self.queue:
+                    task.requeued=time.monotonic()
+                self.suspended=False
             self.paused = False
             self.reason = ""
             self.condition.notify_all()
@@ -400,12 +461,20 @@ class Controller:
                              else f"已让出内存，等待{label(job.cursor)}" if job.kind=="generate"
                              else f"保留 {job.cursor} 段语音，等待内存" if job.kind=="tts" and job.cursor
                              else "已释放内存，等待重试")
-                self.history.append(dict(kind=job.kind, event="yield", cursor=job.cursor))
+                if self.suspended:
+                    job.stage = ("已暂停，恢复时重试" if job.kind in ("asr","quantize") or
+                                 (job.kind=="tts" and job.checkpoint is None) else "已暂停，进度保留在本次会话")
+                elif job.interrupted:
+                    job.stage = f"为语音对话让行，保留 {job.cursor} 个 token"
+                event_type="handoff" if job.kept_worker else "yield"
+                self.history.append(dict(kind=job.kind, event=event_type, cursor=job.cursor))
                 self.queue.append(job)
                 self._send(job,"stage", label=job.stage, deferred=True, cursor=job.cursor)
                 self.condition.notify_all()
                 return
             job.discard()
+            if status=="done" and job.kind=="chat" and self.timings:
+                self.timings.record(job,result)
             self._send(job, status, **result)
             self.condition.notify_all()
 
@@ -458,17 +527,17 @@ class Controller:
         voice = getattr(self.engines, "voice", None)
         if voice and voice.model and "tts" not in self.busy:
             pressured = pressure in ("warning","critical")
-            if self.paused or not voice.pid or pressured or now-voice.last >= min(self.idle,30):
+            if self.paused or self.suspended or not voice.pid or pressured or now-voice.last >= min(self.idle,30):
                 previous_pid, previous_size, previous_free = voice.pid, footprints.get("tts"), available
                 voice.unload()
                 pids, footprints, available, pressure = self._read()
                 if previous_pid and not self.paused and previous_pid not in pids.values():
                     self.last_release = dict(exited=1, before={"tts":previous_size},
-                        cause="pressure" if pressured else "idle", availableBefore=previous_free,
+                        cause="suspended" if self.suspended else "pressure" if pressured else "idle", availableBefore=previous_free,
                         availableAfter=available, elapsedMs=round((time.monotonic()-now)*1000))
                 self.condition.notify_all()
         idle = "chat" not in self.busy and (engine.model or engine.pid)
-        if idle and (self.paused or not engine.pid or pressure in ("warning", "critical")
+        if idle and (self.paused or self.suspended or not engine.pid or pressure in ("warning", "critical")
                      or now-engine.last >= self.idle):
             if not self.paused:
                 self.reason = ("内存压力回收" if pressure in ("warning", "critical") else
@@ -479,7 +548,7 @@ class Controller:
             pids, footprints, available, pressure = self._read()
             if previous_pid and not self.paused and previous_pid not in pids.values():
                 self.last_release = dict(exited=1, before={"chat":previous_size},
-                    cause=cause,
+                    cause="suspended" if self.suspended else cause,
                     availableBefore=previous_free,availableAfter=available,
                     elapsedMs=round((time.monotonic()-now)*1000))
                 self.condition.notify_all()
@@ -491,10 +560,15 @@ class Controller:
             self.releasing = False
             self.reason = "本应用的推理进程已全部退出"
             self.emit(dict(event="released", **self.last_release))
+        if self.suspended:
+            for task in self.queue:
+                task.stage="已暂停 · "+("恢复时从头重试" if task.resumed and not task.cursor else "等待继续")
+            return
         if self.paused:
             return
         for kind, job in self.busy.items():
             if pressure == "critical" or (job.background and pressure == "warning"):
+                job.interrupted = False
                 job.yield_requested.set()
                 job.stage = "因内存压力暂时退出"
             elif kind == "chat" and engine.model:
@@ -515,6 +589,12 @@ class Controller:
                         self._request_copy(job,wait=False)
                     policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
+            other=self.busy.get(task.kind)
+            if (task.interactive and other and other.background and other.kind=="chat"
+                    and not other.yield_requested.is_set() and not other.cancel.is_set()):
+                other.interrupted=pressure=="normal"
+                other.yield_requested.set()
+                other.stage="正在为语音对话保存进度"
             if task.waits_for:
                 if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
                     continue
@@ -559,7 +639,8 @@ class Controller:
                     room += min(voice.charge, footprints.get("tts") or 0)
             decision = plan(task, models=self.engines.models, installed=self.installed,
                             asr_reserve=self._asr_budget(),
-                            preference=self.preference, cap=self.cap, available=room,
+                            preference="compact" if self.conserve else self.preference,
+                            cap=self.cap, available=room,timings=self.timings,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
                             warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),
                             warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
@@ -613,6 +694,8 @@ class Controller:
                 task.target = decision.level
                 task.relaxed_since = 0
             task.choice = decision.reason
+            task.interrupted=False
+            task.kept_worker=False
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
             self.busy[task.kind] = task
@@ -639,7 +722,8 @@ class Controller:
                     now = time.monotonic()
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"], state["warmVoice"],
-                           state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"])
+                           state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"],
+                           state["suspended"],state["conserve"],state["followPrecision"],state["receipt"],state["routes"])
                     interval = .35 if self.busy.keys() - {"chat"} else (
                         1 if self.busy or state["warm"] or state["warmVoice"] else 3)
                     if key != previous or now - sent >= interval:

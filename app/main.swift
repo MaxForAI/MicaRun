@@ -56,6 +56,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 self.updates.restartChecked(ticket:ticket, allowed:item["allowed"] as? Bool == true)
                 return
             }
+            if item["event"] as? String == "state", let held = item["suspended"] as? Bool {
+                self.media.setSpeechSuspended(held)
+            }
             if item["kind"] as? String == "tts" || item["event"] as? String == "failed" {
                 self.media.live?.receive(item)
             }
@@ -197,7 +200,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "cancel":
             media.live?.cancel(id)
             bridge.send(msg)
-        case "status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","removeModel","setPrecision","removePrecision","api","rotateKey":
+        case "suspend","background","releaseIdle":
+            bridge.send(msg)
+        case "status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)
@@ -213,6 +218,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "pickVideo": media.filePanel(in:window, id:id, movie:true)
         case "saveText": media.exportText(msg, in:window)
         #if UI_CHECKS
+        case "checkInput":
+            media.syntheticInput = id
+            deliver(["event":"notice","message":"QA input ready"])
         case "checkWarning":
             bridge.send(["op":"pressure","level":"warning"])
         case "checkVideo":
@@ -221,6 +229,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             }
         #endif
         case "record": media.startRecording(id)
+        case "discardRecord": media.stopRecording(discard:true)
         case "stopRecord": media.stopRecording()
         case "play": media.play(id)
         case "previewMovie": media.previewMovie(id)
@@ -246,6 +255,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             let folder = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/MicaRun/models")
             NSWorkspace.shared.activateFileViewerSelecting([folder])
+        case "openModelLink":
+            // Only repository pages and pinned file views. No custom schemes,
+            // redirects supplied in query strings, user info, or local paths.
+            if let ref = msg["ref"] as? String, ref.utf8.count < 512,
+               ref.range(of:#"\A[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/tree/[a-f0-9]{40}|/blob/[a-f0-9]{40}(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+)?\z"#, options:.regularExpression) != nil,
+               let url = URL(string:"https://huggingface.co/" + ref) {
+                NSWorkspace.shared.open(url)
+            }
         case "fishLicense":
             if let url = URL(string:"https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md") {
                 NSWorkspace.shared.open(url)

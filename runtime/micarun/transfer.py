@@ -1,6 +1,8 @@
 """Bounded HTTPS transfers. Catalog verification is mandatory after reassembly."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
+import hashlib
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -48,12 +50,54 @@ def request(url, file, headers, lo, end, total, cancelled, abort):
     return received
 
 
-def ranges(url, dst, size, cancelled, progress, *, chunk=CHUNK, lanes=6):
+def _open_private(path, mode):
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(path, flags, 0o600)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        os.close(fd)
+        raise ValueError("Unsafe partial file")
+    return os.fdopen(fd, mode, buffering=0)
+
+
+def _validated(output, ledger, size, chunk, cancelled):
+    # The journal is a cache hint. Re-read each range and still verify the final
+    # digest against the signed catalog before publishing the model.
+    saved = set()
+    if os.fstat(ledger.fileno()).st_size > (size // chunk + 1) * 192:
+        ledger.truncate(0)
+    ledger.seek(0)
+    for line in ledger:
+        if cancelled.is_set():
+            break
+        item = re.fullmatch(rb"(\d{1,16}) ([0-9a-f]{64})\n", line)
+        if not item:
+            continue
+        start = int(item[1])
+        if start >= size or start % chunk or start in saved:
+            continue
+        count = min(chunk, size-start)
+        data = os.pread(output.fileno(), count, start)
+        if len(data) == count and hashlib.sha256(data).hexdigest().encode() == item[2]:
+            saved.add(start)
+    return saved
+
+
+def ranges(url, dst, size, cancelled, progress, *, chunk=CHUNK, lanes=6, journal=None):
     """Retry individual short reads without restarting other shards."""
     abort = threading.Event()
     done = 0
     with tempfile.TemporaryDirectory(prefix=".parts-", dir=dst.parent) as temp:
-        with dst.open("wb",buffering=0) as output:
+        with _open_private(dst,"r+b") as output, _open_private(journal or Path(temp)/"map","a+b") as ledger:
+            if journal is None:
+                output.truncate(0)
+            saved = _validated(output, ledger, size, chunk, cancelled)
+            done = sum(min(chunk, size-start) for start in saved)
+            if done:
+                progress(done)
+            if cancelled.is_set():
+                return False
+            output.truncate(size)
             def part(start):
                 end = min(start+chunk,size)
                 lo = start
@@ -86,12 +130,17 @@ def ranges(url, dst, size, cancelled, progress, *, chunk=CHUNK, lanes=6):
                 raise RuntimeError("网络多次中断，未能取回完整分片。请检查网络后重试。")
 
             with ThreadPoolExecutor(max_workers=lanes) as pool:
-                jobs = [pool.submit(part,i) for i in range(0,size,chunk)]
+                jobs = {pool.submit(part,i):i for i in range(0,size,chunk) if i not in saved}
                 try:
                     for future in as_completed(jobs):
-                        done += future.result()
+                        count = future.result()
                         if abort.is_set() or cancelled.is_set():
                             return False
+                        start = jobs[future]
+                        if journal is not None:
+                            block = os.pread(output.fileno(), count, start)
+                            ledger.write(f"{start} {hashlib.sha256(block).hexdigest()}\n".encode())
+                        done += count
                         progress(done)
                 finally:
                     abort.set()

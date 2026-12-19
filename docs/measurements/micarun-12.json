@@ -1,0 +1,1365 @@
+{
+  "version": "0.12.0",
+  "system": "Apple M3 Pro 36 GB macOS 27.2.1",
+  "notes": "Pre-install candidates, isolated homes, bundled synthetic prompts only. Cold means worker restart. Process footprints are sampled physical memory. Language probes use 96 tokens, strict automated checks with no human grading. Voice trials use muted output and synthesized input.",
+  "chat": {
+    "deepseek-r1-distill-15b-4bit": {
+      "zh": {
+        "peakBytes": 1146518900,
+        "cold": {
+          "visibleMs": [
+            2341,
+            2184,
+            2138
+          ],
+          "tps": [
+            126.33,
+            125.13,
+            126.61
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            1146518900,
+            1146518900,
+            1146518900
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            37,
+            36,
+            35
+          ],
+          "tps": [
+            127.11,
+            127.0,
+            119.63
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            1126210892,
+            1139228002,
+            1139228002
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "length"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "length"
+          },
+          "follow": {
+            "passed": false,
+            "finish": "length"
+          }
+        }
+      },
+      "en": {
+        "peakBytes": 1136476524,
+        "cold": {
+          "visibleMs": [
+            2148,
+            2166,
+            2173
+          ],
+          "tps": [
+            127.94,
+            125.41,
+            125.84
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            1136476524,
+            1136476524,
+            1136476524
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            37,
+            37,
+            35
+          ],
+          "tps": [
+            125.66,
+            127.0,
+            123.93
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            1119746394,
+            1119384912,
+            1129759066
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "length"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "length"
+          },
+          "follow": {
+            "passed": false,
+            "finish": "length"
+          }
+        }
+      }
+    },
+    "phi-4-mini-4bit": {
+      "zh": {
+        "peakBytes": 2340123522,
+        "cold": {
+          "visibleMs": [
+            3596,
+            2891,
+            2816
+          ],
+          "tps": [
+            51.44,
+            53.28,
+            54.68
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2340123522,
+            2340123522,
+            2340123522
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            76,
+            77,
+            74
+          ],
+          "tps": [
+            52.0,
+            54.66,
+            54.27
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2340123122,
+            2340123122,
+            2340123122
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      },
+      "en": {
+        "peakBytes": 2308076398,
+        "cold": {
+          "visibleMs": [
+            2789,
+            2790,
+            2835
+          ],
+          "tps": [
+            54.44,
+            54.54,
+            54.86
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2308076398,
+            2308076398,
+            2308076398
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            74,
+            76,
+            76
+          ],
+          "tps": [
+            54.92,
+            54.38,
+            54.82
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2308075998,
+            2308075998,
+            2308075998
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      }
+    },
+    "qwen3-06-4bit": {
+      "zh": {
+        "peakBytes": 654016896,
+        "cold": {
+          "visibleMs": [
+            1782,
+            1758,
+            1781
+          ],
+          "tps": [
+            250.53,
+            249.32,
+            253.17
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            654016896,
+            654016896,
+            654016896
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            20,
+            20,
+            19
+          ],
+          "tps": [
+            249.48,
+            249.02,
+            252.45
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            549454116,
+            534020388,
+            531923236
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": false,
+            "finish": "stop"
+          }
+        }
+      },
+      "en": {
+        "peakBytes": 636322168,
+        "cold": {
+          "visibleMs": [
+            1760,
+            1755,
+            1784
+          ],
+          "tps": [
+            249.28,
+            252.61,
+            253.74
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            636322168,
+            636322168,
+            636322168
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            19,
+            19,
+            19
+          ],
+          "tps": [
+            248.04,
+            248.08,
+            253.3
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            527827216,
+            534151452,
+            536871184
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      }
+    },
+    "qwen3-06-8bit": {
+      "zh": {
+        "peakBytes": 952746392,
+        "cold": {
+          "visibleMs": [
+            1906,
+            1918,
+            2117
+          ],
+          "tps": [
+            162.4,
+            164.89,
+            153.48
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            942375344,
+            952746392,
+            952746392
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            25,
+            24,
+            24
+          ],
+          "tps": [
+            168.01,
+            164.06,
+            156.73
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            832143636,
+            849674540,
+            830095636
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      },
+      "en": {
+        "peakBytes": 936345976,
+        "cold": {
+          "visibleMs": [
+            1944,
+            2110,
+            2202
+          ],
+          "tps": [
+            167.99,
+            157.1,
+            159.84
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            936345976,
+            933298576,
+            936345976
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            24,
+            22,
+            23
+          ],
+          "tps": [
+            166.71,
+            165.36,
+            167.02
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            818348300,
+            840827160,
+            834208012
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      }
+    },
+    "qwen3-4b-instruct": {
+      "zh": {
+        "peakBytes": 2525625768,
+        "cold": {
+          "visibleMs": [
+            2819,
+            2788,
+            2728
+          ],
+          "tps": [
+            51.46,
+            52.7,
+            51.42
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2494037396,
+            2494037396,
+            2494037396
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            87,
+            86,
+            87
+          ],
+          "tps": [
+            52.44,
+            52.64,
+            51.57
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2493906324,
+            2493939092,
+            2493939092
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "writing": {
+            "passed": false,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      },
+      "en": {
+        "peakBytes": 2525593000,
+        "cold": {
+          "visibleMs": [
+            2842,
+            2719,
+            2807
+          ],
+          "tps": [
+            52.07,
+            52.57,
+            49.84
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2479029644,
+            2479029644,
+            2479029644
+          ]
+        },
+        "warm": {
+          "visibleMs": [
+            87,
+            84,
+            83
+          ],
+          "tps": [
+            52.08,
+            52.92,
+            48.93
+          ],
+          "tokens": [
+            96,
+            96,
+            96
+          ],
+          "peakBytes": [
+            2479029644,
+            2479029644,
+            2479029644
+          ]
+        },
+        "checks": {
+          "instruction": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "code": {
+            "passed": false,
+            "finish": "length"
+          },
+          "writing": {
+            "passed": true,
+            "finish": "stop"
+          },
+          "follow": {
+            "passed": true,
+            "finish": "stop"
+          }
+        }
+      }
+    }
+  },
+  "speech": {
+    "qwen3-tts-06-4bit": {
+      "pressure": {
+        "model": "qwen3-tts-06-4bit",
+        "lightweight": false,
+        "yieldMs": 81,
+        "firstSamples": 11520,
+        "stableWaitMs": 2041,
+        "queueMs": 2042,
+        "resumeMatchesWav": true,
+        "pcmSHA256": "06c82004bce2bf7d41cd4ae90090d306e2bef28642d1e954ca195f13827877a2",
+        "httpReusedWorker": true,
+        "httpFirstMs": 559,
+        "httpDoneMs": 4750,
+        "httpMatchesWav": true,
+        "disconnectMs": 231,
+        "idleMs": 30156,
+        "residentBytes": 1861191648,
+        "transcript": "您好,今天天气很好,我们一起去公园散步。"
+      },
+      "voiceChecks": {
+        "vivian": {
+          "asr": "您好,今天天气很好,我们一起去公园散步。",
+          "seconds": 4.4
+        },
+        "serena": {
+          "asr": "您好 今天天气很好 我们一起去公园散步",
+          "seconds": 4.0
+        },
+        "uncle_fu": {
+          "asr": "你好,今天天气很好,我们一起去公园散步。",
+          "seconds": 6.96
+        },
+        "dylan": {
+          "asr": "你好,今天天际很好,我们一起去公园散步。",
+          "seconds": 5.36
+        },
+        "eric": {
+          "asr": "你好,今天天气很好,我们一戏区工院散族",
+          "seconds": 4.72
+        },
+        "ryan": {
+          "asr": "Hello there, this is a short test of local speech recognition.",
+          "seconds": 5.04
+        },
+        "aiden": {
+          "asr": "Hello there. This is a short test of local speech recognition.",
+          "seconds": 4.4
+        },
+        "ono_anna": {
+          "asr": "こんにちは、今日はとてもいい天気ですね。",
+          "seconds": 4.4
+        },
+        "sohee": {
+          "asr": "-아... 안녕하세요.\n오늘은 날씨가 정말 좋습니다.",
+          "seconds": 7.36
+        }
+      },
+      "zh": {
+        "cold": {
+          "first": [
+            1844,
+            1775,
+            1781
+          ],
+          "ready": [
+            1654,
+            1589,
+            1562
+          ],
+          "seconds": [
+            4.4,
+            4.4,
+            4.4
+          ],
+          "rtf": [
+            0.725,
+            0.684,
+            0.699
+          ],
+          "footprintMiB": [
+            2159,
+            2167,
+            2196
+          ],
+          "mlxMiB": [
+            2007,
+            2007,
+            2007
+          ],
+          "total": [
+            3189,
+            3008,
+            3075
+          ]
+        },
+        "warm": {
+          "first": [
+            204,
+            166,
+            180
+          ],
+          "ready": [
+            1,
+            1,
+            1
+          ],
+          "seconds": [
+            4.4,
+            4.4,
+            4.4
+          ],
+          "rtf": [
+            0.352,
+            0.312,
+            0.325
+          ],
+          "footprintMiB": [
+            2152,
+            1818,
+            2139
+          ],
+          "mlxMiB": [
+            2007,
+            2007,
+            2007
+          ],
+          "total": [
+            1551,
+            1374,
+            1432
+          ]
+        }
+      },
+      "en": {
+        "cold": {
+          "first": [
+            1830,
+            1721,
+            1612
+          ],
+          "ready": [
+            1643,
+            1539,
+            1440
+          ],
+          "seconds": [
+            5.04,
+            5.04,
+            5.04
+          ],
+          "rtf": [
+            0.636,
+            0.61,
+            0.587
+          ],
+          "footprintMiB": [
+            2188,
+            2012,
+            1839
+          ],
+          "mlxMiB": [
+            2008,
+            2007,
+            2008
+          ],
+          "total": [
+            3206,
+            3072,
+            2957
+          ]
+        },
+        "warm": {
+          "first": [
+            172,
+            157,
+            159
+          ],
+          "ready": [
+            1,
+            1,
+            1
+          ],
+          "seconds": [
+            5.04,
+            5.04,
+            5.04
+          ],
+          "rtf": [
+            0.31,
+            0.299,
+            0.3
+          ],
+          "footprintMiB": [
+            2064,
+            2202,
+            1822
+          ],
+          "mlxMiB": [
+            2008,
+            2007,
+            2007
+          ],
+          "total": [
+            1563,
+            1508,
+            1513
+          ]
+        }
+      }
+    },
+    "kokoro-82m": {
+      "pressure": {
+        "model": "kokoro-82m",
+        "lightweight": false,
+        "yieldMs": 75,
+        "firstSamples": 24576,
+        "stableWaitMs": 2047,
+        "queueMs": 2048,
+        "resumeMatchesWav": true,
+        "pcmSHA256": "d389e88aaf4e5d35e571ef2eb782736bb1c477304c10dfbe2529d85fd82fede9",
+        "httpReusedWorker": true,
+        "httpFirstMs": 1295,
+        "httpDoneMs": 2540,
+        "httpMatchesWav": true,
+        "disconnectMs": 204,
+        "idleMs": 30154,
+        "residentBytes": 403981200,
+        "transcript": "你好今天天气很好,我们一起去公园散步。"
+      },
+      "voiceChecks": {
+        "zf_xiaobei": {
+          "asr": "你好今天天气很好,我们一起去公园散步。",
+          "seconds": 4.35
+        },
+        "zf_xiaoni": {
+          "asr": "1号景田田七恒后,我们一起去拱原三步。",
+          "seconds": 3.94
+        },
+        "zf_xiaoxiao": {
+          "asr": "你好今天天气很好,我们一起去公园散步",
+          "seconds": 3.92
+        },
+        "zf_xiaoyi": {
+          "asr": "你好今天天气很好,我们一起去公园散步。",
+          "seconds": 3.69
+        },
+        "zm_yunjian": {
+          "asr": "你好今天天气很好,我们一起去公园散步。",
+          "seconds": 3.81
+        },
+        "zm_yunxi": {
+          "asr": "你好今天天气很好,我们一起去公园散步",
+          "seconds": 3.4
+        },
+        "zm_yunxia": {
+          "asr": "你好今天天气很好,我们一起去公园散步。",
+          "seconds": 3.8
+        },
+        "zm_yunyang": {
+          "asr": "你好今天天气很好,我们一起去公园散步。",
+          "seconds": 3.57
+        },
+        "af_heart": {
+          "asr": "Hello there, this is a short test of local speech recognition.",
+          "seconds": 3.5
+        },
+        "am_michael": {
+          "asr": "Hello there, this is a short test of local speech recognition.",
+          "seconds": 3.92
+        }
+      },
+      "zh": {
+        "cold": {
+          "first": [
+            1888,
+            2081,
+            1990
+          ],
+          "ready": [
+            601,
+            665,
+            594
+          ],
+          "seconds": [
+            4.35,
+            4.35,
+            4.35
+          ],
+          "rtf": [
+            0.725,
+            0.787,
+            0.763
+          ],
+          "footprintMiB": [
+            383,
+            385,
+            385
+          ],
+          "mlxMiB": [
+            0,
+            0,
+            0
+          ],
+          "total": [
+            3152,
+            3424,
+            3320
+          ]
+        },
+        "warm": {
+          "first": [
+            1370,
+            1288,
+            1389
+          ],
+          "ready": [
+            1,
+            1,
+            1
+          ],
+          "seconds": [
+            4.35,
+            4.35,
+            4.35
+          ],
+          "rtf": [
+            0.605,
+            0.587,
+            0.598
+          ],
+          "footprintMiB": [
+            440,
+            442,
+            442
+          ],
+          "mlxMiB": [
+            0,
+            0,
+            0
+          ],
+          "total": [
+            2632,
+            2553,
+            2600
+          ]
+        }
+      },
+      "en": {
+        "cold": {
+          "first": [
+            2353,
+            2189,
+            2107
+          ],
+          "ready": [
+            554,
+            563,
+            579
+          ],
+          "seconds": [
+            3.5,
+            3.5,
+            3.5
+          ],
+          "rtf": [
+            0.673,
+            0.626,
+            0.603
+          ],
+          "footprintMiB": [
+            456,
+            457,
+            457
+          ],
+          "mlxMiB": [
+            0,
+            0,
+            0
+          ],
+          "total": [
+            2354,
+            2190,
+            2109
+          ]
+        },
+        "warm": {
+          "first": [
+            1558,
+            1472,
+            1550
+          ],
+          "ready": [
+            1,
+            1,
+            1
+          ],
+          "seconds": [
+            3.5,
+            3.5,
+            3.5
+          ],
+          "rtf": [
+            0.446,
+            0.421,
+            0.443
+          ],
+          "footprintMiB": [
+            523,
+            523,
+            524
+          ],
+          "mlxMiB": [
+            0,
+            0,
+            0
+          ],
+          "total": [
+            1560,
+            1473,
+            1551
+          ]
+        }
+      }
+    }
+  },
+  "turns": [
+    {
+      "language": "zh",
+      "index": 1,
+      "mode": "solo",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 2606,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "zh",
+      "index": 1,
+      "mode": "queue",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 5993,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5372,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "zh",
+      "index": 1,
+      "mode": "yield",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都位于北京，这座城市是中国的首都和政治、经济、文化、历史、政治、经济、社会、文化、教育、科技、体育等多方面的中心。",
+      "onset": 3320,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5587,
+      "restored": 1,
+      "tokens": 1024
+    },
+    {
+      "language": "zh",
+      "index": 2,
+      "mode": "solo",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都位于**北京**。",
+      "onset": 2417,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "zh",
+      "index": 2,
+      "mode": "queue",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 5628,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5078,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "zh",
+      "index": 2,
+      "mode": "yield",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 2565,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5222,
+      "restored": 1,
+      "tokens": 1024
+    },
+    {
+      "language": "zh",
+      "index": 3,
+      "mode": "solo",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 2396,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "zh",
+      "index": 3,
+      "mode": "queue",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 5618,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5048,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "zh",
+      "index": 3,
+      "mode": "yield",
+      "heard": "中国的首都是哪里?",
+      "answer": "中国的首都是北京。",
+      "onset": 2585,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5281,
+      "restored": 1,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 1,
+      "mode": "solo",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2537,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "en",
+      "index": 1,
+      "mode": "queue",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 5842,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5107,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 1,
+      "mode": "yield",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2712,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5227,
+      "restored": 1,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 2,
+      "mode": "solo",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2538,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "en",
+      "index": 2,
+      "mode": "queue",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 5771,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5077,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 2,
+      "mode": "yield",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2691,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5229,
+      "restored": 1,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 3,
+      "mode": "solo",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2542,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": null,
+      "restored": 0,
+      "tokens": 0
+    },
+    {
+      "language": "en",
+      "index": 3,
+      "mode": "queue",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 5903,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5205,
+      "restored": 0,
+      "tokens": 1024
+    },
+    {
+      "language": "en",
+      "index": 3,
+      "mode": "yield",
+      "heard": "What is the capital of France?",
+      "answer": "France's capital is **Paris**.",
+      "onset": 2712,
+      "cold": false,
+      "totalParts": 1,
+      "stalls": 0,
+      "drained": true,
+      "background": 5248,
+      "restored": 1,
+      "tokens": 1024
+    }
+  ]
+}

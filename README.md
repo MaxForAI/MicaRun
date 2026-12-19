@@ -155,6 +155,8 @@ make reclaim-test     # 使用 ready-app 断网验证五个进程同时退出、
 - [版本计划与发布门槛](docs/plan.md)
 - [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
 - [模型库与桌面界面设计](docs/model-library-design.md)
+- [v0.12.0 本地构建、用法与验收记录](docs/v0.12.0.md)
+- [新增模型的资料和测试模板](docs/model-contributions.md)
 - [v0.11.0 软件更新、验证与发布流程](docs/updates.md)
 - [v0.10.0 流式语音、冷启动和连续朗读实测](docs/v0.10.0.md)
 - [v0.9.0 多模型切换、语音和视频实测](docs/v0.9.0.md)

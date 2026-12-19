@@ -98,7 +98,9 @@ def components(app):
             with item.open("rb") as stream:
                 if stream.read(4) in MAGIC:
                     files.append(item)
-    require(main in files and len(files) == 39, "Native component inventory changed. Review it before signing.")
+    require(main in files and len(files) == 42 and
+            {"voice-worker", "libonnxruntime.1.24.2.dylib", "onnxruntime_pybind11_state.so"} <= {p.name for p in files},
+            "Native component inventory changed. Review it before signing.")
     for item in files:
         if item != main:
             require(item.is_relative_to(engine), "Unexpected native component")

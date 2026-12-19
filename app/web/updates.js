@@ -85,7 +85,7 @@ function receiveUpdate(u){
 
 function updateBusy(){
   return !ready||state.tasks.length||state.releasing||recording||requesting||
-    storeState.transfer||jobs.some(running)||profile.current||audioPlaying||livePlaying(speech.task);
+    storeState.transfer||jobs.some(running)||profile.current||audioPlaying||livePlaying(speech.task)||!!reading||!!turn;
 }
 function beginInstall(confirmed=false){
   if(software.retry)return post("installUpdate",{version:software.remote});

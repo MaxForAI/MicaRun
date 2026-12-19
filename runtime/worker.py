@@ -32,7 +32,7 @@ from micarun.elastic import DENSE, ELASTIC_ID, Dense, switch
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
-instruction = ("", 0)
+instruction = ("", 0, False)
 
 
 def read_requests():
@@ -40,7 +40,7 @@ def read_requests():
     try:
         for line in sys.stdin:
             msg = json.loads(line)
-            instruction = (msg["id"], msg["target"])
+            instruction = (msg["id"], msg["target"], msg.get("handoff") is True)
             if "messages" in msg:
                 requests.put(msg)
     finally:
@@ -70,11 +70,16 @@ def complete(model, tokenizer, adapter, task, context):
         _ = detok.last_segment
 
     def target():
-        rid, level = instruction
+        rid, level, _ = instruction
         return level if adapter is not None and rid == task["id"] else 0
+
+    def asked_to_yield():
+        rid, _, handoff = instruction
+        return handoff and rid == task["id"]
 
     changes = 0
     stopped = False
+    handed_off = False
     with wired_limit(model, [generation_stream]):
         while len(committed) < limit:
             level = target()
@@ -98,13 +103,21 @@ def complete(model, tokenizer, adapter, task, context):
                     if segment:
                         first = first or time.monotonic()
                     emit("piece", token=token, text=segment)
+                    if len(committed) < limit and asked_to_yield():
+                        handed_off = True
+                        break
                     if len(committed) == limit or (target() != level and changes < 6):
                         break
             finally:
                 stream.close()
                 mx.synchronize(generation_stream)
-            if stopped:
+            if stopped or handed_off:
                 break
+    if handed_off:
+        # No future token may reach the parent after this acknowledgement.
+        # Keep just the model and discard this request's generator and KV.
+        emit("yielded", id=task["id"], cursor=len(committed))
+        return
     detok.finalize()
     elapsed = time.monotonic() - started
     count = len(committed) + int(stopped)

@@ -25,6 +25,10 @@ class Yielded(Exception):
     """The worker has surrendered memory and can resume with its committed prefix."""
 
 
+class HandedOff(Yielded):
+    """The chat worker acknowledged a token boundary and is ready for reuse."""
+
+
 class Advance(Exception):
     """A successful stage ended and the next needs a new reservation."""
 
@@ -156,8 +160,19 @@ class Chat:
         while True:
             remaining(task.cancel, deadline)
             if task.yield_requested.is_set():
-                raise Yielded
-            if streaming and task.adaptive and task.sent_target != task.target:
+                # Only an explicit voice preemption can retain weights. For
+                # pressure, pause and a stalled prefill, use the exit path.
+                if (not streaming or not task.interrupted or task.next_bits or
+                        (self.handoff_at and time.monotonic()-self.handoff_at>1.2)):
+                    raise Yielded
+                if not self.handoff_at:
+                    packet = (json.dumps({"id":task.id,"target":task.sent_target,"handoff":True})+"\n").encode()
+                    if not select.select([], [self.p.stdin], [], 0)[1]:
+                        raise Yielded
+                    if os.write(self.p.stdin.fileno(),packet)!=len(packet):
+                        raise Yielded
+                    self.handoff_at = time.monotonic()
+            elif streaming and task.adaptive and task.sent_target != task.target:
                 level = task.target
                 packet = (json.dumps({"id": task.id, "target": level}) + "\n").encode()
                 if select.select([], [self.p.stdin], [], 0)[1]:
@@ -179,6 +194,7 @@ class Chat:
         return result
 
     def run(self, model, path, task, emit):
+        self.handoff_at = 0
         cold = self.pid is None or self.model != model["id"] or self.bits != task.bits
         started = time.monotonic()
         task.work_started = task.work_started or started
@@ -235,6 +251,13 @@ class Chat:
                     task.first = task.first or time.monotonic()
                     task.pieces.append(event["text"])
                     emit("delta", text=event["text"])
+            elif event["event"] == "yielded":
+                if not self.handoff_at or event.get("id")!=task.id or event.get("cursor")!=len(task.prefix):
+                    raise RunError("后台生成进度不一致。")
+                self.last = time.monotonic()
+                self.charge = task.charge
+                task.kept_worker = True
+                raise HandedOff
             elif event["event"] == "precision":
                 event.pop("event")
                 self.active_bytes = event["after"]
@@ -371,8 +394,13 @@ class Engines:
             voice = "Tingting" if has_han(text) else "Samantha"
         source, aiff = work / "input.txt", work / "sound.aiff"
         source.write_text(text.replace("[[", "［［"), encoding="utf-8")
-        self._call(task, ["/usr/bin/say", "-v", voice, "-r", str(task.args["rate"]),
-                          "-f", str(source), "-o", str(aiff)], 100,
+        if voice.startswith("apple:"):
+            aiff = work / "sound.caf"
+            command = [self.root/"bin/voice-worker", voice[6:], str(task.args["rate"]), source, aiff]
+        else:
+            command = ["/usr/bin/say", "-v", voice, "-r", str(task.args["rate"]),
+                       "-f", str(source), "-o", str(aiff)]
+        self._call(task, command, 100,
                    "系统语音不可用，请在 macOS 辅助功能中检查对应的本地声音。")
         wav = work / "speech.wav"
         duration = self._convert(task, aiff, wav, 24000)
@@ -386,6 +414,8 @@ class Engines:
                     raise RunError("系统音频格式异常。")
                 while raw := src.readframes(12000):
                     offset = audio_packets(emit,raw,24000,offset)
+        if task.args.get("direct"):
+            return {"duration":duration,"voice":voice,"model":SYSTEM,"sampleRate":24000}
         output = self.temp / (task.id + ".wav")
         wav.replace(output)
         return {"path": str(output), "duration": duration, "voice": voice, "model": SYSTEM,
@@ -399,6 +429,8 @@ class Engines:
             try:
                 model, folder = self.weights(task.args["model"], task.bits)
                 return self.chat.run(model, folder, task, emit)
+            except HandedOff:
+                raise
             except Exception:
                 self.chat.unload()
                 raise

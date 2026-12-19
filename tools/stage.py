@@ -102,7 +102,7 @@ def main():
         executable.parent.mkdir(parents=True)
         resources = app / "Contents/Resources"
         engine = resources / "engine"
-        extras = ["-D", "UI_CHECKS", "tools/UICheck.swift"] if args.qa else ["-O"]
+        extras = ["-D", "UI_CHECKS", "tools/UICheck.swift", "tools/WorkspaceCheck.swift"] if args.qa else ["-O"]
         run("swiftc", "-swift-version", "5", "-module-cache-path", cache, "-target",
             "arm64-apple-macosx14.0", "-F", sparkle.SDK, "-framework", "Sparkle",
             "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
@@ -123,6 +123,8 @@ def main():
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "-o", engine/"bin/voice-worker")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
             video = args.with_video and model["id"]=="fastmetal-1-3b-qad"

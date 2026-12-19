@@ -27,6 +27,9 @@ def check_macho(file):
         if not re.search(r"cmd LC_(LOAD.*DYLIB|RPATH|REEXPORT_DYLIB)\b", cmd):
             continue
         name = re.search(r"\b(?:name|path) (.*) \(offset", cmd)
+        if name and name[1]=="@loader_path" and "cmd LC_RPATH" in cmd:
+            # ONNX Runtime looks for siblings in its own signed directory.
+            continue
         if not name or not name[1].startswith(("@loader_path/","@rpath/","@executable_path/",
                                                "/System/Library/","/usr/lib/")):
             raise ValueError(f"Non-relocatable dependency in {file}: {cmd}")

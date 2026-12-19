@@ -8,13 +8,14 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     private var recordingID = ""
     private var wantsRecording = false
     private var player: AVAudioPlayer?
+    private var heldPreview = false
     private(set) var live: LiveSpeech?
     private var files: [String: URL] = [:]
     private var movies = Set<String>()
     private var generated: [String:URL] = [:]
     private var preview: NSWindow?
     var busyForRestart: Bool {
-        wantsRecording || recorder != nil || player?.isPlaying == true ||
+        wantsRecording || recorder != nil || player?.isPlaying == true || heldPreview ||
             live?.activeForRestart == true || preview?.isVisible == true
     }
     private let cache: URL
@@ -68,11 +69,22 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         send?(["event":"error","message":description])
     }
 
+    #if UI_CHECKS
+    var syntheticInput: String?
+    #endif
+
     func startRecording(_ id: String) {
         guard recorder == nil && !wantsRecording else { return }
         wantsRecording = true
         recordingID = id
         stopPlaying()
+        #if UI_CHECKS
+        if let source = syntheticInput {
+            files[id] = files[source]
+            send?(["event":"recording", "id":id])
+            return
+        }
+        #endif
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
             DispatchQueue.main.async {
                 guard let self, self.wantsRecording, self.recordingID == id else { return }
@@ -101,6 +113,17 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
 
     func stopRecording(discard: Bool = false) {
         wantsRecording = false
+        #if UI_CHECKS
+        if syntheticInput != nil {
+            let id = recordingID
+            recordingID = ""
+            send?(["event":"recordStopped"])
+            if !discard && !id.isEmpty {
+                send?(["event":"file","id":id,"recorded":true,"name":"sample.wav"])
+            }
+            return
+        }
+        #endif
         if discard { recordingID = "" }
         if let recorder { recorder.stop() }
         else { send?(["event":"recordStopped"]) }
@@ -110,7 +133,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         let id = recordingID
         self.recorder = nil
         recordingID = ""
-        send?(["event":"recordStopped"])
+        send?(["event":"recordStopped","discarded":!flag || id.isEmpty])
         guard !id.isEmpty else { return }
         guard flag else { failure("录音没有保存，请重试。"); return }
         files[id] = recorder.url
@@ -144,7 +167,19 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         if self.player === player { stopPlaying() }
     }
 
+    func setSpeechSuspended(_ hold: Bool) {
+        live?.setSuspended(hold)
+        if hold && player?.isPlaying == true {
+            heldPreview = true
+            player?.pause()
+        } else if !hold && heldPreview {
+            heldPreview = false
+            if player?.play() != true { stopPlaying() }
+        }
+    }
+
     func stopPlaying() {
+        heldPreview = false
         live?.stop()
         live = nil
         player?.stop()

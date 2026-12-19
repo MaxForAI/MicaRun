@@ -11,6 +11,7 @@ from .engines import IntegrityError, RunError, signature
 from .machine import MIB
 from .precision import ON_DEMAND, modes, targets, estimate
 from .routing import FISH
+from .downloads import Download, key
 
 
 class Store:
@@ -19,6 +20,7 @@ class Store:
         self.fetch = fetch
         self.thread = self.cancel = None
         self.current = None
+        self.keep = False
         self.closing = False
 
     def model(self, name):
@@ -40,14 +42,25 @@ class Store:
 
     def describe(self):
         with self.control.condition:
-            items = {}
+            items, partial = {}, {}
             for name, model in self.control.engines.models.items():
                 if model["bundled"]:
                     continue
                 folder = self.control.engines.paths[name]
                 if folder.is_symlink() or folder.exists():
                     items[name] = ("managed" if self.owned(model, folder) else "external")
-            return {"event": "store", "items": items, "transfer": self.current}
+                if not self.current or self.current["name"] != name:
+                    record = Download(model,folder).read()
+                    if record:
+                        partial[name] = record["received"] if record.get("key") == key(model) else 0
+            return {"event": "store", "items": items, "transfer": self.current, "partial":partial}
+
+    def discard(self, name):
+        with self.control.condition:
+            if self.current:
+                raise RunError("请先暂停正在进行的下载。")
+            Download(*self.model(name)).discard()
+            self.control.emit(self.describe())
 
     def _busy(self, name):
         c = self.control
@@ -78,7 +91,7 @@ class Store:
                     subprocess.run(["/bin/cp","-c",str(source/name),str(stage/name)],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def _intent(self, model, request):
+    def _intent(self, model, request, received=0):
         if request is None:
             return None, None
         if type(request) is not dict or not self.control.bank:
@@ -98,7 +111,7 @@ class Store:
             prepare = None
         if prepare is not None:
             bank.validate_new(name, prepare)
-        required = model["bytes"] + (estimate(model,prepare) if prepare else 0)
+        required = model["bytes"] - received + (estimate(model,prepare) if prepare else 0)
         if shutil.disk_usage(bank.root.parent).free < required + 512*MIB:
             raise RunError("剩余空间不足以保存所选模型和精度，请检查本机存储。")
         return mode, prepare
@@ -119,7 +132,7 @@ class Store:
         with c.condition:
             if c.restart_ticket:
                 raise RunError("正在重启更新，请稍后再安装模型。")
-            if self.closing or c.paused or c.stopping:
+            if self.closing or c.paused or getattr(c,"suspended",False) or c.stopping:
                 raise RunError("请先恢复接单，再安装模型。")
             if self.current:
                 raise RunError("已有下载任务，请等待完成或取消。")
@@ -130,15 +143,23 @@ class Store:
             if target.parent.is_symlink() or target.is_symlink() or (
                     target.exists() and not self.owned(model, target)):
                 raise RunError("目标目录有其他文件，已保留原文件。请先检查模型目录。")
-            mode, prepare = self._intent(model, intent)
+            download = Download(model, target) if sources is None and self.fetch is fetch_files else None
+            cached = download.read() if download else {}
+            if cached.get("key") != key(model):
+                cached = {}
+            if intent is None:
+                intent = cached.get("intent")
+            mode, prepare = self._intent(model, intent, cached.get("received",0))
             self.cancel = threading.Event()
-            self.current = {"name": name, "bytes": 0, "total": model["bytes"]}
+            self.keep = False
+            self.current = {"name": name, "bytes": cached.get("received",0),
+                            "total": model["bytes"], "pausable":bool(download)}
             self.thread = threading.Thread(target=self._download, name="download", daemon=True,
-                                           args=(model, target, self.cancel, sources, mode, prepare))
+                                           args=(model, target, self.cancel, sources, mode, prepare, download, intent))
             c.emit(self.describe())
             self.thread.start()
 
-    def _download(self, model, target, cancel, sources=None, mode=None, prepare=None):
+    def _download(self, model, target, cancel, sources=None, mode=None, prepare=None, download=None, intent=None):
         c = self.control
         name = model["id"]
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
@@ -150,7 +171,9 @@ class Store:
             with c.condition:
                 if cancel.is_set():
                     raise Cancelled
-                self.current = {"name": name, "bytes": n, "total": total}
+                self.current = {"name": name, "bytes": n, "total": total, "pausable":bool(download)}
+                if download:
+                    download.save(n)
                 c.emit({"event": "progress", **self.current})
 
         try:
@@ -158,7 +181,9 @@ class Store:
             if target.parent.is_symlink():
                 raise ValueError()
             with tempfile.TemporaryDirectory(dir=target.parent, prefix=".install-") as temp:
-                stage = Path(temp) / "new"
+                if download:
+                    download.begin(intent)
+                stage = download.stage if download else Path(temp) / "new"
                 if model.get("localOnly"):
                     from .p14 import import_bank
                     import_bank(model, stage, progress, cancel, sources)
@@ -168,7 +193,10 @@ class Store:
                 else:
                     if model["kind"] == "generate":
                         self._reuse_video(model, stage, cancel)
-                    self.fetch(model, stage, progress, cancel)
+                    if download:
+                        self.fetch(model,stage,progress,cancel,cache=download.root)
+                    else:
+                        self.fetch(model,stage,progress,cancel)
                 voice = getattr(c.engines, "voice", None) if model["kind"]=="tts" else None
                 try:
                     checked = signature(model, stage) if voice else None
@@ -210,6 +238,8 @@ class Store:
                     c.condition.notify_all()
         except Cancelled:
             result, message = "cancelled", "已取消下载。"
+            if download and self.keep:
+                result, message = "paused", "已暂停下载，保留已完成的文件与分片。"
         except RuntimeError as ex:
             result, message = "failed", str(ex)
         except (OSError, ValueError):
@@ -218,12 +248,18 @@ class Store:
             result, message = "failed", "安装失败，请稍后重试。"
         finally:
             with c.condition:
+                if result in ("installed","cancelled") and (download or result=="installed"):
+                    try:
+                        Download(model,target).discard()
+                    except OSError:
+                        message += " 下载缓存未能清理。"
                 self.current = None
                 c.emit(dict(self.describe(), result=result, name=name, message=message))
                 c.condition.notify_all()
 
-    def stop(self, *, closing=False):
+    def stop(self, *, closing=False, keep=False):
         with self.control.condition:
+            self.keep = keep or closing
             if closing:
                 self.closing = True
             if self.cancel:

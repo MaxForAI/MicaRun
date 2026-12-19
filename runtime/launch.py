@@ -19,6 +19,8 @@ from micarun.store import Store
 from micarun.precision import PrecisionBank
 from micarun.p14 import descriptor
 from micarun.profile import Profile
+from micarun.voices import Voices
+from micarun.selection import Timings
 from micarun.routing import SYSTEM_MODELS, DEFAULTS
 
 lock = threading.Lock()
@@ -67,13 +69,23 @@ def main():
         except RunError:
             control = Controller(Mac(), engines, emit)
         store = Store(control)
+        control.timings = Timings(data,control.machine,registry)
+        control.voices = Voices(data, ROOT/"bin/voice-worker")
         api = API(control)
         profile = Profile(control,data)
         try:
             emit({"event": "ready", "version": VERSION, "first":profile.first,
                   "systemModels": [dict(id=k, kind=v[0], title=v[1]) for k,v in SYSTEM_MODELS.items()],
                   "defaults": DEFAULTS, "routes": control.routes, "models": [
-                {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
+                dict({k: v for k, v in row.items() if k != "files"},
+                     assets=[dict(name=file.get("remote",file["name"]),bytes=file["bytes"],
+                                  digest=file.get("sha256") or file.get("gitBlob"),
+                                  repo=file.get("repository",row["repository"]),
+                                  rev=file.get("revision",row["revision"]))
+                             for file in row.get("files",[]) if not row.get("localOnly")])
+                for row in registry.values()]})
+            control.voices.refresh()
+            emit(control.voices.snapshot())
             for line in sys.stdin:
                 task_id = None
                 try:
@@ -85,6 +97,8 @@ def main():
                         control.submit(task_id, msg.get("kind"), msg.get("args"), msg.get("background"))
                     elif op == "cancel":
                         control.cancel(task_id)
+                    elif op == "voices":
+                        emit(control.voices.update(msg))
                     elif op == "profile":
                         profile.start(msg.get("force") is True)
                     elif op == "refreshProfile":
@@ -94,6 +108,14 @@ def main():
                     elif op == "pause":
                         control.pause()
                         store.stop()
+                    elif op == "background":
+                        control.background(task_id)
+                    elif op == "releaseIdle":
+                        control.release_idle()
+                    elif op == "suspend":
+                        control.suspend()
+                        if store.current and store.current.get("pausable"):
+                            store.stop(keep=True)
                     elif op == "download":
                         store.start(msg.get("model"), intent=msg.get("precision"))
                     elif op == "importModel":
@@ -102,6 +124,10 @@ def main():
                         store.start(bank["id"], sources=msg.get("folders"), intent=msg.get("precision"))
                     elif op == "stopDownload":
                         store.stop()
+                    elif op == "pauseDownload":
+                        store.stop(keep=True)
+                    elif op == "discardDownload":
+                        store.discard(msg.get("model"))
                     elif op == "setPrecision":
                         control.change_precision(msg.get("model"), msg.get("mode"))
                     elif op == "removePrecision":
@@ -124,6 +150,7 @@ def main():
                         control.release_restart(msg.get("ticket"))
                     elif op == "status":
                         emit({"event": "state", **control.snapshot()})
+                        emit(control.voices.snapshot())
                         emit(store.describe())
                         emit(api.status())
                     elif op == "pressure":

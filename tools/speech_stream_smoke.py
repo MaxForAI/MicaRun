@@ -15,6 +15,10 @@ from smoke import Bridge, check_pid_gone
 from speech_latency import normal
 
 
+KOKORO, QWEN_TTS = "kokoro-82m", "qwen3-tts-06-4bit"
+RATES = {VOX:48000, FISH:44100, QWEN_TTS:24000, KOKORO:24000}
+
+
 def elapsed(start):
     return round((time.monotonic()-start)*1000)
 
@@ -22,7 +26,7 @@ def elapsed(start):
 @contextmanager
 def http(client, model, text, *, by_flag=False, lightweight=False):
     conn = HTTPConnection("127.0.0.1",client.port,timeout=600)
-    params = dict(model=model,input=text,instructions="自然、清晰的普通话")
+    params = dict(model=model,input=text,instructions="自然、清晰的普通话" if model in (VOX,FISH) else "")
     if lightweight:
         params["lightweight"] = True
     params.update({"stream":True} if by_flag else {"response_format":"pcm"})
@@ -34,7 +38,7 @@ def http(client, model, text, *, by_flag=False, lightweight=False):
         with res:
             assert res.getheader("X-MicaRun-Model")==model
             assert res.getheader("Content-Type")=="audio/pcm" and res.chunked
-            assert res.getheader("X-MicaRun-Sample-Rate")==str(48000 if model==VOX else 44100)
+            assert res.getheader("X-MicaRun-Sample-Rate")==str(RATES[model])
             yield res
     finally:
         conn.close()
@@ -42,12 +46,13 @@ def http(client, model, text, *, by_flag=False, lightweight=False):
 
 def probe(root, home, pack, lightweight=False):
     model = pack.name
-    assert model in (VOX,FISH)
+    assert model in RATES
+    assert not lightweight or model in (VOX,FISH)
     mount(home,[pack])
     b = Bridge(root/"python/bin/python3.13",root,home)
     result = dict(model=model,lightweight=lightweight)
-    request = dict(model=model,text=CN,instructions="自然、清晰的普通话",stream=True,lightweight=lightweight)
-    required = (9884 if model==FISH else 5034)*1024**2
+    request = dict(model=model,text=CN,instructions="自然、清晰的普通话" if model in (VOX,FISH) else "",stream=True,lightweight=lightweight)
+    required = {FISH:9884, VOX:5034, QWEN_TTS:3484, KOKORO:1204}[model]*1024**2
 
     def after_request():
         # A pressure notification can reclaim an idle worker immediately,

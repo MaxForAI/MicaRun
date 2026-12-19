@@ -1,6 +1,6 @@
 "use strict";
 let apiInstall=null;
-let storeState={items:{}, transfer:null, error:"", failed:""};
+let storeState={items:{}, partial:{}, transfer:null, error:"", failed:""};
 const packInfo = id=>state.precisionLibrary?.[id]||{choices:[],versions:{},estimates:{},damaged:[]};
 const fixedModel=m=>packInfo(m.id).choices.length===1;
 function selectedMode(m){
@@ -43,6 +43,7 @@ function receiveStore(e){
     return;
   }
   storeState.items=e.items;
+  storeState.partial=e.partial||{};
   storeState.transfer=e.transfer;
   if(e.result==="failed"){
     storeState.error=e.message;
@@ -136,7 +137,7 @@ function installedRow(m){
     const total=copies.reduce((sum,v)=>sum+versions[v],m.bytes);
     const list=kind==="asr"?copies.map(v=>bitsLabel(m,v)).join("、"):copies.join("、")+" 位";
     const details=copies.length?"副本 "+list+" · 共 "+mb(total):mb(m.bytes);
-    meta=type+" · "+(fixedModel(m)?"":(m.localOnly?"混合":"原始")+" "+m.bits+" 位 · ")+details+(m.bundled?" · 内置":"");
+    meta=vendorInfo(id).vendor+" · "+type+" · "+(fixedModel(m)?"":(m.localOnly?"混合":"原始")+" "+m.bits+" 位 · ")+details+(m.bundled?" · 内置":"");
   }
   const picker=system?'<span class="systemPrecision" title="精度由 macOS 决定">系统管理</span>':precisionPicker(m,!!q);
   const status=loaded?`<span class="loaded"><i class="dot"></i>${esc(loaded)}</span>`:"";
@@ -146,7 +147,7 @@ function installedRow(m){
      <span>${esc(q.stage)}</span><div class="track"><i style="width:${q.percent}%"></i></div>
      ${button("cancel","取消","","flat",`data-id="${q.id}"`)}</div>`:"";
   return `<div class="modelUnit"><div class="installedRow">
-      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${esc(title)}</strong>${status}</div><small>${esc(meta)}</small></div></div>
+      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}</small></div></div>
       ${picker}<div class="model-actions">${button(system?"goTts":"use",tool,"","useModel",attr)}${more}</div>
     </div>${progress}</div>`;
 }
@@ -156,6 +157,8 @@ function modelRow(m){
   const active=storeState.transfer?.name===name;
   const unavailable=storeState.transfer||state.paused||!ready;
   let detail=(motion?"视频生成 · 含文字编码与视频解码":audio?"语音转写 · 多语种":
+    name===voiceQwen?"语音合成 · 九种音色 · 含北京话和四川话":
+    name===voiceKokoro?"语音合成 · 8 种普通话与 2 种英语音色":
     name===voiceVox?"语音合成 · 声音描述 · 本地 MLX":name===voiceFish?"语音合成 · 研究及非商用许可":
     m.localOnly?"对话 · 2–4 位混合 · 需 P14 分片和分词器":
     `对话 · 原始 ${m.bits} 位${name==="qwen35-9b-8bit"?" · 仅文本":""}`);
@@ -169,21 +172,25 @@ function modelRow(m){
     tools=button("modelFolder","查看目录","folder");
   }else if(active){
     detail='<span id="installBytes"></span><span class="track install"><i id="installProgress"></i></span>';
-    tools=button("stopDownload","取消","x");
+    tools=(storeState.transfer.pausable?button("pauseDownload","暂停","pause"):"")+button("stopDownload","取消","x");
+  }else if(Object.hasOwn(storeState.partial,name)){
+    detail=(storeState.failed===name?esc(storeState.error)+" · ":"")+"已保留 "+mb(storeState.partial[name])+"，继续时重新校验";
+    tools=button("discardDownload","清除","x","flat",attr+(storeState.transfer?" disabled":""))+
+      button("resumeDownload","继续下载","download","getModel",attr+(unavailable?" disabled":""));
   }else{
     if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
     const action=m.localOnly?"导入":managed?"修复":storeState.failed===name?"重试":"下载";
-    tools=`<small>${mb(m.bytes)}</small>`+button(m.localOnly?"importBank":"download",action,m.localOnly?"folder":"download","getModel",attr+(unavailable?" disabled":""));
+    tools=`<small>${mb(m.localOnly?m.bytes:remaining(m))}</small>`+button(m.localOnly?"importBank":"download",action,m.localOnly?"folder":"download","getModel",attr+(unavailable?" disabled":""));
   }
   if(["tts","asr","video"].includes(route)){
-    if(!m.bundled&&!active&&storeState.items[name]!=="external"&&storeState.failed!==name)
+    if(!m.bundled&&!active&&storeState.items[name]!=="external"&&storeState.failed!==name&&!Object.hasOwn(storeState.partial,name))
       detail=managed?"模型文件有误，可重新下载。":"尚未安装。下载或导入后即可离线使用。";
     return `<div class="downloadRow"><small>${detail}</small><div class="model-actions">${tools}</div></div>`;
   }
   const recommended=profile.recommended===name?'<span class="recommended">推荐</span>':"";
   const allowPlan=route==="models"&&!m.bundled&&storeState.items[name]!=="external";
   return `<div class="modelUnit downloadRow ${allowPlan?"plannedRow":""}"><div class="modelName">${modelTile(m.kind)}
-    <div><div class="nameLine"><strong>${esc(m.title)}</strong>${recommended}</div><small>${detail}</small></div></div>
+    <div><div class="nameLine"><strong>${modelTitle(m)}</strong>${recommended}</div><small>${detail}</small></div></div>
     ${allowPlan?planPicker(m):""}<div class="model-actions">${tools}</div></div>`;
 }
 function hardwareSummary(){
@@ -195,19 +202,12 @@ function hardwareSummary(){
 function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const focus=document.activeElement?.dataset?.precision;
-  const available=models.filter(m=>state.installed.includes(m.id));
-  const extra=models.filter(m=>!state.installed.includes(m.id));
-  extra.sort((a,b)=>Number(b.id===profile.recommended)-Number(a.id===profile.recommended));
+  const search=document.activeElement?.id==="modelQuery"?[$("modelQuery").selectionStart,$("modelQuery").selectionEnd]:null;
   panel(`<section class="library">
-      <div class="libraryHead"><h2>已安装</h2><span>推理精度</span><div></div></div>
-      <div class="box modelList">${available.map(installedRow).join("")}${installedRow(null)}</div>
-      <p class="libraryHint">Auto 根据可用内存选择本地精度。新设置从下次任务生效。</p>
-      <div class="libraryGroup"><h2>${extra.length?"下载与导入":"本机性能"}</h2>${hardwareSummary()}</div>
-      ${extra.length?`<div class="box modelList">${extra.map(modelRow).join("")}</div>`:""}
-      <h2 class="sectionTitle">对话</h2><div class="box controls">
-      ${field("自动选择模型","从已安装的对话模型中选择，精度按上方设置执行。",prefs())}
-      </div></section>`);
-  preferences();
+      <div class="box controls libraryPolicy">${field("自动选择模型",policyNote(),prefs())}</div>
+      ${catalogBar()}${libraryContent()}</section>`);
+  preferences();bindCatalog();
+  if(search){$("modelQuery").focus({preventScroll:true});$("modelQuery").setSelectionRange(...search);}
   document.querySelectorAll("[data-plan]").forEach(select=>{
     select.onchange=()=>planned.set(select.dataset.plan,select.value);
   });
@@ -303,7 +303,7 @@ function infoDialog(m){
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>模型管理</small><h3>${esc(m.title)}</h3></div></div>
     <div class="versionFiles"><div><span>源文件 · ${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span>${source}</div>${entries.join("")}</div>
     <p>${note}${managed&&hasCopies?" 移除模型前请先移除副本。":""}</p>
-    <div class="model-source">${esc(m.repository)} · ${esc(m.license.toUpperCase())}</div>
+    <div class="model-source">${esc(m.repository)} · ${esc(m.license.toUpperCase())}</div>${repoLinks(m)}
     <div class="row"><div class="spacer"></div>${button("close","完成","","primary")}</div>`);
 }
 function dropDialog(m,bits){
@@ -345,7 +345,7 @@ function refreshInstall(m){
     (target?`<div>${later?"按需生成":"本地副本"}<span>${esc(bitsLabel(m,target))} · 约 ${mb(size)}</span></div>
         <div>${later?"磁盘合计上限":"磁盘合计"}<span>约 ${mb(size+m.bytes)}</span></div>`:"")+
     reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),later||p.mode==="auto");
-  $("installSizes").innerHTML=summary;
+  $("installSizes").innerHTML=summary+(m.localOnly?"":`<div>还需下载约<span>${mb(remaining(m))}</span></div>`);
   const risk=riskMessage(m,target);
   const format=m.id==="qwen35-9b-8bit"?"当前仅用于文本对话。":"";
   const note=later?"仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。":target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
@@ -378,7 +378,7 @@ function modelDialog(name,remove,apiSlot=""){
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${m.localOnly?"本地导入":"安装模型"}</small><h3>${esc(m.title)}</h3></div></div>
     <div class="installPlan" ${fixedModel(m)?"hidden":""}><label>推理精度${planPicker(m,true)}</label>${auto}</div>
     <div class="quantSummary" id="installSizes"></div><p id="installDetails"></p>
-    <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())} ${license}</div>
+    <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())} ${license}</div>${repoLinks(m)}
     <div class="row">${local}<div class="spacer"></div>${button("close","取消")}
     ${button(m.localOnly?"chooseBank":"confirmInstall","继续","","primary",attr+' id="beginInstall"')}</div>`);
   if(apiSlot){
@@ -423,6 +423,10 @@ const modelActions={
   download:b=>modelDialog(b.dataset.id,false),
   remove:b=>modelDialog(b.dataset.id,true),
   stopDownload:()=>post("stopDownload"),
+  pauseDownload:()=>post("pauseDownload"),
+  resumeDownload:b=>post("download",{model:b.dataset.id}),
+  discardDownload:b=>modal(`<h3>清除下载进度？</h3><p>只移除 ${esc(modelBy(b.dataset.id).title)} 未安装的缓存，下次将重新下载。</p>${dialogEnd(button("confirmDiscard","清除","","destructive",'data-id="'+b.dataset.id+'"'))}`),
+  confirmDiscard:b=>{$("dialog").close();post("discardDownload",{model:b.dataset.id});},
   confirmInstall:b=>acceptInstall(b,"download"),
   confirmRemove:b=>{$("dialog").close();post("removeModel",{model:b.dataset.id});},
   modelFolder:()=>post("modelFolder")

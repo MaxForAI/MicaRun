@@ -58,6 +58,20 @@ struct LiveSpeechCheck {
         try FileManager.default.createDirectory(at:cache, withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:cache) }
         let done: Message = ["id":"voice","event":"done"]
+        var heldState: Message = [:]
+        let held = LiveSpeech(id:"voice",cache:cache,text:"暂停后继续",smooth:false) { heldState = $0 }
+        held.receive(block(0,12000,24000))
+        try await wait(110)
+        held.setSuspended(true)
+        held.receive(block(12000,12000,24000))
+        held.receive(done)
+        try await wait(1200)
+        precondition(held.activeForRestart && heldState["phase"] as? String == "paused")
+        held.setSuspended(false)
+        try await wait(1400)
+        precondition(heldState["phase"] as? String == "drained" && heldState["received"] as? Int == 24000)
+        precondition(heldState["stalls"] as? Int == 0 && !held.activeForRestart)
+        print("PASS 24000 Hz paused preview held the buffered tail and drained once")
         for rate in [44100,48000] {
             let part = rate/5
             var latest: Message = [:]

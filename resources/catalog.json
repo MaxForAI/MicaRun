@@ -684,5 +684,253 @@
         "sha256": "15c85f2f863ee42c2d36fce9c7a15d9d25814e2b4a5d14e809698b55b9deefb4"
       }
     ]
+  },
+  {
+    "id": "kokoro-82m",
+    "title": "Kokoro 82M",
+    "kind": "tts",
+    "bits": 8,
+    "repository": "onnx-community/Kokoro-82M-v1.0-ONNX",
+    "revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+    "license": "apache-2.0",
+    "bundled": false,
+    "optional": true,
+    "estimateMiB": 820,
+    "files": [
+      {
+        "name": "model_quantized.onnx",
+        "bytes": 92361116,
+        "remote": "onnx/model_quantized.onnx",
+        "sha256": "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 3497,
+        "gitBlob": "4280f55fc1c32211bc9bb4d55545759a00054ecd"
+      },
+      {
+        "name": "af_heart.bin",
+        "bytes": 522240,
+        "remote": "voices/af_heart.bin",
+        "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"
+      },
+      {
+        "name": "am_michael.bin",
+        "bytes": 522240,
+        "remote": "voices/am_michael.bin",
+        "sha256": "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"
+      },
+      {
+        "name": "zf_xiaobei.bin",
+        "bytes": 522240,
+        "remote": "voices/zf_xiaobei.bin",
+        "sha256": "5dde6e1c9c4f12c8b327bc29c0cee361a23b52b952c04636858ba637ec66e640"
+      },
+      {
+        "name": "zf_xiaoni.bin",
+        "bytes": 522240,
+        "remote": "voices/zf_xiaoni.bin",
+        "sha256": "08892b62a39af0a615cd0581238db7e19e44c578e8fa0bfd0e586e93327d9cba"
+      },
+      {
+        "name": "zf_xiaoxiao.bin",
+        "bytes": 522240,
+        "remote": "voices/zf_xiaoxiao.bin",
+        "sha256": "03adb5d5e3ddd88b047954e974e651cb0a4b524c985057e5d872e962c7be1169"
+      },
+      {
+        "name": "zf_xiaoyi.bin",
+        "bytes": 522240,
+        "remote": "voices/zf_xiaoyi.bin",
+        "sha256": "bc1555c5c486099196ac254bae5e0bb543c121952a3092f50b7d8724f1bc36b3"
+      },
+      {
+        "name": "zm_yunjian.bin",
+        "bytes": 522240,
+        "remote": "voices/zm_yunjian.bin",
+        "sha256": "de48a00bdbf3649f07162269a2b6e0513604389bfac8a2e6c75cb34b323ad6fa"
+      },
+      {
+        "name": "zm_yunxi.bin",
+        "bytes": 522240,
+        "remote": "voices/zm_yunxi.bin",
+        "sha256": "7243892fb4e560d47014090ddf010f8b8b790f3c6b029ff82b2ac06aa4e27c8b"
+      },
+      {
+        "name": "zm_yunxia.bin",
+        "bytes": 522240,
+        "remote": "voices/zm_yunxia.bin",
+        "sha256": "6b2b8fc15b3df19a368daebe5c581c7fabf433ee5b8a17ffd6b3d723cff8936d"
+      },
+      {
+        "name": "zm_yunyang.bin",
+        "bytes": 522240,
+        "remote": "voices/zm_yunyang.bin",
+        "sha256": "261e2c89470534dbbcb8fd98b8fdc495ec94063d9bb6c8277f7be43cccba3f42"
+      }
+    ]
+  },
+  {
+    "id": "deepseek-r1-distill-15b-4bit",
+    "title": "DeepSeek R1 Distill Qwen 1.5B",
+    "kind": "chat",
+    "bits": 4,
+    "repository": "mlx-community/DeepSeek-R1-Distill-Qwen-1.5B-4bit",
+    "revision": "933185be1b8f81d9a21dcfa15ff73470d3545240",
+    "license": "mit",
+    "bundled": false,
+    "optional": true,
+    "estimateMiB": 2060,
+    "context": 8192,
+    "manualOnly": true,
+    "files": [
+      {
+        "name": "config.json",
+        "bytes": 885,
+        "gitBlob": "7435bf8befcc15cb1dc25abebd600d7b20d606fd"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 999901724,
+        "sha256": "52809782c0af2ebd9c8a4269baaa3f219daab4f9bdd4f54c0d5d84352dc53edd"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 51710,
+        "gitBlob": "3f964b991140f016034d576b9e3bcd25e4e90e1d"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 485,
+        "gitBlob": "1d385d62cf08bca35254547902b792c243656ec1"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 11422778,
+        "sha256": "e20ddafc659ba90242154b55275402edeca0715e5dbb30f56815a4ce081f4893"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 6764,
+        "gitBlob": "3240a4948682325cd96df18e9bf9eabbd3631a22"
+      }
+    ]
+  },
+  {
+    "id": "phi-4-mini-4bit",
+    "title": "Phi-4 mini Instruct",
+    "kind": "chat",
+    "bits": 4,
+    "repository": "mlx-community/Phi-4-mini-instruct-4bit",
+    "revision": "ac1c269cb4222a4e136a3d09edad301056c1f36a",
+    "license": "mit",
+    "bundled": false,
+    "optional": true,
+    "estimateMiB": 3800,
+    "context": 8192,
+    "manualOnly": true,
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "bytes": 249,
+        "gitBlob": "af52cde61cc39aca58f7b7f04116b317116e75dd"
+      },
+      {
+        "name": "config.json",
+        "bytes": 3298,
+        "gitBlob": "b7373646574622f9ca15968639bc760b0f8c4d0f"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 2418348,
+        "gitBlob": "dcecc4524288b351bbd0da8028e74e9b5bcdb9b5"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 2158100796,
+        "sha256": "9dcfcdc0a579494283f2d2317ad686123782ce461d1111690ede7c904ff3f87b"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 32554,
+        "gitBlob": "1e0aadd16eda66d4708b065d367a7aa82e402114"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 587,
+        "gitBlob": "156262f7d61a27706bdcad9d117c579e88e2fa27"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 15524095,
+        "sha256": "382cc235b56c725945e149cc25f191da667c836655efd0857b004320e90e91ea"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 2962,
+        "gitBlob": "15ddb38cd9b619529337787b733b87f25fff5e0a"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 3910310,
+        "gitBlob": "ea953a43348cdb3776cb7fd9ea02e3784febde34"
+      }
+    ]
+  },
+  {
+    "id": "qwen3-tts-06-4bit",
+    "title": "Qwen3-TTS 0.6B CustomVoice",
+    "kind": "tts",
+    "bits": 4,
+    "repository": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+    "revision": "08c72cad5e2fd0f41730c8bd1f28149585e46361",
+    "license": "apache-2.0",
+    "bundled": false,
+    "optional": true,
+    "estimateMiB": 3100,
+    "files": [
+      {
+        "name": "config.json",
+        "bytes": 6058,
+        "gitBlob": "6d28080769a370305a54ebe24ae6cc21ae44eb90"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 245,
+        "gitBlob": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 1671839,
+        "gitBlob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1006772520,
+        "sha256": "4ab02a20be381700f6e73dbb5efdc424cadf9f1d0652cbffd662872ea41e296a"
+      },
+      {
+        "name": "speech_tokenizer-config.json",
+        "bytes": 2336,
+        "gitBlob": "06cc8dc4c5ec8a1929086b71b98c313020d9268b",
+        "remote": "speech_tokenizer/config.json"
+      },
+      {
+        "name": "speech_tokenizer-model.safetensors",
+        "bytes": 682293092,
+        "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+        "remote": "speech_tokenizer/model.safetensors"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 7344,
+        "gitBlob": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "gitBlob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ]
   }
 ]

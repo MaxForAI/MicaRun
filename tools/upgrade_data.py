@@ -1,5 +1,7 @@
 """Reuse real model files and preferences across two application bundles in a disposable home."""
 import argparse
+from http.client import HTTPConnection
+import json
 from pathlib import Path
 import tempfile
 
@@ -16,7 +18,34 @@ def bridge(app, home):
     return Bridge(engine / "python/bin/python3.13", engine, home)
 
 
-def run(old, new, model):
+def check_follow_precision(bridge):
+    bridge.send("api",enabled=True,port=0)
+    auth = bridge.wait(lambda e:e["event"]=="api" and e["enabled"])
+    secret = auth.pop("key")
+    def check(expected, **options):
+        payload = {"model":"qwen3-06-4bit","messages":[{"role":"user","content":"Hi."}],
+                   "max_tokens":8,"temperature":0,**options}
+        client = HTTPConnection("127.0.0.1",auth["port"],timeout=60)
+        try:
+            client.request("POST", "/v1/chat/completions", json.dumps(payload),
+                           {"Authorization":"Bearer "+secret, "Content-Type":"application/json"})
+            res = client.getresponse()
+            response = res.read()
+            bits = res.getheader("X-MicaRun-Initial-Bits")
+            assert res.status == 200 and bits == str(expected), (res.status,bits,response[:180])
+        finally:
+            client.close()
+    check(4)
+    check(3,precision="desktop")
+    bridge.send("settings",followPrecision=True)
+    bridge.state(followPrecision=True)
+    check(3)
+    check(4,precision="source")
+    bridge.send("api",enabled=False)
+    bridge.wait(lambda e:e["event"]=="api" and not e["enabled"])
+
+
+def run(old, new, model, expanded=False):
     name = "qwen3-06-8bit"
     routes = {"chat": name, "api:chat": name, "asr": "whisper-base"}
     with tempfile.TemporaryDirectory(prefix="MicaRun-data-check-") as folder:
@@ -31,6 +60,11 @@ def run(old, new, model):
             before.send("settings", idle=300, routes=routes, adaptive=False)
             before.send("setPrecision", model=name, mode="8")
             before.wait(lambda e: e["event"] == "precisionSaved" and e["model"] == name)
+            if expanded:
+                before.submit("make", "quantize", model="qwen3-06-4bit", bits=3)
+                assert before.done("make")["bits"] == 3
+                before.send("settings", preference="compact")
+                before.state(preference="compact")
             before.send("greeted")
             original = before.state(idle=300, routes=routes, adaptive=False)
             assert name in original["installed"] and original["precisionLibrary"][name]["mode"] == "8"
@@ -44,7 +78,13 @@ def run(old, new, model):
             latest = ready["version"]
             assert not ready["first"]
             state = after.state()
-            for prop in ("idle", "routes", "adaptive", "preference", "deep", "adjustPinned"):
+            if expanded:
+                assert state["preference"] == "balanced" and state["conserve"] and not state["followPrecision"]
+                assert state["precisionLibrary"]["qwen3-06-4bit"]["mode"] == "3"
+            else:
+                assert original["preference"] == state["preference"]
+            assert files == snapshot(support), "Upgrade changed persistent files on launch"
+            for prop in ("idle", "routes", "adaptive", "deep", "adjustPinned"):
                 assert original[prop] == state[prop], prop
             assert name in state["installed"] and state["precisionLibrary"][name]["mode"] == "8"
             after.send("reserveRestart", ticket="idle")
@@ -57,7 +97,27 @@ def run(old, new, model):
             assert "北京" in answer["text"] and answer["bits"] == 8
         finally:
             after.close()
-        assert files == snapshot(support), "The new runtime changed persistent files"
+        post = snapshot(support)
+        assert all(post.get(k) == val for k,val in files.items()), "Original data changed after reuse"
+        if expanded:
+            reopened = bridge(new,home)
+            try:
+                check_follow_precision(reopened)
+                reopened.send("voices",action="create",name="旁白",shared=True,
+                              params=dict(model="macos-speech",voice="Tingting",rate=187))
+                preset = reopened.wait(lambda e:e["event"]=="voices" and e["selected"])["selected"]
+            finally:
+                reopened.close()
+            final = bridge(new,home)
+            try:
+                library = final.wait(lambda e:e["event"]=="voices")
+                assert library["selected"] == preset and library["presets"][0]["shared"]
+                final.state(followPrecision=True,conserve=True,routes=routes)
+                assert not final.wait(lambda e:e["event"]=="api")["enabled"]
+                print("Preserved quantized copy, compact mode, preset ID/consent. API remained off."
+                      " Source/desktop routing confirmed at 4/3/3/4 bits.")
+            finally:
+                final.close()
         print(f"{previous} -> {latest}: {len(files)} unchanged files, preserved defaults and precision,"
               " busy relaunch deferred, 8-bit inference passed.")
 
@@ -67,5 +127,6 @@ if __name__ == "__main__":
     parser.add_argument("--old", type=Path, required=True)
     parser.add_argument("--new", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True, help="Local qwen3-06-8bit directory")
+    parser.add_argument("--expanded", action="store_true", help="v0.11 -> v0.12 copy, API, and voice checks")
     args = parser.parse_args()
-    run(args.old, args.new, args.model)
+    run(args.old, args.new, args.model, args.expanded)

@@ -1,8 +1,10 @@
 """Generate an authenticated OpenAPI view of this running instance, without secrets."""
 from . import VERSION
-from .api_inputs import ENDPOINTS, MODELS, UPLOADS
+from .api_inputs import ENDPOINTS, MODELS, UPLOADS, VOICE_LIST
 from .motion_spec import PROFILES
-from .routing import FASTWAN, LANGUAGES, SYSTEM, VOICES, VOX
+from .routing import FASTWAN, LANGUAGES, SYSTEM, VOICES, VOX, SPEAKERS, QWEN_TTS
+
+PRESET = {"type":"string","pattern":"^preset_[0-9a-f]{16}$"}
 
 
 def selection_rules(body, kind, available, defaults):
@@ -10,17 +12,20 @@ def selection_rules(body, kind, available, defaults):
     for model in available[kind]:
         limits = {}
         if kind == "tts":
-            if model == SYSTEM:
+            if model in (SYSTEM,*SPEAKERS):
                 limits["instructions"] = {"pattern": r"^\s*$"}
                 limits["lightweight"] = {"const":False}
+                limits["voice"] = {"enum":list(VOICES) if model==SYSTEM else ["auto",*SPEAKERS[model]]}
             else:
                 limits["voice"] = {"const":"auto"}
-            if model == VOX:
+            if model in (VOX,QWEN_TTS):
                 limits["speed"] = {"const":1}
         if model == FASTWAN:
             limits["adaptive"] = {"const":False}
         if limits:
             match = {"properties":{"model":{"const":model}}}
+            if kind=="tts":
+                match["not"]={"required":["voice"],"properties":{"voice":PRESET}}
             if model != defaults[kind]:
                 match["required"] = ["model"]
             body.setdefault("allOf", []).append({"if":match,"then":{"properties":limits}})
@@ -31,7 +36,7 @@ def selection_rules(body, kind, available, defaults):
             body["anyOf"].append({"required":["audio_model"]})
 
 
-def schema(available, defaults, port):
+def schema(available, defaults, port, shared=False):
     def selector(kind, slot=None):
         ids, choice = available[kind], defaults[slot or kind]
         item = {"type":"string", "description":"传入已安装模型 ID。省略时使用本地 API 的独立默认值。"}
@@ -57,19 +62,21 @@ def schema(available, defaults, port):
     message = {"type":"object", "required":["role","content"], "additionalProperties":False,
                "properties":{"role":enum(("system","user","assistant")), "content":text(48000),
                              "name":{"type":"string"}}}
+    speakers = [key for m in available["tts"] for key in SPEAKERS.get(m,{})]
     properties = {
         "chat": {"messages":{"type":"array","items":message,"minItems":1,"maxItems":80},
+                 "precision":dict(enum(["source","desktop"]),description="source 使用原始精度，desktop 跟随桌面已安装的副本和精度设置，不触发量化。"),
                  "stream":boolean, "temperature":{"type":"number","minimum":0,"maximum":2},
                  "max_tokens":tokens,"max_completion_tokens":tokens,
                  "stream_options":{"type":"object","properties":{"include_usage":boolean}},
                  "n":{"type":"integer","enum":[1]}},
         "asr": {"file":file, "language":enum(LANGUAGES), "response_format":enum(["json"])},
-        "tts": {"input":text(5000), "voice":dict(enum(VOICES), default="auto",
-                         description="本地神经语音请用 auto。其他选项仅适用于 macOS 系统声音。"),
+        "tts": {"input":text(5000), "voice":{"oneOf":[enum([*VOICES,*speakers]),PRESET],
+                         "description":"用 GET /v1/audio/voices 查询获准的预设 ID，省略模型可自动使用绑定的模型。"},
                 "instructions":{"type":"string","maxLength":200,"description":"仅 VoxCPM2 和 Fish 支持声音描述。"},
                 "lightweight":dict(boolean, default=False, description="轻量推理。VoxCPM2 用 6 步，Fish 在内存中使用混合 4 位。音色可能变化。"),
                 "speed":{"type":"number","minimum":.55,"maximum":1.63,"default":1,
-                         "description":"VoxCPM2 仅支持 1，可在声音描述中指定语速。"},
+                         "description":"VoxCPM2 与 Qwen3-TTS 仅支持 1。"},
                 "response_format":dict(enum(["wav","pcm"]),
                     description="默认返回完整 WAV。pcm 为流式单声道有符号 16 位小端音频，采样率见响应头。"),
                 "stream":dict(boolean, description="设为 true 时使用 pcm。只指定 pcm 也会开启流式输出。")},
@@ -112,12 +119,23 @@ def schema(available, defaults, port):
     paths = {MODELS.decode():{"get":{"operationId":"listModels",
             "responses":{"200":{"description":"本机可用模型和 API 默认值。",
                         "content":{json_type:{"schema":registry}}}, "default":error}}}}
+    public_voice = fields(id=PRESET,name=string,model=string,available=boolean)
+    paths[VOICE_LIST.decode()]={"get":{"operationId":"listVoices",
+        "summary":"列出用户授权的本机音色",
+        "parameters":[{"name":"model","in":"query","schema":{"type":"string","pattern":"^[a-z0-9-]{1,72}$"}}],
+        "responses":{"200":{"description":"仅返回已授权的预设，不包含声音描述。",
+                            "content":{json_type:{"schema":fields(object={"const":"list"},data=array(public_voice))}}},
+                     "default":error}}}
     for path, kind in ENDPOINTS.items():
         mime = "multipart/form-data" if path in UPLOADS else json_type
         body = {"type":"object", "additionalProperties":False, "required":[required[kind]],
                 "properties":{"model":selector(kind), **properties[kind]}}
         if defaults[kind] not in available[kind]:
-            body["required"].append("model")
+            if kind=="tts" and shared:
+                body["anyOf"] = [{"required":["model"]},
+                                 {"required":["voice"], "properties":{"voice":PRESET}}]
+            else:
+                body["required"].append("model")
         selection_rules(body, kind, available, defaults)
         if kind == "chat":
             body["not"] = {"required":["max_tokens","max_completion_tokens"]}
@@ -126,6 +144,8 @@ def schema(available, defaults, port):
         if kind == "chat":
             content["text/event-stream"] = {"schema":{"type":"string"}}
         if kind == "tts":
+            body["if"]={"required":["voice"],"properties":{"voice":PRESET}}
+            body["then"]={"not":{"anyOf":[{"required":[k]} for k in ("instructions","speed","lightweight")]}}
             body["not"] = {"required":["stream","response_format"],
                            "anyOf":[{"properties":{"stream":{"const":value}, "response_format":{"const":fmt}}}
                                     for value,fmt in ((False,"pcm"),(True,"wav"))]}
@@ -140,7 +160,11 @@ def schema(available, defaults, port):
                          "404":{"description":"模型未就绪或与接口不匹配。"},
                          "503":{"description":"暂停、排队超时或服务暂时不可用。"},
                          "default":error}}}
+        if kind == "chat":
+            paths[path.decode()]["post"]["responses"]["200"]["headers"]["X-MicaRun-Initial-Bits"]={
+                "description":"启动时权重位宽。混合精度不以单一值表示。","schema":{"type":"integer"}}
         if kind == "tts":
+            paths[path.decode()]["post"]["responses"]["409"]={"description":"已授权的音色资源未就绪。"}
             ok = paths[path.decode()]["post"]["responses"]["200"]
             ok["description"] = "完整 WAV 或流式 PCM。系统声音在文件生成后分块返回。"
             ok["headers"]["X-MicaRun-Sample-Rate"] = {

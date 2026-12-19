@@ -95,7 +95,7 @@ def valid(model, folder, *, parallel=False, **kwargs):
     return all(map(check, model["files"]))
 
 
-def fetch_files(model, folder, progress, cancel):
+def fetch_files(model, folder, progress, cancel, *, cache=None):
     """Download only missing or invalid files. Never expose partial files."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not expected_files(model, folder):
@@ -107,29 +107,44 @@ def fetch_files(model, folder, progress, cancel):
             raise Cancelled
         dst = folder / file["name"]
         if not matches(dst, file, cancel=cancel):
-            if shutil.disk_usage(folder).free < file["bytes"] + 128 * 1024**2:
+            ledger = cache / (file["name"]+".map") if cache else None
+            piece = cache / (file["name"]+".part") if cache else None
+            if piece and (piece.is_symlink() or ledger.is_symlink()):
+                raise ValueError("Unsafe partial file")
+            retained = min(file["bytes"], piece.stat().st_blocks*512) if piece and piece.is_file() else 0
+            if shutil.disk_usage(folder).free + retained < file["bytes"] + 128 * 1024**2:
                 raise RuntimeError("磁盘空间不足，请释放空间后重试。")
             url = ("https://huggingface.co/" + file.get("repository", model["repository"])
                    + "/resolve/" + file.get("revision", model["revision"])
                    + "/" + file.get("remote", file["name"]))
-            with tempfile.NamedTemporaryFile(dir=folder, delete=False, prefix=".fetch-") as tmp:
+            with tempfile.NamedTemporaryFile(dir=cache or folder, delete=False, prefix=".fetch-") as tmp:
                 temp = Path(tmp.name)
             try:
                 # Smaller speech packs can also exceed a single connection's
                 # lifetime. Keep their retries local to the affected ranges.
                 if file["bytes"] >= 32 * 1024**2:
                     from micarun.transfer import ranges
-                    ok = ranges(url, temp, file["bytes"], cancel,
-                                lambda n:progress(completed+n,total))
+                    partial = piece or temp
+                    ok = ranges(url, partial, file["bytes"], cancel,
+                                lambda n:progress(completed+n,total), journal=ledger)
                     if cancel.is_set():
                         raise Cancelled
                     if ok:
-                        if not matches(temp,file,cancel=cancel):
+                        if not matches(partial,file,cancel=cancel):
+                            if ledger:
+                                ledger.unlink(missing_ok=True)
+                            partial.unlink(missing_ok=True)
                             raise RuntimeError(f"分段校验失败 · {file['name']}")
-                        os.replace(temp,dst)
+                        os.replace(partial,dst)
+                        if ledger:
+                            ledger.unlink(missing_ok=True)
                         completed += file["bytes"]
                         progress(completed,total)
                         continue
+                    if ledger:
+                        ledger.unlink(missing_ok=True)
+                    if piece:
+                        piece.unlink(missing_ok=True)
                 # curl also applies its transfer limit to HTTPS redirect responses.
                 # Their body may be larger than the tiny final JSON configuration.
                 transfer_limit = max(file["bytes"], 64 * 1024)

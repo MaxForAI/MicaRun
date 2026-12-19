@@ -2,7 +2,7 @@
 
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥只影响新的请求。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 
-接口只面向同一台 Mac 上的非浏览器客户端，支持下列 OpenAI 风格的请求子集。无管理、任意文件路径、远程 URL、插件、工具调用或浏览器跨域接口。请勿通过代理将端口转发到公网。API 和界面共享任务队列、模型、取消、空闲回收与暂停状态。关闭接口会取消它自己的任务。暂停会取消所有推理任务并保留本地监听，直到恢复接单。用户数据只在处理期间进入工作进程，状态页显示接口任务的类型和阶段。
+接口只面向同一台 Mac 上的非浏览器客户端，支持下列 OpenAI 风格的请求子集。无管理、任意文件路径、远程 URL、插件、工具调用或浏览器跨域接口。请勿通过代理将端口转发到公网。API 和界面共享任务队列、模型、取消、空闲回收与暂停状态。关闭接口会取消它自己的任务。「只释放闲置模型」不会断开调用。「暂停并保留进度」仅在本次会话内保留任务，客户端需保持连接并注意自身超时。「停止任务并释放」取消所有推理任务，保留本地监听，直到恢复接单。用户数据只在处理期间进入工作进程，状态页显示接口任务的类型和阶段。
 
 ## 为每项功能选模型
 
@@ -16,7 +16,9 @@
 - 成功的推理响应在 `X-MicaRun-Model` 中标明模型 ID。流式对话在发送首个事件时确定响应头。视频分析在成功转写音轨后还会返回 `audio_model` 和 `segments`。
 - `Server-Timing: queue;dur=12` 表示本次请求首次排队 12 毫秒。视频分析会合计画面和字幕两个任务的首次排队时间。中途让出、恢复和模型加载不计入该数字。首次排队超过 60 秒会返回 503。语音合成同一时刻只运行一个请求，即使切换了默认模型也要等前面的请求结束。批量合成长文时可按顺序提交，或等通道空闲后重试明确收到排队超时的请求。
 
-模型库中的逐模型精度偏好作用于桌面请求。API 调用指定模型 ID 时延续原有约定，读取对应源模型。桌面创建的低位副本不作为新的 API 模型 ID 对外提供。客户端无法经由接口下载、移除模型或创建持久化的量化副本。Fish 的 `lightweight` 选项仅对当前语音进程中的权重生效。
+对话接口默认读取源模型。在「本地 API」打开「跟随桌面精度」后，新请求使用桌面已安装、可用的精度版本。单次请求可传 `"precision":"desktop"` 跟随桌面，也可传 `"precision":"source"` 用源模型，两者都优先于开关。成功后通过 `X-MicaRun-Initial-Bits` 读取初始位宽，混合精度可能没有这个值。它不反映生成中途的精度变化。
+
+接口不会下载模型或启动持久化量化，低位副本沿用源模型 ID。Fish 的 `lightweight` 选项仅对当前语音进程中的权重生效。
 
 ## 快速验证
 
@@ -64,10 +66,32 @@ curl -fsS "$base/audio/speech" \
 | 合成模型 ID | 可用参数 |
 |---|---|
 | `macos-speech` | `voice` 可选 auto、Tingting、Samantha、Meijia、Daniel、Karen，具体取决于本机已装声音。支持 `speed`，不接受声音描述 |
+| `kokoro-82m` | `auto`、`zf_xiaobei`、`zf_xiaoni`、`zf_xiaoxiao`、`zf_xiaoyi`、`zm_yunjian`、`zm_yunxi`、`zm_yunxia`、`zm_yunyang`、`af_heart` 或 `am_michael`。可设 `speed` |
+| `qwen3-tts-06-4bit` | `auto`、`vivian`、`serena`、`uncle_fu`、`dylan`、`eric`、`ryan`、`aiden`、`ono_anna` 或 `sohee`。此 0.6B 版语速固定为 1，不能传入风格描述 |
 | `voxcpm2-4bit` | 通过 `instructions` 指定语速，`speed` 只能为 1 |
 | `fish-s2-pro-8bit` | `instructions` 会作为[行内语气标记](https://huggingface.co/fishaudio/s2-pro#fine-grained-inline-control)放在每个片段开头。正文还可直接写 `[laughing]` 等标记。可使用 `speed`，改变播放速度会改变音高。请先阅读 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) |
 
-神经语音还支持布尔参数 `lightweight`，默认 `false`，对完整 WAV 和流式 PCM 都有效。开启后，VoxCPM2 使用 6 个扩散步，Fish 在内存中临时将两组自回归网络的线性层转换到 4 位。已下载的文件保持不变。该选项可减少计算量，也可能改变音色、断句和时长。Fish 在两种模式间切换要重新加载，macOS 系统声音不支持开启此参数。桌面端和 API 示例中的勾选项各自独立，客户端应在每个请求里明确指定所需模式。
+VoxCPM2 和 Fish 还支持布尔参数 `lightweight`，默认 `false`，对完整 WAV 和流式 PCM 都有效。开启后，VoxCPM2 使用 6 个扩散步，Fish 在内存中临时将两组自回归网络的线性层转换到 4 位。已下载的文件保持不变。该选项可减少计算量，也可能改变音色、断句和时长。Fish 在两种模式间切换要重新加载，macOS 系统声音不支持开启此参数。桌面端和 API 示例中的勾选项各自独立，客户端应在每个请求里明确指定所需模式。
+
+### 调用「我的音色」
+
+在「语音合成」选择模型和音色，点击「保存」。预设默认只在桌面使用。在「管理」里逐条勾选「允许本地 API 调用」，便可复制 ID。应用退出后授权仍保留，接口需要重新开启，密钥会更换。已安装的其他系统声音也可以这样授权。
+
+```sh
+curl -fsS "$base/audio/voices" -H "Authorization: Bearer $MICARUN_API_KEY"
+curl -fsS "$base/audio/voices?model=macos-speech" -H "Authorization: Bearer $MICARUN_API_KEY"
+```
+
+返回 `{"object":"list","data":[{"id":"preset_0123456789abcdef","name":"我的旁白","model":"macos-speech","available":true}]}`。这里只列出授权的预设。将示例 ID 换成上一步的可用 ID 即可合成。
+
+```sh
+curl -fsS "$base/audio/speech" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"voice":"preset_0123456789abcdef","input":"欢迎收听今天的节目。"}' \
+  -o "$voice_dir/preset.wav"
+```
+
+选用预设后沿用绑定的模型、声音、语速和风格。改名后 ID 不变。若同时传入 `model`，两者必须一致。不能再传 `speed`、`instructions` 或 `lightweight`，冲突返回 400。资源缺失时 `available` 为 `false`，调用返回 409。私有、未知、删除或已撤销的 ID 都返回 404。撤销仅影响新请求。API 没有新增、编辑、授权或导出音色资料的接口。
 
 ### 流式语音
 
@@ -86,6 +110,8 @@ curl -fsS --no-buffer "$base/audio/speech" \
 |---|---:|---|
 | VoxCPM2 | 48,000 Hz | 第一批语音特征解码后 |
 | Fish Audio S2 Pro | 44,100 Hz | 第一批声码器帧解码后 |
+| Qwen3-TTS | 24,000 Hz | 生成第一批音频后 |
+| Kokoro | 24,000 Hz | 第一个语音片段推理完成后 |
 | macOS 系统声音 | 24,000 Hz | 系统完成整段合成及格式转换后 |
 
 `X-MicaRun-Model` 给出实际模型，`Server-Timing` 记录排队时间。首块之前失败会返回 JSON 错误。一旦开始发音频，中途失败会关闭连接，HTTP/1.1 分块响应缺少正常结束块。客户端应把这种情况标记为未完成。不要把二进制内容解析成对话的 SSE。断开连接会取消在途合成，持续不读取也会触发超时或缓冲上限。
@@ -113,9 +139,10 @@ curl -fsS "$base/videos/analysis" \
 | 请求 | 契约 |
 |---|---|
 | GET /v1/models | 列出本机可用的 chat、tts、asr、video、generate 模型和默认值。视频字幕使用 asr 模型，默认值见 `defaults.videoAsr` |
+| GET /v1/audio/voices | 读取授权音色列表，可用 `?model=模型ID` 筛选 |
 | GET /v1/openapi.json | 读取当前可用模型、字段和接口说明 |
 | POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 auto、qwen3-06-4bit 或已安装的可选 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
-| POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。默认返回 WAV，流式 PCM 用 `response_format="pcm"` 或 `stream=true`。神经语音可加 `lightweight=true`。不同模型的限制见上表 |
+| POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。默认返回 WAV，流式 PCM 用 `response_format="pcm"` 或 `stream=true`。VoxCPM2 和 Fish 可加 `lightweight=true`。不同模型的限制见上表 |
 | POST /v1/audio/transcriptions | multipart/form-data。model 可选 `whisper-tiny`、`whisper-base`、`whisper-small`、`whisper-large-v3-turbo-q5`。file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回文本与实际模型 ID |
 | POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |

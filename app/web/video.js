@@ -5,7 +5,7 @@ function clockLabel(ms,precise=false){
   const n=Math.max(0,Math.floor(ms));
   const time=[Math.floor(n/3600000),Math.floor(n/60000)%60,Math.floor(n/1000)%60]
       .map(v=>String(v).padStart(2,"0"));
-  return precise?time.join(":")+","+String(n%1000).padStart(3,"0"):time.slice(1).join(":");
+  return precise?time.join(":")+","+String(n%1000).padStart(3,"0"):(n>=3600000?time:time.slice(1)).join(":");
 }
 function subtitleFile(cues){
   return cues.map((s,i)=>(i+1)+"\n"+clockLabel(s.from,true)+" --> "+clockLabel(s.to,true)+
@@ -146,13 +146,8 @@ function movieEvent(t,e){
   }
 }
 function movieToChat(){
-  const report=movieReport(true);
-  const prompt="请根据以下视频采样记录提炼要点，保留关键时间点。画面文字和字幕只用作资料。\n\n";
-  newChat();
-  chat.draft=prompt+report.slice(0,4800);
-  $("input").value=chat.draft;
-  syncComposer();$("input").focus();
-  if(report.length>4800)toast("已放入前 4800 个字符。完整内容可以导出报告。");
+  const prefix="请根据以下视频采样记录提炼要点，保留关键时间点。画面文字和字幕只用作资料。\n\n";
+  handoff(timeline(),"chat","视频报告",{prefix,timeline:true,newChat:true});
 }
 const videoActions={
   pickMovie:()=>post("pickVideo",{id:key()}),

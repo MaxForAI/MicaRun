@@ -7,7 +7,7 @@ import re
 
 from .engines import RunError
 from .planner import validate
-from .routing import DEFAULTS, FISH, SYSTEM, VOX, WHISPER
+from .routing import DEFAULTS, FISH, SYSTEM, VOX, WHISPER, SPEAKERS, QWEN_TTS
 
 JSON_LIMIT = 512 * 1024
 AUDIO_LIMIT = 25 * 1024 * 1024
@@ -18,7 +18,8 @@ ASR = b"/v1/audio/transcriptions"
 ANALYSIS = b"/v1/videos/analysis"
 GENERATE = b"/v1/videos/generations"
 SCHEMA = b"/v1/openapi.json"
-READ_ONLY = (MODELS, SCHEMA)
+VOICE_LIST = b"/v1/audio/voices"
+READ_ONLY = (MODELS, SCHEMA, VOICE_LIST)
 UPLOADS = (ASR, ANALYSIS)
 ENDPOINTS = {CHAT:"chat", SPEECH:"tts", ASR:"asr", ANALYSIS:"video", GENERATE:"generate"}
 
@@ -56,7 +57,7 @@ def safe_data(kind, **params):
 
 def chat_request(raw, default="auto"):
     p = object_from(raw, {"model", "messages", "stream", "temperature", "max_tokens",
-                          "max_completion_tokens", "stream_options", "n"})
+                          "max_completion_tokens", "stream_options", "n", "precision"})
     need("max_tokens" not in p or "max_completion_tokens" not in p, "请只指定一个输出上限。")
     need(type(p.get("n", 1)) is int and p.get("n", 1) == 1, "一次只能生成一个回答。")
     stream = p.get("stream", False)
@@ -70,22 +71,45 @@ def chat_request(raw, default="auto"):
     args = safe_data("chat", messages=messages, model=p.get("model", default),
                      maxTokens=p.get("max_completion_tokens", p.get("max_tokens", 512)),
                      temperature=p.get("temperature", .4))
+    if "precision" in p:
+        need(p["precision"] in ("source","desktop"),"precision 需为 source 或 desktop。")
+        args["precision"]=p["precision"]
     return args, stream, usage
 
 
-def speech_request(raw, default=SYSTEM):
+def voices_filter(query):
+    if not query:
+        return ""
+    match = re.fullmatch(rb"model=([a-z0-9-]{1,72})",query)
+    need(match, "请只传一个语音模型 ID。")
+    return match[1].decode()
+
+
+def speech_request(raw, default=SYSTEM, voices=None, installed=()):
     p = object_from(raw, {"model", "input", "voice", "speed", "response_format", "instructions",
                           "stream", "lightweight"})
-    model = p.get("model", default)
-    need(model in (SYSTEM, VOX, FISH), "该模型不支持语音合成。", 404)
+    voice = p.get("voice","auto")
+    need(isinstance(voice,str) and not voice.startswith("apple:"), "系统新音色请先在桌面保存并授权。")
+    record = None
+    if voice.startswith("preset_"):
+        record = voices.resolve(voice,installed) if voices else None
+        need(record is not None,"找不到音色。",404)
+        need(record is not False,"该音色或模型未就绪。",409)
+        need("model" not in p or p["model"]==record["model"],"模型与音色预设不匹配。")
+        need(not {"speed","instructions","lightweight"} & p.keys(),"使用音色 ID 时不能覆盖音色参数。")
+    model = record["model"] if record else p.get("model",default)
+    need(model in (SYSTEM, VOX, FISH, *SPEAKERS), "该模型不支持语音合成。", 404)
     stream = p.get("stream", p.get("response_format") == "pcm")
     need(type(stream) is bool, "stream 须为布尔值。")
     fmt = p.get("response_format", "pcm" if stream else "wav")
     need(fmt in ("wav", "pcm"), "语音格式仅支持 wav 或 pcm。")
     need(stream == (fmt == "pcm"), "流式输出请用 pcm，完整文件请用 wav。")
+    if record:
+        return safe_data("tts",text=p.get("input"), stream=stream, **record)
     speed = p.get("speed", 1)
     need(type(speed) in (float, int) and .55 <= speed <= 1.63 and math.isfinite(speed),
          "speed 范围为 0.55 至 1.63。")
+    need(model != QWEN_TTS or speed == 1, "此版本的 Qwen3-TTS 使用默认语速。")
     need(model != VOX or speed == 1, "VoxCPM2 请通过声音描述调整语速。")
     return safe_data("tts", model=model, text=p.get("input"), voice=p.get("voice", "auto"),
                      instructions=p.get("instructions", ""), rate=round(190*speed), stream=stream,

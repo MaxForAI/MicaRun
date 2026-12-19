@@ -14,7 +14,7 @@ import wave
 
 from .catalog import Cancelled, expected_files, valid
 from .engines import messages, IntegrityError, RunError, TaskInterrupt, pcm_duration, signature, stop_child
-from .routing import FISH, VOX
+from .routing import FISH, VOX, KOKORO, QWEN_TTS
 
 
 def split_text(text):
@@ -211,7 +211,7 @@ class VoiceProcess:
         verifying = time.monotonic()
         if not cached:
             emit("stage", label="校验 " + row["title"])
-            if (not valid(row, folder, cancel=interrupt, parallel=model==FISH)
+            if (not valid(row, folder, cancel=interrupt, parallel=model in (FISH,QWEN_TTS))
                     or signature(row, folder) != stamp):
                 raise IntegrityError(model)
             self.verified[model] = stamp
@@ -221,12 +221,12 @@ class VoiceProcess:
         emit("stage", label=("复用 " if warm else "加载 ") + row["title"])
         live = task.args.get("stream", False)
         self.write(task, dict(model=model, rate=task.args["rate"], parts=parts, stream=live, lightweight=lite,
-                              instructions=task.args["instructions"], folder=str(folder),
+                              instructions=task.args["instructions"], voice=task.args.get("voice","auto"), folder=str(folder),
                               checkpoint=cp.name, cursor=task.cursor))
         replay = bool(cp.delivered)
         current = 0
         generating = None
-        rate = 48000 if model==VOX else 44100
+        rate = {VOX:48000, FISH:44100, KOKORO:24000, QWEN_TTS:24000}[model]
         for event in messages(self.proc, task):
             name = event["event"]
             if name == "converting" and not warm and generating is None and lite and model==FISH:
@@ -297,10 +297,17 @@ def export_wav(task, checkpoint, rate, work, output):
 
 def synthesize(engines, task, emit, work):
     key = task.args["model"]
-    if key not in (VOX, FISH):
+    if key not in (VOX, FISH, KOKORO, QWEN_TTS):
         raise RunError("没有可用的本地语音引擎。")
     row, folder = engines.weights(key, task.bits)
     parts = split_text(task.args["text"])
+    if key == QWEN_TTS and task.args["voice"]=="auto":
+        text = task.args["text"]
+        task.args["voice"] = ("ono_anna" if re.search(r"[\u3040-\u30ff]",text) else
+                              "sohee" if re.search(r"[\uac00-\ud7af]",text) else
+                              "vivian" if re.search(r"[\u3400-\u9fff]",text) else "ryan")
+    if key == KOKORO and task.args["voice"]=="auto":
+        task.args["voice"]="zf_xiaobei" if re.search(r"[\u3400-\u9fff]",task.args["text"]) else "af_heart"
     if task.checkpoint is None:
         task.checkpoint = VoiceCheckpoint(engines.temp)
         task.work_started = time.monotonic()
@@ -328,7 +335,7 @@ def synthesize(engines, task, emit, work):
     rate = task.pieces[0][0]
     if rate not in (24000, 44100, 48000) or any(r != rate for r, _ in task.pieces):
         raise RunError("合成采样率异常。")
-    if task.sink is not None and task.args["stream"]:
+    if (task.sink is not None or task.args.get("direct")) and task.args["stream"]:
         data = dict(duration=round(cp.offset/rate, 3))
     else:
         data = export_wav(task, Path(cp.name), rate, work, engines.temp / (task.id + ".wav"))

@@ -39,7 +39,7 @@ final class UpdateCheck: NSObject, NSApplicationDelegate {
         guard let id = Bundle.main.bundleIdentifier, id.hasPrefix("app.micarun.updatetest."),
               let repo = Bundle.main.infoDictionary?["TestRepository"] as? String,
               repo.hasPrefix("http://127.0.0.1:") else { exit(2) }
-        if Bundle.main.infoDictionary?["CFBundleVersion"] as? String == "1101" {
+        if Bundle.main.infoDictionary?["TestUpgraded"] as? Bool == true {
             done(defaults.string(forKey:"existing") == "preserved" ? "relaunched" : "lost-defaults")
             return
         }

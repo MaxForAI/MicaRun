@@ -5,14 +5,15 @@ import threading
 import time
 
 from .machine import MIB, GIB
+from .selection import select
 from .engines import RunError
 from .elastic import ELASTIC_ID, NINE
 from .precision import WHISPER, reservation
 from .motion_spec import charges, label, stage, validate_motion
-from .routing import SYSTEM, VOX, FISH, VOICES, LANGUAGES, VISION, VISION_V2
+from .routing import SYSTEM, VOX, FISH, VOICES, LANGUAGES, VISION, VISION_V2, SPEAKERS, QWEN_TTS
 
 DEFAULT_MODEL = "qwen3-06-4bit"
-PRESETS = {"balanced", "quality", "compact"}
+PRESETS = {"balanced", "quality", "compact", "speed"}
 ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,72}")
 IDLE = (0, 30, 120, 300, 900)
 VIDEO_RESERVE = 1536*MIB
@@ -56,22 +57,27 @@ def validate(kind, args):
         lightweight = args.get("lightweight", False)
         if type(stream) is not bool:
             raise RunError("流式语音选项无效。")
-        if type(lightweight) is not bool or (lightweight and model == SYSTEM):
+        if type(lightweight) is not bool or (lightweight and model not in (VOX,FISH)):
             raise RunError("轻量推理仅适用于 VoxCPM2 和 Fish。")
-        if model not in (SYSTEM, VOX, FISH):
+        if model not in (SYSTEM, VOX, FISH, *SPEAKERS):
             raise RunError("该模型不支持语音合成。")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000 or "\0" in text:
             raise RunError("请输入 1 到 5000 个字符。")
         if not isinstance(instructions, str) or len(instructions) > 200 or "\0" in instructions:
             raise RunError("请将声音描述控制在 200 字内。")
-        if voice not in VOICES:
+        if not isinstance(voice, str) or (model == SYSTEM and voice not in VOICES and not
+                                         re.fullmatch(r"apple:[A-Za-z0-9_.-]{3,180}", voice)):
             raise RunError("语音选项无效。")
+        if model in SPEAKERS and voice != "auto" and voice not in SPEAKERS[model]:
+            raise RunError("请选择该模型提供的音色。")
         if type(rate) is not int or not 100 <= rate <= 310:
             raise RunError("朗读语速超出范围。")
-        if model == SYSTEM and instructions.strip():
-            raise RunError("系统语音不支持声音描述，请选择本地神经语音模型。")
-        if model != SYSTEM and voice != "auto":
+        if model in (SYSTEM,*SPEAKERS) and instructions.strip():
+            raise RunError("声音描述仅适用于 VoxCPM2 和 Fish。")
+        if model in (VOX,FISH) and voice != "auto":
             raise RunError("此模型不支持 macOS 音色，请改用声音描述。")
+        if model == QWEN_TTS and rate != 190:
+            raise RunError("此版本的 Qwen3-TTS 使用默认语速。")
         if model == VOX and rate != 190:
             raise RunError("VoxCPM2 请使用默认速度，在声音描述中指明语速。")
         return dict(model=model, text=text.strip(), voice=voice, rate=rate,
@@ -153,6 +159,9 @@ class Task:
     automatic_copy: bool = False
     next_bits: int = 0
     reloads: list = field(default_factory=list)
+    interactive: bool = False
+    interrupted: bool = False
+    kept_worker: bool = False
 
     def discard(self):
         if self.checkpoint is not None:
@@ -165,7 +174,7 @@ class Task:
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
         tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3, "generate": 3, "quantize": 3}[self.kind]
-        return (max(0, tier - int((now-self.created) // 10)), self.created)
+        return (-1 if self.interactive else max(0, tier - int((now-self.created) // 10)), self.created)
 
     def view(self):
         info = {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
@@ -269,7 +278,7 @@ def lighter_copy(job, row, pressure, free, level, now):
 
 
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None):
+         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None, timings=None):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
@@ -367,11 +376,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         choices = [k for k in choices if not models[k].get("manualOnly")]
         if not choices:
             return Decision("reject", "请先选择或安装文本模型。")
-        compact = preference == "compact" or pressure == "warning"
-        choices.sort(key=lambda k: models[k]["bytes"], reverse=not compact)
-        if not compact and preference == "balanced" and warm in choices:
-            choices.remove(warm)
-            choices.insert(0, warm)
+        if pressure == "warning":
+            preference = "compact"
     # Always leave capacity for foreground transcription. The active ASR slot already counts.
     reserve = 0 if "asr" in busy else asr_reserve
     if pressure == "warning":
@@ -398,6 +404,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             for tier in range(level,last+1):
                 cost=chat_charge(models,key,tier) if native else variant_cost(job,row,bits)
                 yield bits,tier,cost,reuse
+    options=[]
     for model in choices:
         for bits,tier,cost,reuse in configurations(model):
             if cost + reserve > after_idle:
@@ -405,15 +412,22 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             extra = max(128*MIB if reuse else 0, cost - occupied)
             if physical is not None and extra > physical:
                 continue
-            if warm and not reuse:
-                return Decision("evict", "切换模型或推理精度")
-            reason = ("本地量化副本" if bits and bits!=models[model]["bits"] else
-                      "沿用已降档权重" if tier and reuse and tier==warm_level else
-                      "按预算加载部分专家补偿位" if tier and model==ELASTIC_ID else
-                      "手动指定" if selected != "auto" else
-                      "内存紧张，优先轻量版" if pressure == "warning" else
-                      "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
-            return Decision("run", reason, cost, model, tier, bits)
+            options.append((model,bits,tier,cost,reuse))
+            break  # respect the model's precision policy before ranking models
+    if options:
+        chosen,reason=select(options,job.args,preference,models,timings)
+        model,bits,tier,cost,reuse=chosen
+        if warm and not reuse:
+            return Decision("evict", "切换模型或推理精度")
+        if selected!="auto":
+            reason="继续原模型" if job.resumed else "手动指定"
+        elif pressure=="warning":
+            reason="内存紧张，优先轻量版"
+        if bits and bits!=models[model]["bits"]:
+            reason+=" · 本地量化副本"
+        elif tier:
+            reason+=" · 沿用已降档权重" if reuse and tier==warm_level else " · 按预算加载部分专家补偿位"
+        return Decision("run",reason,cost,model,tier,bits)
     def minimum(key):
         return min(cost for _,_,cost,_ in configurations(key))
     if all(minimum(i) + reserve > cap for i in choices):

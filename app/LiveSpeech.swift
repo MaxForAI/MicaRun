@@ -25,9 +25,10 @@ final class LiveSpeech {
     private var stalls = 0
     private var phase = ""
     private var playing = false
+    private var suspended = false
     private var ended = false
     private var closed = false
-    var activeForRestart: Bool { !closed && (playing || outstanding > 0) }
+    var activeForRestart: Bool { !closed && (playing || outstanding > 0 || suspended) }
     private var probe: Timer?
     private var emptyAt: Double?
     private var change: NSObjectProtocol?
@@ -65,7 +66,7 @@ final class LiveSpeech {
     }
 
     private func open(rate: Int) throws {
-        guard [44100, 48000].contains(rate),
+        guard [24000, 44100, 48000].contains(rate),
               let format = AVAudioFormat(standardFormatWithSampleRate:Double(rate), channels:1)
         else { throw CocoaError(.fileReadCorruptFile) }
         let device = engine.outputNode.outputFormat(forBus:0)
@@ -93,6 +94,12 @@ final class LiveSpeech {
                 DispatchQueue.main.async {
                     guard let self, !self.closed, self.signal == 0 else { return }
                     self.signal = Int(((detected-self.start)*1000).rounded())
+                    // A muted UI check needs the onset while the audio is
+                    // still active, including speech with a silent pre-roll.
+                    if self.phase == "playing" {
+                        self.phase = ""
+                        self.status("playing")
+                    }
                 }
             }
         }
@@ -163,14 +170,33 @@ final class LiveSpeech {
         return ahead >= min(8, max(minimum, reserve, jitter))
     }
 
+    // Keep buffered samples and the exact playback position during a manual
+    // hold. A memory-pressure yield alone may continue draining the player.
+    func setSuspended(_ hold: Bool) {
+        guard !closed, suspended != hold else { return }
+        suspended = hold
+        emptyAt = nil
+        if hold {
+            if player.isPlaying { player.pause() }
+            probe?.invalidate()
+            probe = nil
+            playing = false
+            status("paused")
+        } else if received > 0 || ended {
+            do { try pump() } catch { stop("unavailable") }
+        } else {
+            status("buffering")
+        }
+    }
+
     private func pump() throws {
-        guard !closed else { return }
+        guard !closed, !suspended else { return }
         if ended && outstanding == 0 && scheduled == received {
             stop(received == 0 ? "unavailable" : "drained")
             return
         }
         guard let reader, let format else { throw CocoaError(.fileReadUnknown) }
-        guard ready() else { status("buffering"); return }
+        guard outstanding > 0 || ready() else { status("buffering"); return }
         while scheduled < received && outstanding < rate*3 {
             let count = min(received-scheduled, rate/2, rate*3-outstanding)
             guard let data = try reader.read(upToCount:count*2), data.count == count*2,
@@ -208,7 +234,7 @@ final class LiveSpeech {
     }
 
     private func checkRender() {
-        guard !closed, let nodeTime = player.lastRenderTime,
+        guard !closed, !suspended, let nodeTime = player.lastRenderTime,
               let position = player.playerTime(forNodeTime:nodeTime), position.sampleTime > 0 else { return }
         probe?.invalidate()
         probe = nil
@@ -220,7 +246,7 @@ final class LiveSpeech {
         guard !closed else { return }
         if firstRender == 0 { checkRender() }
         outstanding -= count
-        if !ended && outstanding == 0 && scheduled == received {
+        if !suspended && !ended && outstanding == 0 && scheduled == received {
             emptyAt = now
             DispatchQueue.main.asyncAfter(deadline:.now()+0.07) { [weak self] in
                 guard let self, !self.closed, self.emptyAt != nil else { return }

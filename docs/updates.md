@@ -7,7 +7,7 @@ v0.10.0 和更早版本没有更新器。第一次升级时，请先保存对话
 - 「设置 → 软件更新」显示本机版本、上次检查时间和可用的新版。默认开启自动检查，应用运行时每 24 小时检查一次。关闭开关后仍可通过「检查更新」或应用菜单手动检查。应用退出后没有常驻检查进程。
 - 发布完整的正式版后，设置旁会显示「有更新」。可以先看版本说明，再点击「更新并重启」。只在确认后下载。请给完整 DMG 和解压后的应用留足空间。磁盘镜像内的应用应先拖入「应用程序」。
 - 如果下载期间开始了推理、录音、播放或模型下载，安装会在重启前等待。任务完成并保存工作后，再按「安装并重启」。下载中可取消，安装就绪时也可取消。已同意且准备就绪的更新可能在用户自行退出时完成安装。
-- 更新只替换应用包。内置的 Qwen3 0.6B 和 Whisper Base 随安装包更新。用户下载或导入的模型、量化副本、精度选择、首页测速和默认模型都保存在 `~/Library/Application Support/MicaRun/`，升级不会清空该目录。系统偏好沿用 `app.micarun.desktop`。对话、未导出的音视频和临时 API 会话随退出结束。
+- 更新只替换应用包。内置的 Qwen3 0.6B 和 Whisper Base 随安装包更新。用户下载或导入的模型、量化副本、精度选择、首页测速、默认模型、已保存的音色与授权、暂停的下载分块和本机耗时统计都保存在 `~/Library/Application Support/MicaRun/`，升级不会清空该目录。系统偏好沿用 `app.micarun.desktop`。对话、未导出的音视频和临时 API 会话随退出结束。
 - 多模型离线构建在应用包中带有额外权重。它默认关闭自动检查，使用相同类型的安装包手动覆盖更新。
 - 检查失败不影响本地推理。网络失败或发布附件不齐时，在应用运行期间约一小时后重试。签名或文件验证失败时请重新检查更新，等待修复后再试。
 
@@ -21,7 +21,7 @@ v0.10.0 和更早版本没有更新器。第一次升级时，请先保存对话
 
 ## 维护者发布流程
 
-1. 同步修改 `app/Info.plist` 的 `CFBundleShortVersionString` 和 `runtime/micarun/__init__.py` 的 `VERSION`。同时增加整数 `CFBundleVersion`，例如 0.11.0 为 1100。保留 Bundle ID、数据目录和 Sparkle 公钥。检查 GitHub 标签与应用版本一致。
+1. 同步修改 `app/Info.plist` 的 `CFBundleShortVersionString` 和 `runtime/micarun/__init__.py` 的 `VERSION`。同时增加整数 `CFBundleVersion`，例如 0.12.0 为 1200。保留 Bundle ID、数据目录和 Sparkle 公钥。检查 GitHub 标签与应用版本一致。
 2. 在 Apple Silicon Mac 上准备好构建依赖和内置模型，使用有 Developer ID Application 的登录钥匙串。Apple 公证使用 `notarytool` 的 `MicaRun-Notary` 配置。更新签名使用钥匙串账号 `app.micarun.desktop.updates`。私钥、证书导出文件、凭据和公证日志都不入库。保管好更新私钥的独立安全备份。换机时应先恢复已有密钥。详细说明见 [Apple 公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)和 [Sparkle 发布文档](https://sparkle-project.org/documentation/publishing/)。
 3. 在干净的本地提交上运行以下命令。签名命令会重新编译完整版，依次签名内置引擎、更新助手、框架、应用和 DMG，并从只读镜像复测。只有 `submit` 会将安装包提交给 Apple。没有命令会自动向 GitHub 发布。
 

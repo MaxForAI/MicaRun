@@ -1,0 +1,104 @@
+/* Native-sized, high-contrast controls shared by the library, voice and API views. */
+.policy,.segments,.policy label,.catalogToolbar,.repoLinks,.sceneChoice,.presetBar,
+.voicePick,.voiceButtons,.voiceEntry label,.precisionCheck,.shareOption,.transferFields{
+ display:flex;align-items:center;gap:8px
+}
+.policy{flex-direction:column;align-items:flex-end;gap:7px;flex:none}
+.policy label,.shareOption,.precisionCheck,.voiceEntry label{gap:5px;font-size:13px;color:var(--sub);white-space:nowrap}
+.policy label{font-size:12px}
+.segments{border-radius:8px;background:var(--control);padding:2px;gap:1px}
+.segments button{height:27px;min-width:66px;padding:0 12px;border-radius:6px;color:var(--sub);font-size:13px}
+.segments [aria-pressed=true]{background:var(--paper);color:var(--text);box-shadow:0 1px 3px #0002,inset 0 0 0 1px #8882;font-weight:500}
+.libraryPolicy .field p{max-width:390px}
+.catalogToolbar{margin:20px 0 19px}
+.catalogToolbar select,.catalogToolbar input{height:31px;min-width:0}
+.catalogToolbar select{width:max-content;max-width:24%;background:var(--paper);flex-shrink:1}
+.catalogToolbar input,.textField{
+ appearance:none;color:var(--text);background:var(--paper);border:1px solid var(--edge);
+ border-radius:8px;font:13px var(--ui);padding:0 10px;user-select:text;-webkit-user-select:text
+}
+.catalogToolbar input{flex:1;min-width:90px}
+.providerName{max-width:100%;display:inline;font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.providerName:hover:not(:disabled){color:var(--accent);background:none;text-decoration:underline;text-underline-offset:3px}
+.vendorGroup{margin:16px 0 20px}
+.vendorGroup h3{font-size:13px;color:var(--sub);font-weight:500;margin:0 0 7px 3px}
+.libraryGroup+.vendorGroup{margin-top:9px}
+.library .downloadRow .nameLine strong{min-width:0}
+dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
+dialog:has(.modelFacts,#scene,#manageVoices,#excerpt,.memoryChoices){width:min(478px,90%)}
+.dialogEnd{margin-top:18px}
+.modelFacts{font-size:13px;display:grid;gap:9px;margin-bottom:12px}
+.modelFacts>div,.assetList>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--muted)}
+.modelFacts span,.modelFacts code,.assetList button{overflow-wrap:anywhere;max-width:75%;text-align:right;color:var(--text);-webkit-user-select:text;user-select:text}
+.modelFacts code{font-size:11.5px}
+.repoLinks{gap:12px;margin:10px 0 14px;flex-wrap:wrap}
+.repoLinks button,.assetList button{padding:0;min-height:23px}
+.assetList{margin:13px 0;font-size:13px}
+.assetList summary{cursor:pointer;color:var(--sub);margin-bottom:6px}
+.assetList button{color:var(--accent);text-align:left;white-space:normal;font-size:12px}
+#scene{margin-top:16px}
+.sceneChoice{border-top:1px solid var(--line);padding:12px 0;font-size:13px}
+.sceneChoice span{min-width:64px}
+.sceneChoice select{flex:1;min-width:0;max-width:none}
+.sceneChoice svg{color:var(--green);margin:0 8px}
+.holdTalk{min-height:30px;min-width:81px;padding:0 12px;border-radius:16px;background:var(--control);font-size:13px;touch-action:none;-webkit-user-select:none}
+.holdTalk.holding,.holdTalk.holding:hover:not(:disabled){background:var(--action);color:#fff}
+#dictation{font-size:12px;max-width:156px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reason{font-size:12px;color:var(--muted);margin-top:3px}
+.answerfoot{flex-wrap:wrap}
+.answerfoot .flat{min-height:24px;padding:2px 6px}
+.toolbar .link{color:var(--accent)}
+#script{height:clamp(92px,calc(100vh - 662px),232px)}
+.neural #script{height:clamp(88px,calc(100vh - 685px),175px)}
+.presetBar{border-bottom:1px solid var(--line);padding:12px 0;flex-wrap:wrap}
+.presetBar strong{font-weight:500;margin-right:6px}
+.presetBar select{min-width:115px;max-width:176px;flex-shrink:1}
+.presetBar button{padding:0 6px}
+.voicePick select{min-width:166px}
+.voicePick{flex-wrap:wrap;justify-content:flex-end}
+.voicePick #voiceLanguage{min-width:78px;max-width:108px}
+.voicePick .mini{color:var(--sub)}
+.voiceEntry{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:8px 5px;border-top:1px solid var(--line);padding:12px 0}
+.voiceEntry strong,.voiceEntry small{display:block;overflow-wrap:anywhere}
+.voiceEntry small{margin-top:3px}
+.voiceEntry .flat{font-size:12px;justify-self:end;padding:0 5px;min-height:24px}
+.voiceEntry label{white-space:normal}
+.textField{width:100%;height:34px;background:var(--faint);font-size:14px}
+.shareOption{margin:14px 0 7px}
+.apiPrecision{margin-top:14px}
+.apiVoicePanel .field .row{flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.apiVoicePanel select{max-width:208px}
+.apiHeading{margin-bottom:6px}
+.voiceExample,.emptyVoices{padding:14px 0;border-top:1px solid var(--line)}
+.voiceCommand{margin-top:0}
+.memoryChoices{display:grid;grid-template-columns:minmax(140px,auto) 1fr;gap:16px;align-items:center}
+.memoryChoices button{justify-self:stretch}
+.memoryChoices small{line-height:1.65}
+.transferFields{flex-wrap:wrap}
+#excerpt{padding:11px;border-radius:8px;max-height:235px;overflow:auto;background:var(--control);white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text;font:13px/1.65 var(--ui)}
+@media(max-width:1050px){
+ .policy{max-width:242px}
+ .segments button{min-width:54px;padding:0 8px}
+ .model-select select{max-width:180px}
+ .catalogToolbar{gap:5px}
+ .catalogToolbar select{max-width:19%;padding-left:5px}
+ #dictation{max-width:95px}
+ .toolbar{gap:2px}
+ .toolbar button{padding-inline:6px}
+ .toolbar button svg{display:none}
+}
+@media(max-width:925px){
+ .catalogToolbar{flex-wrap:wrap}
+ .catalogToolbar input{flex-basis:100%}
+ .catalogToolbar select{max-width:24%}
+ .catalogToolbar .control{margin-left:auto}
+ .libraryPolicy .field{align-items:flex-start;flex-direction:column;gap:8px}
+ .libraryPolicy .policy{flex-direction:row;max-width:none;gap:12px}
+ .policy .segments button{font-size:12px}
+ .voicePick select{max-width:190px}
+ .presetBar{gap:4px}
+ .presetBar select{max-width:129px}
+ .model-select select{max-width:136px}
+ .composer .row{gap:5px}
+ #dictation{max-width:78px}
+}

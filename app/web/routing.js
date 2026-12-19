@@ -8,7 +8,9 @@ const usable=id=>!!id&&(id==="auto"||!!systemModel(id)||state.installed.includes
 const slotNames={chat:"对话模型",tts:"合成模型",asr:"转写模型",video:"画面识别",videoAsr:"字幕转写",generate:"生成模型"};
 const voiceMac="macos-speech",voiceFish="fish-s2-pro-8bit",voiceVox="voxcpm2-4bit";
 const modelNotes={
-  [voiceMac]:"内置声音，也可切换至 VoxCPM2 或 Fish Audio。",
+  [voiceMac]:"随系统提供，支持本机已安装的声音。",
+  "qwen3-tts-06-4bit":"九种固定音色，支持流式朗读，使用默认语速。",
+  "kokoro-82m":"本机小模型，提供八种普通话和两种英语音色。",
   [voiceVox]:"可用文字描述音色和语速，输出 48 kHz 音频。",
   [voiceFish]:"可在文稿中加入 [laughing] 等语气标记。商用需另获授权。",
   "whisper-tiny":"体积最小，适合快速听写。",
@@ -23,7 +25,7 @@ const modelNotes={
 function remember(slot,id,api=false){
   const key=(api?"api:":"")+slot;
   if(!id||!ready||localChoices[key]===id)return;
-  if(!api&&slot==="tts"&&current(slot)!==id)post("stop");
+  if(!api&&slot==="tts"&&current(slot)!==id){stopReading();post("stop");}
   // A later manual selection wins even if the user switches back before installation finishes.
   if(api&&apiInstall?.slot===slot)apiInstall=null;
   localChoices[key]=id;
@@ -35,7 +37,7 @@ function selectModel(kind,id){
     go(kind);toast("请在当前任务结束后切换模型");return;
   }
   if(kind==="chat")chat.selected=id;
-  if(kind==="tts"&&audioPlaying)post("stop");
+  if(kind==="tts"&&current("tts")!==id)clearVoice();
   remember(kind,id);
   go(kind);
 }
@@ -50,7 +52,8 @@ function modelMenu(slot,{api=false,locked=false}={}){
   const list=[...systemModels,...models].filter(m=>m.kind===kind).map(m=>m.id);
   const items=installed=>list.filter(i=>usable(i)===installed).map(i=>{
     const m=modelBy(i), suffix=installed?"":m?.localOnly?" · 导入":m?.bundled?" · 缺失":" · "+mb(m?.bytes);
-    const title=installed&&!api&&m?.id==="whisper-base"?choiceLabel(m):modelName(i);
+    const title=i==="qwen3-tts-06-4bit"?"Qwen3-TTS 0.6B · 4 位":
+      installed&&!api&&m?.id==="whisper-base"?choiceLabel(m):modelName(i);
     return `<option value="${esc(i)}" ${i===selected?"selected":""}>${esc(title+suffix)}</option>`;
   }).join("");
   const extra=items(false), installed=items(true);
@@ -71,7 +74,7 @@ function modelInstall(slot){
 function bindModels(redraw){
   document.querySelectorAll("select[data-slot]").forEach(select=>{
     select.onchange=()=>{
-      if(select.dataset.slot==="tts"&&audioPlaying)post("stop");
+      if(select.dataset.slot==="tts")clearVoice();
       remember(select.dataset.slot,select.value);
       redraw();
       $(select.id)?.focus({preventScroll:true});

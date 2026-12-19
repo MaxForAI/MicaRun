@@ -41,8 +41,8 @@ function nav() {
   recent();
 }
 function recent(){
-  const entries=chats.filter(c=>c.history.length>0);
-  $("recent").innerHTML=entries.length?`<div class="smalltitle">本次会话</div><div class="recentscroll">${entries.map(c=>`<button class="recent ${route==="chat" && chat===c?"selected":""}" data-chat="${c.id}">${esc(c.history[0].text.slice(0,60))}</button>`).join("")}</div>`:"";
+  const entries=chats.filter(c=>c.history.length>0||c.draft);
+  $("recent").innerHTML=entries.length?`<div class="smalltitle">本次会话</div><div class="recentscroll">${entries.map(c=>`<button class="recent ${route==="chat" && chat===c?"selected":""}" data-chat="${c.id}">${esc((c.history[0]?.text||"草稿 · "+c.draft).slice(0,60))}</button>`).join("")}</div>`:"";
 }
 function shell(){
   const stop=state.paused || state.releasing;
@@ -53,11 +53,11 @@ function shell(){
   $("machine").innerHTML=`<div class="mac">${icon("chip",17)}${esc(state.chip||"Apple Silicon")} <small>${GiB(state.total)}</small></div>
    <div class="track"><i style="width:${Math.min(100,used/(state.cap||1)*100)}%"></i></div>
    <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":n?"运行中":state.warmVoice?"语音已就绪":state.warm?"模型已就绪":"按需加载"}<span>${mb(used)}</span></div>`;
-  $("toolbar").innerHTML=(route==="chat"?button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
+  $("toolbar").innerHTML=(turn||reading?button("stopReading",turn?"停止本轮":"停止朗读","stop","flat link"):"")+(route==="chat"?button("scenes","场景","models","flat")+button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
       (route!=="tts"&&livePlaying(speech.task)?button("stopLive","停止播放","stop","flat")+'<span class="divider"></span>':"")+
-      button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?"恢复接单":"暂停并释放",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':"");
+      button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?(state.suspended?"继续任务":"恢复接单"):"内存管理",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':"");
   $("banner").className="banner"+(lastError?" error":"");
-  $("banner").textContent=lastError || (stop? (state.releasing?"正在结束受管任务并核验进程状态…":"已暂停接单，推理进程已退出。恢复后会按需加载。"):"");
+  $("banner").textContent=lastError || (stop? (state.releasing?"正在结束受管任务并核验进程状态…":state.suspended?"已保留本次会话中的任务。继续后按需加载，下载请在模型库恢复。":"已暂停接单，推理进程已退出。恢复后会按需加载。"):"");
   if(route==="chat" && $("send")) syncComposer();
   if(route==="queue") updateQueue();
   if(route==="video") movieStats();
@@ -100,7 +100,7 @@ function chatView(){
    <div class="composewrap inner"><div class="composer">
      <textarea id="input" rows="2" maxlength="16000" placeholder="输入消息，或点击麦克风说话…" aria-label="消息"></textarea>
      <div class="row"><div class="model-select">${icon("models",16)}${opt("model",chat.selected,choices)}</div><div class="spacer"></div>
-     <small id="dictation"></small>${button("dictate","","mic","iconbutton",'id="mic" title="录音转文字" aria-label="录音转文字"')}${button("send","","send","send",'id="send" aria-label="发送"')}</div>
+     <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="按住说话，松开发送">按住说话</button>${button("dictate","","mic","iconbutton",'id="mic" title="录音转文字" aria-label="录音转文字"')}${button("send","","send","send",'id="send" aria-label="发送"')}</div>
    </div><div class="privacy">${icon("lock",12)}只在本机处理 · 退出应用后清空对话</div></div>`;
   $("input").value=chat.draft;
   $("input").oninput=()=> {chat.draft=$("input").value; syncComposer();};
@@ -115,6 +115,7 @@ function chatView(){
     if($("model").value==="browse")return go("models");
     chat.selected=$("model").value;remember("chat",chat.selected);renderProfile();syncComposer();
   };
+  bindTalk();
   drawHistory();
   $("input").focus();
 }
@@ -140,8 +141,10 @@ function answer(t,i){
   if(t.status==="done" && t.reloads?.length)status+=" · 已从 "+t.reloads[0].beforeBits+" 位切换";
   if(t.status==="done" && t.transitions?.length) status+=" · 动态精度 "+t.transitions.length+" 次";
   if(t.status==="done" && t.resumed) status+=" · 已恢复 "+t.resumed+" 次";
+  const aside=running(t)&&!t.utterance?(t.background?"<small>后台</small>":button("asideChat","转到后台","","flat link",'data-id="'+t.id+'" title="允许前台语音提问优先处理"')):"";
+  const reason=t.choice&&t.auto?`<div class="reason">${esc(t.choice)}</div>`:"";
   return `<div class="copytext">${format(t.text||"")}${running(t)?'<span class="cursor"></span>':""}</div>
-    <div class="answerfoot"><small>${esc(status||"等待调度")}</small>${!running(t)&&t.text?button("copyReply","","copy","mini",'data-i="'+i+'" title="复制回答"')+button("readReply","","volume","mini",'data-i="'+i+'" title="转到语音合成"'):""}</div>`;
+    <div class="answerfoot">${aside}<small>${esc(status||"等待调度")}</small>${!running(t)&&t.text?button("copyReply","","copy","mini",'data-i="'+i+'" title="复制回答"')+button("readReply","","volume","mini",'data-i="'+i+'" title="直接朗读（再次点击停止）"')+button("editReply","","pen","mini",'data-i="'+i+'" title="转到语音合成，编辑或导出"'):""}</div>${reason}`;
 }
 function updateAnswer(t){
   if(route!=="chat" || !$("message-"+t.id))return;
@@ -158,7 +161,7 @@ function syncComposer(){
   $("send").innerHTML=icon(active?"stop":"send",20);
   $("send").title=active?"停止生成":"发送 ↵";
   $("mic").classList.toggle("recording",busy);
-  $("mic").disabled=!ready || state.paused || !!requesting;
+  $("mic").disabled=!ready || state.paused || !!requesting || holding;
   $("mic").innerHTML=icon(busy?"stop":"mic",19);
   $("model").disabled=!!active;
   if($("helloModel")) $("helloModel").textContent=chat.selected==="auto"?
@@ -170,12 +173,15 @@ function syncComposer(){
     $("send").title="模型不可用，请在菜单中重新选择";
   }
   if(!busy) $("dictation").textContent=jobs.some(t=>t.dictate===chat && running(t))?"正在转写…":"";
+  syncTalk();
 }
 function sendChat(){
   const a=activeChat();
   if(a){post("cancel",{id:a.id});return;}
   if($("send").disabled)return;
-  const text=chat.draft.trim();
+  submitQuestion(chat.draft.trim(),false);
+}
+function submitQuestion(text,utterance){
   const messages=[];
   for(let i=0;i<chat.history.length;i+=2){
     const t=chat.history[i+1]?.task;
@@ -185,10 +191,12 @@ function sendChat(){
   }
   messages.push({role:"user",content:text});
   const first=profile.first&&chat.selected==="auto"&&state.installed.includes(starter);
-  const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected},{greeting:profile.first});
+  const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected,voiceTurn:utterance},
+    {greeting:profile.first,auto:chat.selected==="auto",utterance});
   chat.history.push({role:"user",text},{role:"assistant",task});
   chat.draft="";$("input").value="";
   drawHistory();recent();$("input").focus();
+  return task;
 }
 function submit(kind,args,ext={},background=false) {
   const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString("zh-CN",{hour12:false}),...ext};
@@ -238,28 +246,28 @@ function speechView(){
   const s=speech,id=current("tts"),mac=id===voiceMac,fish=id===voiceFish;
   if(!running(s.task)&&s.task?.model!==id)s.task=s.last[id]||null;
   const busy=!!running(s.task), style=s.styles[id]||"";
-  const voice=mac?field("系统声音","自动模式根据文稿选择中文或英文。",
-    opt("voice",s.voice,[["auto","自动选择"],["Tingting","中文 · 婷婷"],["Samantha","英语 · Samantha"],["Meijia","中文 · 美佳"],["Daniel","英语 · Daniel"],["Karen","英语 · Karen"]])):
+  const kokoro=id===voiceKokoro,qwen=id===voiceQwen;
+  const voice=mac||kokoro||qwen?voiceControl(id):
     `<label class="voiceStyle">声音描述 <small>选填</small><input id="instructions" type="text" maxlength="200"
       placeholder="${fish?"例如，像在播客里讲故事，语气轻松":"例如，温柔的女声，语速稍慢，像在读睡前故事"}" value="${esc(style)}"></label>`;
-  const rate=mac?s.rate:s.fishRate;
-  const speed=id===voiceVox?"":field("朗读速度",mac?"建议先使用默认语速试听。":"调整速度会同时改变音高。",
+  const rate=mac?s.rate:kokoro?s.kokoroRate||190:s.fishRate;
+  const speed=id===voiceVox||qwen?"":field("朗读速度",mac?"建议先使用默认语速试听。":kokoro?"改变朗读节奏，1 × 为原速。":"调整速度会同时改变音高。",
     `<label class="row"><input id="rate" aria-label="朗读速度" type="range" min="${mac?100:105}" max="310" step="5" value="${rate}"><small id="rateLabel"></small></label>`);
   const playback=mac?"":`<label class="liveChoice">播放方式${opt("playback",s.playback,[["live","边生成边播放"],["smooth","先缓冲再播放"],["wav","仅生成 WAV"]])}</label>`;
   const liteHint=fish?"在内存中将主要计算层转成 4 位，不改动文件。首次转换要稍等，音色可能变化。":
     "将扩散采样从 10 步降至 6 步，节省计算。音色和停顿可能变化。";
-  const lite=mac?"":`<label class="liveChoice" title="${esc(liteHint)}"><input id="voiceLite" type="checkbox" ${s.lightweight[id]?"checked":""}>轻量推理</label>`;
-  const hint=mac?"系统声音合成后可试听或保存 WAV。选择 VoxCPM2 或 Fish 可边生成边播放。":"流式播放时也会保留完整 WAV。如果声音断续，可选「先缓冲再播放」。";
+  const lite=mac||kokoro||qwen?"":`<label class="liveChoice" title="${esc(liteHint)}"><input id="voiceLite" type="checkbox" ${s.lightweight[id]?"checked":""}>轻量推理</label>`;
+  const hint=mac?"试听内置声音，或保存为常用音色，在对话中直接朗读。":"流式播放时也会保留完整 WAV。如果声音断续，可选「先缓冲再播放」。";
   panel(detailBar("让文字读出声",`<span id="voiceHint">${!mac&&s.lightweight[id]?liteHint:hint}</span>`)+`
     <section class="box controls modelPanel">${modelField("tts",busy)}${modelInstall("tts")}</section>
     <div class="box script ${mac?"":"neural"}"><textarea id="script" placeholder="输入要朗读的文字…" aria-label="朗读内容" maxlength="5000"></textarea>
       <div class="row">${button("example","填入示例","pen","flat")}<div class="spacer"></div>${lite}${playback}<small id="count"></small></div></div>
-    <div class="box controls" id="speechSettings">${voice}${speed}</div>
+    <div class="box controls" id="speechSettings">${voiceBar(id,busy)}${voice}${speed}</div>
     <div id="speakActions" role="status"></div>`);
   bindModels(speechView);
   $("script").value=s.text;
   $("script").oninput=e=>{s.text=e.target.value;syncSpeech();};
-  if($("voice"))$("voice").onchange=e=>s.voice=e.target.value;
+  bindVoices(id,busy);
   if($("voiceLite"))$("voiceLite").onchange=e=>{
     s.lightweight[id]=e.target.checked;
     $("voiceHint").textContent=s.lightweight[id]?liteHint:hint;
@@ -270,7 +278,7 @@ function speechView(){
   if($("rate")){
     const setRate=()=>{
       const v=Number($("rate").value);
-      if(mac)s.rate=v;else s.fishRate=v;
+      if(mac)s.rate=v;else if(kokoro)s.kokoroRate=v;else s.fishRate=v;
       $("rateLabel").textContent=mac?v+" 字/分钟":(v/190).toFixed(2)+" ×";
     };
     $("rate").oninput=setRate;setRate();
@@ -280,9 +288,8 @@ function speechView(){
 function startSpeech(){
   const id=current("tts"),s=speech;
   if(running(s.task)||!usable(id)||!s.text.trim()||state.paused)return;
-  const params=id===voiceMac?{voice:s.voice,rate:s.rate}:
-    {instructions:s.styles[id]||"",lightweight:!!s.lightweight[id],rate:id===voiceFish?s.fishRate:190};
-  post("stop");
+  const params=speechParams(id);
+  stopReading();post("stop");
   const stream=id!==voiceMac&&s.playback!=="wav";
   s.task=submit("tts",{model:id,text:s.text,stream,...params},{stream,requestedAt:performance.now()});
   syncSpeech();
@@ -307,7 +314,7 @@ function speechStatus(){
     const live=state.tasks.find(row=>row.id===t.id);
     if(live&&!live.running)return speechWaiting(t,live);
     const phase=t.live?.phase;
-    const label=({playing:"正在播放",buffering:"正在缓冲",stopped:"已停止播放",
+    const label=({playing:"正在播放",paused:"播放进度已保留",buffering:"正在缓冲",stopped:"已停止播放",
       unavailable:"无法播放，正在生成 WAV"})[phase]||t.label;
     const seconds=live?.audioSeconds||0;
     if(seconds>0)return label+" · 已生成 "+seconds.toFixed(1)+" 秒音频";
@@ -380,24 +387,27 @@ function speechTiming(t){
     <p>${esc(detail.join(" · "))}</p><small>${info}${t.stream?"首段与开始播放从点击合成起算。":""}<span id="speechResidency" aria-live="off">${esc(speechResidency(t))}</span></small>
     </details>`;
 }
-function livePlaying(t){return ["starting","playing","buffering"].includes(t?.live?.phase);}
+function livePlaying(t){return ["starting","playing","buffering","paused"].includes(t?.live?.phase);}
 function syncSpeech(){
   if(route!=="tts"||!$("speakActions"))return;
   const t=speech.task,busy=!!running(t),done=t?.status==="done",id=current("tts");
   $("count").textContent=speech.text.length+" / 5000";
-  for(const n of ["ttsModel","rate","voice","instructions","playback","voiceLite"])if($(n))$(n).disabled=busy||!ready;
+  for(const n of ["presetChoice","ttsModel","rate","voice","voiceLanguage","instructions","playback","voiceLite"])if($(n))$(n).disabled=busy||!ready;
+  for(const name of ["tryVoice","saveVoice","compareVoices"]){
+    const control=document.querySelector('[data-action="'+name+'"]');
+    if(control)control.disabled=busy||!ready||!hasVoice(speechParams(id))||(state.paused&&name!=="saveVoice");
+  }
   const previewing=livePlaying(t)||audioPlaying===t?.id;
   const output=done?`<span class="done">${icon("check",16)}${esc(t.voice)} · ${t.duration.toFixed(1)} 秒${t.sampleRate?" · "+t.sampleRate/1000+" kHz":""}</span>
     ${button("preview",previewing?"停止播放":"试听",previewing?"stop":"play","control")}
     ${button("export","保存 WAV","download","control")}`:`<small id="speechStatus">${esc(speechStatus())}</small>`;
   const action=busy?(livePlaying(t)?button("stopLive","停止播放","stop","control"):"")+
     button("cancel","取消生成","","control",'data-id="'+t.id+'"'):
-    button("speak","合成语音","tts","primary",!usable(id)||!speech.text.trim()||!ready||state.paused?"disabled":"");
+    button("speak","合成语音","tts","primary",!hasVoice(speechParams(id))||!speech.text.trim()||!ready||state.paused?"disabled":"");
   $("speakActions").innerHTML=`<div class="row">${output}<div class="spacer"></div>${action}</div>${speechTiming(t)}`;
 }
-const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先复用"],["compact","节省内存"],["quality","优先较大版本"]]);
 function preferences(){
-  if($("preference")) $("preference").onchange=e=>post("settings",{preference:e.target.value});
+  if($("conserve"))$("conserve").onchange=e=>post("settings",{conserve:e.target.checked});
   if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value!=="off",deep:e.target.value==="deep"});
 
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
@@ -405,7 +415,7 @@ function preferences(){
 function settingsView(){
   panel('<div class="heading"><h2>软件更新</h2></div>'+updateBox()+'<h3 class="sectionTitle">推理与内存</h3><div class="box controls">'+
     field("模型闲置释放","文本模型按此时间卸载。流式语音最多保留 30 秒，内存紧张时提前卸载。选择「每次用完」可关闭复用。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
-    field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
+    field("默认模型策略",policyNote(),prefs())+
     field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
     field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
     field("内存预算","为前台语音识别预留 "+mb(state.asrReserve)+"，随转写模型调整。",'<b>'+mb(state.cap)+'</b>')+
@@ -424,6 +434,7 @@ function updateQueue(){
   const r=state.receipt;
   const precision=state.precision;
   const showChange=e=>{
+    if(e.event==="handoff")return "后台对话已让行 · 保留 "+e.cursor+" 个 token，复用已加载的权重";
     if(e.event==="reload")return `对话精度 ${e.beforeBits} → ${e.afterBits} 位 · 保留 ${e.cursor} 个 token`;
     if(e.event==="precision"){
       const delta=e.before-e.after;
@@ -442,7 +453,7 @@ function updateQueue(){
      ${stat("工作进程占用",mb(totalUsed()),"预算 "+mb(state.cap))}
      ${stat("整机可用估算",mb(state.available),pressure)}
      ${stat("推理进程",String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+" 项任务":(state.warm||state.warmVoice)?"空闲，等待卸载":"按需加载")}
-    </div>${workerDetails()}${r?`<div class="receipt">${icon("check",17)}${r.cause==="idle"?"空闲自动释放":r.cause==="pressure"?"内存压力释放":"上次手动释放"} · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
+    </div>${workerDetails()}${r?releaseReport(r):state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
   if(precision?.level && state.warm)$("statistics").innerHTML+='<div class="receipt">动态精度 · '+
       esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" 位")+'</div>';
   if(state.changes?.length)$("statistics").innerHTML+='<div class="description">'+state.changes.slice(-3).reverse().map(e=>esc(showChange(e))).join("<br>")+'</div>';
@@ -459,6 +470,7 @@ function updateQueue(){
 const views={chat:chatView,asr:transcribe,tts:speechView,video:videoView,generate:motionView,models:library,settings:settingsView,api:apiView,queue};
 function record(origin){
   if(recording){post("stopRecord");return;}
+  if(origin!=="talk"&&(reading||turn))cancelTurn();
   if(requesting||state.paused)return;
   if(!usable(current("asr"))){
     if(origin==="chat")go("asr");
@@ -466,7 +478,7 @@ function record(origin){
   }
   const id=key();
   requesting=id;
-  recordedFor[id]=origin==="chat"?chat:null;
+  recordedFor[id]=origin==="talk"?turn:origin==="chat"?chat:null;
   if(route==="asr")transcribe();else syncComposer();
   post("record",{id});
 }
@@ -478,29 +490,25 @@ function updateTimer(){
   if($("dictation"))$("dictation").textContent="录音中 "+label;
 }
 setInterval(updateTimer,400);
-function pause(){
-  if(!state.tasks.length&&!recording&&!requesting&&!storeState.transfer){post("pause");return;}
-  $("dialog").innerHTML=`<h3>暂停并释放内存？</h3><p>正在执行、排队的任务和下载会取消。已显示的回答会保留，未完成的任务需要重新运行。</p><div class="row"><div class="spacer"></div>${button("close","继续运行")}${button("confirm","暂停并释放","pause","primary")}</div>`;
-  $("dialog").showModal();
-}
 const actions={
   new:newChat,send:sendChat,pause,
-  confirm:()=>{$("dialog").close();post("pause");},
+  confirm:()=>{$("dialog").close();holding=false;cancelTurn();post("pause");},
   close:()=>$("dialog").close(),
   resume:()=>post("resume"),cancel:b=>post("cancel",{id:b.dataset.id}),
   prompt:b=>{chat.draft=prompts[b.dataset.preset][2];$("input").value=chat.draft;syncComposer();$("input").focus();},
   dictate:()=>record("chat"),record:()=>record("asr"),
   copyReply:b=>post("copy",{text:chat.history[b.dataset.i].task.text}),
-  readReply:b=>{speech.text=chat.history[b.dataset.i].task.text.slice(0,5000);go("tts");},
   pick:()=>post("pick",{id:key()}),transcribe:runASR,
   copyAsr:()=>post("copy",{text:recognition.task.text}),
-  askAsr:()=>{chat.draft=recognition.task.text.slice(0,16000);go("chat");},
+  askAsr:()=>handoff(recognition.task.text,"chat","转写结果"),
   example:()=>{speech.text="你好，我是 MicaRun。今天的语音和文字，都由这台 Mac 在本地处理。";$("script").value=speech.text;syncSpeech();$("script").focus();},
   speak:startSpeech,
   stopLive:()=>post("stop"),
-  preview:()=>livePlaying(speech.task)||audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id}),
+  preview:()=>{stopReading();livePlaying(speech.task)||audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id});},
   export:()=>post("export",{id:speech.task.id}),goTts:()=>selectModel("tts",voiceMac),
   use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
+  ...savedVoiceActions,...apiVoiceActions,...talkActions,...handoffActions,
+  ...workspaceActions,...directoryActions,
   ...profileActions,
   ...updateActions,
   ...modelActions,
@@ -518,6 +526,7 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="voices")return receiveVoices(e);
   if(type==="softwareUpdate")return receiveUpdate(e);
   if(type==="showUpdates")return go("settings");
   if(type==="videoFile"){
@@ -553,15 +562,19 @@ function receive(e){
   }
   if(type==="state"){
     const modesChanged=JSON.stringify(state.precisionLibrary)!==JSON.stringify(e.precisionLibrary) || state.adaptive!==e.adaptive;
+    const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve;
     const changed=state.paused!==e.paused || state.installed.join()!==e.installed.join();
     const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat","tts"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
-    if((changed||modesChanged) && route==="chat")chatView();
+    if(waitingIdle&&e.receipt?.cause==="idleOnly"){waitingIdle=false;toast("已退出 "+e.receipt.exited+" 个闲置进程 · 详见运行状态");}
+    if(!state.paused&&reading)pumpSpeech();
+    if((changed||modesChanged) && route==="chat"&&!holding)chatView();
+    if(policyChanged&&route==="settings")settingsView();
     if((changed||modesChanged) && route==="asr")transcribe();
     if(route==="models"){
-      if(changed||modelChanged)library();
+      if(changed||modelChanged||policyChanged)library();
       syncLibraryProgress();
     }
     if(changed && route==="api")apiView();
@@ -582,6 +595,7 @@ function receive(e){
     const job=jobBy(e.id);
     if(job){
       job.live=e;
+      if(job.direct){readerEvent(job,e.phase);return;}
       if(job===speech.task){syncSpeech();if(route!=="tts")shell();}
       if(e.phase==="unavailable")toast("无法流式播放，合成完成后仍可试听或保存 WAV");
     }
@@ -589,6 +603,7 @@ function receive(e){
   }
   if(type==="file"){
     const target=recordedFor[e.id]; delete recordedFor[e.id];
+    if(target?.thread)return spokenFile(target,e.id);
     if(target){
       submit("asr",{model:current("asr"),file:e.id,language:"auto",simplified:true},{dictate:target});
       if(route==="chat")syncComposer();
@@ -599,6 +614,15 @@ function receive(e){
     return;
   }
   if(type==="recording"||type==="recordStopped"){
+    if(e.discarded){
+      const target=recordedFor[recording];
+      delete recordedFor[recording];
+      if(turn&&target===turn)cancelTurn();
+    }
+    if(type==="recordStopped"&&holding){
+      holding=false;
+      if(requesting){delete recordedFor[requesting];turn=null;}
+    }
     requesting="";recording=e.id||"";recordStart=Date.now();
     if(route==="asr")transcribe();
     if(route==="chat")syncComposer();
@@ -614,6 +638,7 @@ function receive(e){
   if(type==="frame"||type==="videoInfo"){movieEvent(task,e);return;}
   if(type==="delta"){
     task.text+=e.text;
+    if(task===reading?.source)queueAnswer(task,false);
     if(!task.paint){
       task.paint=true;
       requestAnimationFrame(()=>{task.paint=false;updateAnswer(task);});
@@ -623,16 +648,12 @@ function receive(e){
   task.status=type;
   if(type==="done"){
     Object.assign(task,e);
-    if(task.kind==="tts")speech.last[task.model]=task;
+    if(task.kind==="tts"&&!task.direct)speech.last[task.model]=task;
     if(task.greeting && profile.first){profile.first=false;post("greeted");}
-    if(task.dictate){
-      task.dictate.draft=(task.dictate.draft+e.text).slice(0,16000);
-      if(task.dictate===chat && route==="chat"){
-        $("input").value=chat.draft;$("input").focus();
-      }
-    }
+    if(task.dictate)handoff(e.text,"chat","听写内容",{thread:task.dictate,dictate:true});
   }
-  if(type==="started"){task.choice=e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
+  if(["done","cancelled","failed"].includes(type))finishSpokenTask(task);
+  if(type==="started"){task.choice=task.greeting&&task.auto?"首轮使用内置模型 · 后续按偏好选择":e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
   if(type==="stage"){
     task.label=e.label;
     if(task.kind==="tts"&&e.deferred)task.requeuedAt=performance.now();

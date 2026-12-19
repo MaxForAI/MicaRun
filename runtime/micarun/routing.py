@@ -3,6 +3,15 @@
 SYSTEM = "macos-speech"
 VOX = "voxcpm2-4bit"
 FISH = "fish-s2-pro-8bit"
+QWEN_TTS = "qwen3-tts-06-4bit"
+QWEN_VOICES = {"vivian":"Vivian · 普通话","serena":"Serena · 普通话","uncle_fu":"Uncle Fu · 普通话",
+               "dylan":"Dylan · 北京话","eric":"Eric · 四川话","ryan":"Ryan · 英语","aiden":"Aiden · 英语",
+               "ono_anna":"Ono Anna · 日语","sohee":"Sohee · 韩语"}
+KOKORO = "kokoro-82m"
+KOKORO_VOICES = {"zf_xiaobei":"晓贝", "zf_xiaoni":"晓妮", "zf_xiaoxiao":"晓晓",
+                 "zf_xiaoyi":"晓伊", "zm_yunjian":"云健", "zm_yunxi":"云希",
+                 "zm_yunxia":"云夏", "zm_yunyang":"云扬", "af_heart":"Heart", "am_michael":"Michael"}
+SPEAKERS = {KOKORO:KOKORO_VOICES, QWEN_TTS:QWEN_VOICES}
 WHISPER = "whisper-base"
 VISION = "apple-vision"
 VISION_V2 = "apple-vision-v2"
