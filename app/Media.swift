@@ -13,6 +13,10 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     private var movies = Set<String>()
     private var generated: [String:URL] = [:]
     private var preview: NSWindow?
+    var busyForRestart: Bool {
+        wantsRecording || recorder != nil || player?.isPlaying == true ||
+            live?.activeForRestart == true || preview?.isVisible == true
+    }
     private let cache: URL
     var send: ((Message) -> Void)?
     var push: ((Message) -> Void)?

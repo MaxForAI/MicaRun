@@ -1,0 +1,58 @@
+# MicaRun 软件更新
+
+## 用户操作
+
+v0.10.0 和更早版本没有更新器。第一次升级时，请先保存对话和临时文件，正常退出旧版，然后用新版 DMG 中的 MicaRun 覆盖「应用程序」里的旧版。以后使用 v0.11.0 起的完整版即可在应用内更新。
+
+- 「设置 → 软件更新」显示本机版本、上次检查时间和可用的新版。默认开启自动检查，应用运行时每 24 小时检查一次。关闭开关后仍可通过「检查更新」或应用菜单手动检查。应用退出后没有常驻检查进程。
+- 发布完整的正式版后，设置旁会显示「有更新」。可以先看版本说明，再点击「更新并重启」。只在确认后下载。请给完整 DMG 和解压后的应用留足空间。磁盘镜像内的应用应先拖入「应用程序」。
+- 如果下载期间开始了推理、录音、播放或模型下载，安装会在重启前等待。任务完成并保存工作后，再按「安装并重启」。下载中可取消，安装就绪时也可取消。已同意且准备就绪的更新可能在用户自行退出时完成安装。
+- 更新只替换应用包。内置的 Qwen3 0.6B 和 Whisper Base 随安装包更新。用户下载或导入的模型、量化副本、精度选择、首页测速和默认模型都保存在 `~/Library/Application Support/MicaRun/`，升级不会清空该目录。系统偏好沿用 `app.micarun.desktop`。对话、未导出的音视频和临时 API 会话随退出结束。
+- 多模型离线构建在应用包中带有额外权重。它默认关闭自动检查，使用相同类型的安装包手动覆盖更新。
+- 检查失败不影响本地推理。网络失败或发布附件不齐时，在应用运行期间约一小时后重试。签名或文件验证失败时请重新检查更新，等待修复后再试。
+
+## 网络与验证
+
+`app/UpdateCatalog.swift` 从 [GitHub Releases 的最新正式版接口](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)查询 MaxForAI/MicaRun。检查使用临时会话，无登录凭据、Cookie 或遥测。GitHub 会收到网络连接所需的信息，如 IP 地址。请求不携带对话、模型清单、硬件测量或本地路径。上次的成功查询时间、版本和包大小保存在本机偏好中。
+
+`app/AppUpdates.swift` 仅在用户确认后让 [Sparkle](https://sparkle-project.org/documentation/) 访问指定标签下的 `appcast.xml` 和 DMG。发布标签须为 `vX.Y.Z`，三个分量均按数值比较。忽略草稿和预发布，不安装同版或旧版。只接受固定仓库中对应版本的完整附件。更新清单和 DMG 分别用同一个 Sparkle 密钥签名，清单还要匹配应用标识、目标版本、递增构建号、URL 和文件大小。签名失败不会随时间失效。包签名和 Apple 公证是额外的发布检查。
+
+重启前，原生层检查播放、录音和系统面板。控制器在同一把调度锁下检查运行、排队和下载状态，再暂时停止接收新任务。校验超时或任务繁忙时，应用保留当前窗口，允许稍后再试。
+
+## 维护者发布流程
+
+1. 同步修改 `app/Info.plist` 的 `CFBundleShortVersionString` 和 `runtime/micarun/__init__.py` 的 `VERSION`。同时增加整数 `CFBundleVersion`，例如 0.11.0 为 1100。保留 Bundle ID、数据目录和 Sparkle 公钥。检查 GitHub 标签与应用版本一致。
+2. 在 Apple Silicon Mac 上准备好构建依赖和内置模型，使用有 Developer ID Application 的登录钥匙串。Apple 公证使用 `notarytool` 的 `MicaRun-Notary` 配置。更新签名使用钥匙串账号 `app.micarun.desktop.updates`。私钥、证书导出文件、凭据和公证日志都不入库。保管好更新私钥的独立安全备份。换机时应先恢复已有密钥。详细说明见 [Apple 公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)和 [Sparkle 发布文档](https://sparkle-project.org/documentation/publishing/)。
+3. 在干净的本地提交上运行以下命令。签名命令会重新编译完整版，依次签名内置引擎、更新助手、框架、应用和 DMG，并从只读镜像复测。只有 `submit` 会将安装包提交给 Apple。没有命令会自动向 GitHub 发布。
+
+```sh
+make deps
+make release-check
+make update-ui-test
+make release-sign
+# 将 job-XXXXXXXX 换成上一步输出的本地任务名
+python3 -B -u tools/release.py submit --job job-XXXXXXXX
+# 已取得提交编号后如有中断，可单独运行以下命令续办，避免再次上传
+# python3 -B -u tools/release.py resume --job job-XXXXXXXX
+python3 -B tools/release.py verify
+```
+
+4. 确认 Apple 接受了同一份文件、票据已装订、Gatekeeper 接受镜像和应用。工具随后对最终 DMG 签名，生成清单并单独签名，最后复验两个签名。保留 `.build/releases/` 的本地回执。已有同版本产物不会被静默覆盖。
+5. 得到公开发布授权后，在 GitHub 创建对应标签的草稿。将 `dist/notarized/X.Y.Z/` 中的三个文件原样上传。确认附件齐全后发布为 Latest 正式版。不要改名、重新压缩或编辑清单。出现问题时用更高的版本号和构建号发布修复。
+
+| 附件 | 用途 |
+| --- | --- |
+| `MicaRun-X.Y.Z-full-arm64.dmg` | 已签名、公证和装订的完整安装包 |
+| `MicaRun-X.Y.Z-full-arm64.dmg.sha256` | 手动下载后校验文件 |
+| `appcast.xml` | 包含该版安装包签名的已签名清单 |
+
+## 复验
+
+`make update-test` 会在临时目录、随机回环端口和独立应用标识下运行真实的 Sparkle 下载与安装，使用一次性测试密钥。测试覆盖版本比较、缺失和重复附件、错误 Bundle ID、大小不符、清单和 DMG 篡改、取消、忙时等待和重启后的偏好。无需访问发布密钥或创建 GitHub 测试版。
+
+`make update-ui-test` 使用隔离的资料库和模拟的新版信息。可加 `MICARUN_TEST_GITHUB=1` 实际查询公开版。若本机有两版应用与可选的 8 位权重，可运行以下复验。全过程使用临时资料库，无需改动用户数据。
+
+```sh
+python3 -B tools/upgrade_data.py --old /path/to/old/MicaRun.app \
+  --new /path/to/new/MicaRun.app --model /path/to/qwen3-06-8bit
+```

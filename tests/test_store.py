@@ -48,6 +48,41 @@ class ModelLibrary(unittest.TestCase):
         self.assertEqual(matches[-1]["result"], result)
         self.assertFalse(list(self.dest.parent.glob(".install-*")))
 
+    def test_restart_reservation_does_not_cancel_or_steal_work(self):
+        with self.c.condition:
+            job = self.c.submit("before-upgrade", "chat", PROMPT)
+            self.assertFalse(self.c.reserve_restart("new", self.s))
+            self.assertFalse(job.cancel.is_set())
+            self.assertFalse(self.c.paused)
+            self.c.cancel(job.id)
+            self.s.current = {"name": LARGE}
+            self.assertFalse(self.c.reserve_restart("new", self.s))
+            self.s.current = None
+            self.assertFalse(self.c.reserve_restart("", self.s))
+            self.assertTrue(self.c.reserve_restart("new", self.s))
+            self.assertFalse(self.c.reserve_restart("other", self.s))
+            self.c.release_restart("stale")
+            with self.assertRaisesRegex(RunError, "重启"):
+                self.c.submit("during-upgrade", "chat", PROMPT)
+            with self.assertRaisesRegex(RunError, "重启"):
+                self.s.start(LARGE)
+            self.c.release_restart("new")
+            self.assertFalse(self.c.paused)
+            self.c.submit("retry", "chat", PROMPT)
+            self.c.cancel("retry")
+
+    def test_restart_waits_for_busy_lane_without_changing_settings(self):
+        self.c.settings({"idle": 30, "preference": "balanced"})
+        with self.c.condition:
+            self.c.busy["chat"] = object()
+            try:
+                self.assertFalse(self.c.reserve_restart("still-busy", self.s))
+            finally:
+                self.c.busy.clear()
+            self.assertTrue(self.c.reserve_restart("ready", self.s))
+            self.c.release_restart("ready")
+            self.assertEqual(self.c.idle, 30)
+
     def test_publish_rediscovery_and_remove(self):
         self.install()
         self.assertIn(LARGE, self.c.installed)

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import sparkle
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / ".build"
@@ -45,6 +46,7 @@ def notices(dest, site, catalog):
     for name in ["LICENSE", "requirements.lock"]:
         copy(ROOT / name, dest / Path(name).name)
     copy(catalog, dest / "catalog.json")
+    copy(sparkle.SDK / "LICENSE", dest / "Sparkle.txt")
     entries = []
     for pkg in importlib.metadata.distributions(path=[str(site)]):
         meta = pkg.metadata
@@ -84,6 +86,7 @@ def main():
                     fetch_files(model,path,lambda n,t:print(f"\r{n}/{t}",end="",flush=True),threading.Event())
                 print("Verified",model["id"])
         return
+    sparkle.prepare()
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
     target = target / ("offline" if args.offline else "full" if args.full else "") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)
@@ -101,9 +104,15 @@ def main():
         engine = resources / "engine"
         extras = ["-D", "UI_CHECKS", "tools/UICheck.swift"] if args.qa else ["-O"]
         run("swiftc", "-swift-version", "5", "-module-cache-path", cache, "-target",
-            "arm64-apple-macosx14.0", *sorted((ROOT / "app").glob("*.swift")), *extras, "-o", executable)
-        assert plistlib.loads((ROOT / "app/Info.plist").read_bytes())["CFBundleShortVersionString"] == VERSION
-        copy(ROOT / "app/Info.plist", app / "Contents/Info.plist")
+            "arm64-apple-macosx14.0", "-F", sparkle.SDK, "-framework", "Sparkle",
+            "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+            *sorted((ROOT / "app").glob("*.swift")), *extras, "-o", executable)
+        info = plistlib.loads((ROOT / "app/Info.plist").read_bytes())
+        assert info["CFBundleShortVersionString"] == VERSION
+        # The default and --full targets ship the same two models. Keep preloaded editions separate.
+        info[sparkle.EDITION] = "offline" if args.offline else "full"
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+        sparkle.embed(app)
         copy(icons, resources / "MicaRun.icns")
         ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
         shutil.copytree(ROOT / "app/web", resources / "web", ignore=ignore)

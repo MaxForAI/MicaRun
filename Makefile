@@ -9,6 +9,24 @@ endif
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
 .PHONY: routing-test speech-test speech-stream-test speech-latency vox-decoder-test fish-decoder-test playback-test
 .PHONY: elastic-test video-model generation-test offline-five ui-video ui-nine precision-test precision-kernel
+.PHONY: update-catalog-test update-test update-ui-test release-check release-sign
+
+update-catalog-test:
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -parse-as-library -module-cache-path .build/swift-cache app/UpdateCatalog.swift tools/UpdateCatalogCheck.swift -o .build/update-catalog-check
+	.build/update-catalog-check
+
+update-test: update-catalog-test
+	$(PYTHON) -B -u tools/update_test.py
+
+update-ui-test:
+	MICARUN_TEST_UPDATES=1 $(MAKE) ui-test FULL=1 UI_START=--updates
+
+release-check:
+	$(PYTHON) -B tools/release.py doctor
+
+release-sign: test update-test
+	$(PYTHON) -B -u tools/release.py sign
 
 precision-kernel:
 	.build/portable/bin/python3.13 -I -B -u tools/check_precision_kernel.py

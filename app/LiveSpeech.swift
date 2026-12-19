@@ -27,6 +27,7 @@ final class LiveSpeech {
     private var playing = false
     private var ended = false
     private var closed = false
+    var activeForRestart: Bool { !closed && (playing || outstanding > 0) }
     private var probe: Timer?
     private var emptyAt: Double?
     private var change: NSObjectProtocol?

@@ -13,6 +13,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private var window: NSWindow!
     private var web: WKWebView!
     private let bridge = Bridge()
+    #if UI_CHECKS
+    private let updates = AppUpdates(defaults:UserDefaults(suiteName:"app.micarun.uitest.updates")!, fetch:{
+        guard ProcessInfo.processInfo.environment["MICARUN_TEST_GITHUB"] == "1" else {
+            throw URLError(.notConnectedToInternet)
+        }
+        return try await UpdateCatalog.fetch()
+    })
+    #else
+    private let updates = AppUpdates()
+    #endif
     private var media: Media!
     private let resources = Bundle.main.resourceURL!
     private let cache = FileManager.default.temporaryDirectory
@@ -32,10 +42,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         } catch { NSApp.presentError(error); NSApp.terminate(nil); return }
         setupMenu()
         media = Media(cache: cache)
+        updates.deliver = { [weak self] in self?.deliver($0) }
+        updates.sendToEngine = { [weak self] in self?.bridge.send($0) }
+        updates.mediaBusy = { [weak self] in
+            guard let self else { return true }
+            return self.media.busyForRestart || self.window.attachedSheet != nil
+        }
         media.send = { [weak self] msg in self?.deliver(msg) }
         media.push = { [weak self] msg in self?.bridge.send(msg) }
         bridge.receive = { [weak self] item in
             guard let self else { return }
+            if item["event"] as? String == "restartChecked", let ticket = item["ticket"] as? String {
+                self.updates.restartChecked(ticket:ticket, allowed:item["allowed"] as? Bool == true)
+                return
+            }
             if item["kind"] as? String == "tts" || item["event"] as? String == "failed" {
                 self.media.live?.receive(item)
             }
@@ -114,7 +134,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !booted else { bridge.send(["op":"status"]); return }
+        guard !booted else { bridge.send(["op":"status"]); updates.publish(); return }
         booted = true
         do { try bridge.start(at:resources.appendingPathComponent("engine"), cache:cache) }
         catch { deliver(["event":"fatal","message":"内置运行时启动失败，请检查应用是否完整。"]); return }
@@ -127,8 +147,12 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         pressure?.resume()
         if CommandLine.arguments.contains("--models") { deliver(["event":"showModels"]) }
         if CommandLine.arguments.contains("--tts") { deliver(["event":"showSpeech"]) }
+        if CommandLine.arguments.contains("--updates") { deliver(["event":"showUpdates"]) }
         #if UI_CHECKS
+        updates.publish()
         check?.start()
+        #else
+        updates.start()
         #endif
     }
 
@@ -152,6 +176,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
               let op = msg["op"] as? String else { return }
         let id = msg["id"] as? String ?? ""
         switch op {
+        case "checkUpdate": updates.check()
+        case "setAutomaticUpdates":
+            if let value = msg["enabled"] as? Bool { updates.setAutomatic(value) }
+        case "viewRelease": updates.showRelease()
+        case "installUpdate":
+            if let version = msg["version"] as? String, updates.offer?.version.text == version {
+                updates.install()
+            }
+        case "postponeUpdate": updates.postpone()
+        case "cancelUpdate": updates.cancel()
         case "submit":
             if msg["kind"] as? String == "tts", let args = msg["args"] as? Message,
                args["stream"] as? Bool == true, let text = args["text"] as? String {
@@ -279,6 +313,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
+        updates.close()
         pressure?.cancel()
         media?.stopPlaying()
         media?.stopRecording(discard: true)
@@ -288,6 +323,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     @objc func newChat() { deliver(["event":"newChat"]) }
     @objc func preferences() { deliver(["event":"settings"]) }
+    @objc func checkUpdates() {
+        window.makeKeyAndOrderFront(nil)
+        deliver(["event":"showUpdates"])
+        updates.check()
+    }
 
     private func setupMenu() {
         let bar = NSMenu()
@@ -300,6 +340,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         let app = submenu("MicaRun")
         app.addItem(withTitle:"关于 MicaRun", action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent:"")
+        app.addItem(withTitle:"检查更新…", action:#selector(checkUpdates), keyEquivalent:"").target = self
         app.addItem(withTitle:"设置…", action:#selector(preferences), keyEquivalent:",").target = self
         app.addItem(.separator())
         app.addItem(withTitle:"隐藏 MicaRun", action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")

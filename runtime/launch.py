@@ -116,6 +116,12 @@ def main():
                         control.resume()
                     elif op == "settings":
                         save(data, control.settings(msg))
+                    elif op == "reserveRestart":
+                        ticket = msg.get("ticket")
+                        emit({"event": "restartChecked", "ticket": ticket,
+                              "allowed": control.reserve_restart(ticket, store)})
+                    elif op == "releaseRestart":
+                        control.release_restart(msg.get("ticket"))
                     elif op == "status":
                         emit({"event": "state", **control.snapshot()})
                         emit(store.describe())

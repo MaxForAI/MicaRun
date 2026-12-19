@@ -9,6 +9,7 @@ import sys
 from collections import Counter
 
 from python_runtime import ABI, validate, validate_speech_runtime
+import sparkle
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "runtime"))
@@ -35,12 +36,18 @@ def check_macho(file):
 def verify(app):
     subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
     bundle = app / "Contents"
+    sparkle.verify_layout(app)
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    source_info = plistlib.loads((BASE / "app/Info.plist").read_bytes())
+    if info != {**source_info, sparkle.EDITION: info.get(sparkle.EDITION)}:
+        raise ValueError("App version, public key or update policy differs from source")
     engine = bundle / "Resources/engine"
     site = engine / f"python/lib/python{ABI}/site-packages"
     validate(site)
     validate_speech_runtime(site)
     notices = bundle / "Resources/ThirdParty"
+    if not (notices / "Sparkle.txt").is_file():
+        raise ValueError("Sparkle license missing")
     for file in (BASE / "requirements.lock", BASE / "licenses/README.md"):
         if (notices / file.name).read_bytes() != file.read_bytes():
             raise ValueError(f"Rebuild stale package notice: {file.name}")
@@ -66,6 +73,8 @@ def verify(app):
     video = {k:dict(v,bundled=v["bundled"] or k=="fastmetal-1-3b-qad") for k,v in full.items()}
     if registry not in (standard,full,video):
         raise ValueError("Packaged catalog does not match the project registry")
+    if info[sparkle.EDITION] != ("full" if registry == standard else "offline"):
+        raise ValueError("Update channel does not match bundled model inventory")
     print("Edition", "offline with video" if registry == video else "offline" if registry == full else "full")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
@@ -82,6 +91,8 @@ def verify(app):
             raise ValueError("Optional model unexpectedly included")
     needles = [bytes(BASE), bytes(Path.home()) + b"/"]
     for f in bundle.rglob("*"):
+        if f.is_symlink() and f.is_relative_to(app / sparkle.FRAMEWORK):
+            continue  # All framework links were checked against a fixed allowlist.
         if f.is_symlink() or f.name in {".env", ".git", ".venv", "__pycache__", ".DS_Store"}:
             raise ValueError(f"Unexpected file in application: {f}")
         if f.is_file() and not f.is_relative_to(engine / "models"):

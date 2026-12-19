@@ -369,11 +369,52 @@ final class UICheck {
         print("UI optional engines verified")
     }
 
+    func checkUpdates() async throws {
+        try await perform("window.mica.receive({event:'showUpdates'})")
+        try await expect("route==='settings' && $('releaseInfo') && $('updateSwitch') && software.version===version")
+        if try await js("return software.automatic") == "false" {
+            try await perform("$('updateSwitch').click()")
+        }
+        try await expect("$('updateSwitch').getAttribute('aria-checked')==='true'")
+        try await perform("$('updateSwitch').click()")
+        try await expect("!software.automatic && $('updateSwitch').getAttribute('aria-checked')==='false'")
+        try await perform("document.querySelector('[data-action=checkUpdate]').click()")
+        if ProcessInfo.processInfo.environment["MICARUN_TEST_GITHUB"] == "1" {
+            try await expect("['current','ahead','available'].includes(software.phase) && !software.automatic && software.checked>0",tries:160)
+        } else {
+            try await expect("software.phase==='error' && !software.automatic && $('releaseInfo').innerText.includes('离线')")
+        }
+        try await perform("$('updateSwitch').click()")
+        try await expect("software.automatic")
+        try await snap("software-update")
+        try await perform("window.mica.receive({...software,phase:'available',remote:'0.11.1',bytes:544000000,message:''})")
+        try await expect("document.querySelector('.updateBadge') && $('releaseInfo').innerText.includes('更新并重启')")
+        try await expect("!updateBusy()")
+        try await snap("software-available")
+        try await perform("chat.draft='unsaved';document.querySelector('[data-action=installUpdate]').click()")
+        try await expect("$('dialog').open && $('dialog').innerText.includes('保存工作')")
+        try await perform("$('dialog').querySelector('[data-action=close]').click()")
+        try await expect("!$('dialog').open && chat.draft==='unsaved'")
+        try await perform("window.mica.receive({...software,phase:'downloading',progress:37,cancellable:true})")
+        try await expect("document.querySelector('#releaseInfo progress').value===37 && document.querySelector('[data-action=cancelUpdate]')")
+        try await snap("software-download")
+        try await perform("window.mica.receive({...software,phase:'waiting',message:'任务仍在进行，结束后可以重启更新。'})")
+        try await expect("$('releaseInfo').innerText.includes('安装并重启') && document.querySelector('.updateBadge').innerText==='待重启'")
+        try await perform("window.mica.receive({...software,phase:'error',message:'暂时无法连接 GitHub。可以继续离线使用。',cancellable:false})")
+        try await expect("!document.querySelector('.updateBadge') && document.querySelector('[data-action=checkUpdate]') && $('releaseInfo').innerText.includes('离线')")
+    }
+
     func start(){
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_UPDATES"] == "1" {
+                    try await checkUpdates()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if let path = ProcessInfo.processInfo.environment["MICARUN_TEST_IMPORT"] {
                     try await checkAPIImport(path)
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

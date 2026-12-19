@@ -27,6 +27,7 @@ class Controller:
         self.busy = {}
         self.recent = deque(maxlen=1024)
         self.paused = self.stopping = self.releasing = False
+        self.restart_ticket = None
         self.release_before = None
         self.last_release = None
         self.reason = ""
@@ -207,11 +208,28 @@ class Controller:
             job.adaptive = mode == "auto" and job.args["adaptive"]
             job.fixed_tail = mode == "6"
 
+    def reserve_restart(self, ticket, store):
+        """Close admission only if no work would be interrupted by a relaunch."""
+        with self.condition:
+            if (not isinstance(ticket, str) or not ID_PATTERN.fullmatch(ticket)
+                    or self.restart_ticket or self.busy or self.queue or self.releasing
+                    or self.stopping or store.current or store.closing):
+                return False
+            self.restart_ticket = ticket
+            return True
+
+    def release_restart(self, ticket):
+        with self.condition:
+            if self.restart_ticket == ticket:
+                self.restart_ticket = None
+
     def submit(self, task_id, kind, args, background=False, sink=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         with self.condition:
+            if self.restart_ticket:
+                raise RunError("正在重启更新，请稍后重试。")
             self._configure(job)
             job.deep = self.deep
             if self.paused or self.stopping:

@@ -117,6 +117,8 @@ class Store:
                 raise RunError("请选择本机模型目录。")
         c = self.control
         with c.condition:
+            if c.restart_ticket:
+                raise RunError("正在重启更新，请稍后再安装模型。")
             if self.closing or c.paused or c.stopping:
                 raise RunError("请先恢复接单，再安装模型。")
             if self.current:

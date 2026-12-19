@@ -35,7 +35,7 @@ const button = (act,label,ico="",style="control",extra="") =>
 const opt = (id,value,pairs) => `<select aria-label="${esc(id)}" id="${id}">${pairs.map(([v,s])=>`<option value="${esc(v)}" ${v==value?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
 function nav() {
   $("nav").innerHTML=tabs.map((t,i)=>(t==="models"?'<div class="rule"></div>':"")+`<button class="nav ${route===t?"chosen":""}" data-route="${t}">${icon(t,19)}${names[t]}${t==="queue"?'<span id="taskCount"></span>':""}</button>`).join("");
-  $("settingsLink").innerHTML=icon("settings",19)+names.settings;
+  updateBadge();
   $("settingsLink").classList.toggle("chosen",route==="settings");
   $("title").textContent=names[route];
   recent();
@@ -403,7 +403,7 @@ function preferences(){
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
-  panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
+  panel('<div class="heading"><h2>软件更新</h2></div>'+updateBox()+'<h3 class="sectionTitle">推理与内存</h3><div class="box controls">'+
     field("模型闲置释放","文本模型按此时间卸载。流式语音最多保留 30 秒，内存紧张时提前卸载。选择「每次用完」可关闭复用。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
     field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
@@ -502,6 +502,7 @@ const actions={
   export:()=>post("export",{id:speech.task.id}),goTts:()=>selectModel("tts",voiceMac),
   use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   ...profileActions,
+  ...updateActions,
   ...modelActions,
   ...apiActions,
   ...videoActions,
@@ -517,6 +518,8 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="softwareUpdate")return receiveUpdate(e);
+  if(type==="showUpdates")return go("settings");
   if(type==="videoFile"){
     if(film.task)film.task.frames=[];
     Object.assign(film,{file:e,task:null,voice:null,tab:"frames",query:""});
