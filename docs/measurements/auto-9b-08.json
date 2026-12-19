@@ -1,0 +1,123 @@
+{
+  "model": "qwen35-9b-8bit",
+  "privateCap": 8377108928,
+  "admission": {
+    "8": 12373196800,
+    "6": 9537935111,
+    "4": 7523568064,
+    "3": 6516384465
+  },
+  "voiceReserve": 786432000,
+  "elapsedMs": 20042,
+  "conversion": {
+    "event": "done",
+    "id": "auto-883b8c06585a4d68a7f48842af57b224",
+    "kind": "quantize",
+    "model": "qwen35-9b-8bit",
+    "bits": 4,
+    "bytes": 5064963970,
+    "resumed": 0,
+    "useAuto": true,
+    "elapsedMs": 14629,
+    "peakBytes": 7602176,
+    "projections": 250
+  },
+  "events": [
+    {
+      "id": "request",
+      "event": "queued",
+      "kind": "chat"
+    },
+    {
+      "id": "also",
+      "event": "queued",
+      "kind": "chat"
+    },
+    {
+      "id": "auto-883b8c06585a4d68a7f48842af57b224",
+      "event": "queued",
+      "kind": "quantize",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "auto-883b8c06585a4d68a7f48842af57b224",
+      "event": "started",
+      "kind": "quantize",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "auto-883b8c06585a4d68a7f48842af57b224",
+      "event": "done",
+      "kind": "quantize",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "request",
+      "event": "started",
+      "kind": "chat",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "request",
+      "event": "done",
+      "kind": "chat",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "also",
+      "event": "started",
+      "kind": "chat",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    },
+    {
+      "id": "also",
+      "event": "done",
+      "kind": "chat",
+      "bits": 4,
+      "model": "qwen35-9b-8bit"
+    }
+  ],
+  "answers": [
+    {
+      "text": "北京",
+      "bits": 4,
+      "cold": true,
+      "tokens": 2
+    },
+    {
+      "text": "北京",
+      "bits": 4,
+      "cold": false,
+      "tokens": 2
+    }
+  ],
+  "exited": true,
+  "stream": {
+    "signal": "private warning",
+    "delayMs": 3343,
+    "heldDuringWarning": true,
+    "sameProcessFirst": true,
+    "tokens": 210,
+    "conversion": {
+      "event": "done",
+      "id": "auto-d222762a18a244e4bf8fa35acc8643d5",
+      "kind": "quantize",
+      "model": "qwen35-9b-8bit",
+      "bits": 4,
+      "bytes": 5064963970,
+      "resumed": 0,
+      "useAuto": true,
+      "elapsedMs": 20832,
+      "peakBytes": 7602176,
+      "projections": 250
+    },
+    "nextBits": 4,
+    "text": "北京"
+  }
+}

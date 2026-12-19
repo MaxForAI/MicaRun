@@ -1,0 +1,60 @@
+{
+  "chip": "Apple M3 Pro",
+  "model": "qwen35-9b-8bit",
+  "native": 8,
+  "requested": 4,
+  "prepared": {
+    "event": "done",
+    "id": "pack-a954dd2a153e41a0a97e6b3dd195bade",
+    "kind": "quantize",
+    "model": "qwen35-9b-8bit",
+    "bits": 4,
+    "bytes": 5064963970,
+    "resumed": 0,
+    "useAuto": true,
+    "elapsedMs": 11396,
+    "peakBytes": 7602176,
+    "projections": 250
+  },
+  "before": 10220003152,
+  "manualUnchanged": true,
+  "signal": "test warning",
+  "ipDenied": true,
+  "shift": {
+    "at": 3,
+    "layers": [
+      13,
+      15,
+      23,
+      24,
+      25,
+      27,
+      28,
+      29
+    ],
+    "layerCount": 32,
+    "bits": 4,
+    "baseBits": 8,
+    "scope": "mlp",
+    "level": 1,
+    "before": 9514920458,
+    "after": 8910940682,
+    "elapsedMs": 130
+  },
+  "reduced": 9728957784,
+  "reloaded": 5792240440,
+  "cursor": 45,
+  "replayToTextMs": 5546,
+  "oldExited": true,
+  "streamCharacters": 336,
+  "tokens": 220,
+  "reloads": [
+    {
+      "model": "qwen35-9b-8bit",
+      "beforeBits": 8,
+      "afterBits": 4,
+      "cursor": 45
+    }
+  ],
+  "nextNative": true
+}
