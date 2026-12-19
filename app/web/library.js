@@ -112,7 +112,15 @@ function installedRow(m){
   const loaded=m&&actualPrecision(m);
   const tool={chat:"用于对话",asr:"开始转写",tts:"开始朗读",generate:"生成短片"}[kind];
   const type={chat:"对话",asr:"语音转写",tts:"语音合成",generate:"视频生成"}[kind];
-  const meta=system?"语音合成 · 使用本机声音":`${type} · ${m.localOnly?"混合":"原始"} ${m.bits} 位 · ${mb(m.bytes)}${m.bundled?" · 内置":""}`;
+  let meta="语音合成 · 使用本机声音";
+  if(m){
+    const versions=packInfo(id).versions;
+    const copies=Object.keys(versions).sort((a,b)=>Number(b)-Number(a));
+    const total=copies.reduce((sum,v)=>sum+versions[v],m.bytes);
+    const list=kind==="asr"?copies.map(v=>bitsLabel(m,v)).join("、"):copies.join("、")+" 位";
+    const details=copies.length?"副本 "+list+" · 共 "+mb(total):mb(m.bytes);
+    meta=type+" · "+(m.localOnly?"混合":"原始")+" "+m.bits+" 位 · "+details+(m.bundled?" · 内置":"");
+  }
   const picker=system?'<span class="systemPrecision" title="精度由 macOS 决定">系统管理</span>':precisionPicker(m,!!q);
   const status=loaded?`<span class="loaded"><i class="dot"></i>${esc(loaded)}</span>`:"";
   const more=system?'<span class="moreSpace"></span>':button("modelInfo","","info","infoButton",

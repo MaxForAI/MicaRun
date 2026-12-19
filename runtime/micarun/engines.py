@@ -145,7 +145,8 @@ class Chat:
         task.work_started = task.work_started or started
         if cold:
             self.unload()
-            emit("stage", label="校验并加载模型")
+            loading = (f"切换至 {task.bits} 位，正在校验并加载" if task.reloads else "校验并加载模型")
+            emit("stage", label=loading)
             if not valid(model, path, cancel=TaskInterrupt(task)):
                 if model.get("derived"):
                     raise RunError("本地量化副本校验失败。请切换到原始精度或移除后重新生成。")
@@ -167,7 +168,8 @@ class Chat:
             self.bits = task.bits
             if ready.get("initial"):
                 self.precision = dict(ready["initial"],level=task.target)
-        emit("stage", label="生成中", model=self.model)
+        rebuilding = bool(task.prefix)
+        emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
         task.sent_target = task.target
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive)
@@ -188,6 +190,9 @@ class Chat:
                 task.prefix.append(event["token"])
                 task.cursor = len(task.prefix)
                 if event["text"]:
+                    if rebuilding:
+                        emit("stage", label="生成中", model=self.model)
+                        rebuilding = False
                     task.first = task.first or time.monotonic()
                     task.pieces.append(event["text"])
                     emit("delta", text=event["text"])
@@ -196,6 +201,7 @@ class Chat:
                 self.active_bytes = event["after"]
                 self.precision = event
                 task.transitions.append(event)
+                rebuilding = True
                 emit("stage", label="已按内存调整精度，重建上下文", precision=event)
             elif event["event"] == "done":
                 tail = event.pop("tail")

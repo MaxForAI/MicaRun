@@ -2,6 +2,8 @@
 from pathlib import Path
 import argparse
 import json
+import subprocess
+import sys
 import tempfile
 import time
 
@@ -14,7 +16,7 @@ from micarun.machine import Mac
 from micarun.elastic import NINE
 
 
-def run(root, source, out, home, bits):
+def run(root, source, out, home, bits, offline=False):
     name=source.name
     row=read_catalog(root/"catalog.json")[name]
     native=row["bits"]
@@ -49,7 +51,7 @@ def run(root, source, out, home, bits):
         start=b.state(warmBits=native)
         first=start["workers"]["chat"]
         report=dict(chip=machine.chip,model=name,native=native,requested=bits,prepared=result,
-                    before=machine.footprint(first),manualUnchanged=True,signal="test warning")
+                    before=machine.footprint(first),manualUnchanged=True,signal="test warning",ipDenied=offline)
         print("native footprint",report["before"],flush=True)
         b.send("pressure",level="warning")
         shift=b.wait(lambda e:e["event"]=="stage" and e.get("precision"),60)
@@ -96,6 +98,17 @@ if __name__=="__main__":
     parser.add_argument("output",type=Path)
     parser.add_argument("--bits",type=int,required=True)
     parser.add_argument("--engine",type=Path,default=DEFAULT)
+    parser.add_argument("--offline",action="store_true",help="Deny IP connections to the entire process tree")
+    parser.add_argument("--verify-offline",action="store_true",help=argparse.SUPPRESS)
     a=parser.parse_args()
+    if a.offline:
+        from offline_test import PROFILE
+        subprocess.run(["/usr/bin/sandbox-exec","-p",PROFILE,sys.executable,"-B","-u",
+                        str(Path(__file__).resolve()),str(a.source),str(a.output),"--bits",str(a.bits),
+                        "--engine",str(a.engine),"--verify-offline"],check=True)
+        raise SystemExit
+    if a.verify_offline:
+        from offline_test import verify_denial
+        verify_denial()
     with tempfile.TemporaryDirectory(prefix="active-copy-",dir=BASE/".build") as tmp:
-        run(a.engine.resolve(),a.source.resolve(),a.output,Path(tmp),a.bits)
+        run(a.engine.resolve(),a.source.resolve(),a.output,Path(tmp),a.bits,a.verify_offline)

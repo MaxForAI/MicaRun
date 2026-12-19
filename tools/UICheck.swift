@@ -56,6 +56,7 @@ final class UICheck {
         try await expect("document.querySelector('[data-progress=qwen35-9b-8bit] .track i')?.style.width !== '0%' && !$('toast').classList.contains('show')")
         try await snap("quantizing-9b")
         try await expect("state.precisionLibrary['qwen35-9b-8bit'].versions['4']>0 && $('precision-qwen35-9b-8bit').value==='4' && !$('toast').classList.contains('show')",tries:1800)
+        try await expect("$('precision-qwen35-9b-8bit').closest('.installedRow').querySelector('.modelName small').innerText.includes('副本 4 位 · 共 15.52 GB')")
         try await snap("models-9b")
         try await perform("document.querySelector('[data-action=modelInfo][data-id=qwen35-9b-8bit]').click()")
         try await expect("$('dialog').open && document.querySelector('[data-action=askDropPrecision][data-bits=\"4\"]')")
@@ -70,11 +71,32 @@ final class UICheck {
         try await snap("auto-loaded")
     }
 
+    func removeNine() async throws {
+        // The test build routes this operation to its private QA-data folder.
+        try await perform("document.querySelector('[data-action=modelInfo][data-id=qwen35-9b-8bit]').click()")
+        try await expect("$('dialog').open && $('dialog').querySelector('[data-action=remove]').disabled")
+        try await perform("$('dialog').querySelector('[data-action=askDropPrecision]').click()")
+        try await expect("$('dialog').innerText.includes('移除 4 位副本')")
+        try await perform("$('dialog').querySelector('[data-action=dropPrecision]').click()")
+        try await expect("!state.precisionLibrary['qwen35-9b-8bit'].versions['4'] && state.installed.includes('qwen35-9b-8bit')")
+        try await perform("document.querySelector('[data-action=modelInfo][data-id=qwen35-9b-8bit]').click();$('dialog').querySelector('[data-action=remove]').click()")
+        try await expect("$('dialog').innerText.includes('移除 Qwen3.5 9B')")
+        try await perform("$('dialog').querySelector('[data-action=confirmRemove]').click()")
+        try await expect("!state.installed.includes('qwen35-9b-8bit') && $('plan-qwen35-9b-8bit') && !state.workers.chat && !$('toast').classList.contains('show')")
+        print("UI 9B copy and source removed from isolated storage")
+    }
+
     func start(){
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                if CommandLine.arguments.contains("--models") {
+                    try await expect("route==='models' && $('precision-'+starter) && $('plan-qwen35-9b-8bit')")
+                    try await expect("!profile.current && profile.sample?.tps>0 && profile.recommended",tries:180)
+                    try await snap("launch-models")
+                    try await perform("go('chat')")
+                }
                 try await expect("$('model').options.length>=2 && $('model').value==='auto'")
                 try await expect("!profile.current && profile.sample?.tps>0 && profile.first && profile.recommended && $('recommend').innerText.includes('实测')",tries:180)
                 print("PROFILE", try await js("return JSON.stringify(profile)"))
@@ -134,9 +156,10 @@ final class UICheck {
                 try await perform("document.querySelector('[data-action=modelInfo][data-id='+starter+']').click()")
                 try await expect("$('dialog').open && $('dialog').innerText.includes('源文件') && document.querySelector('[data-action=askDropPrecision]')")
                 try await expect("!$('toast').classList.contains('show')")
+                try await expect("$('precision-'+starter).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本 3 位')")
                 try await snap("local-copies")
                 try await perform("document.querySelector('[data-action=askDropPrecision]').click();document.querySelector('[data-action=dropPrecision]').click()")
-                try await expect("!state.precisionLibrary[starter].versions['3'] && $('precision-'+starter).value==='auto'")
+                try await expect("!state.precisionLibrary[starter].versions['3'] && $('precision-'+starter).value==='auto' && !$('precision-'+starter).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本')")
                 try await perform("document.querySelector('[data-action=hardware]').click()")
                 try await expect("$('dialog').open && $('dialog').innerText.includes('MLX 峰值')")
                 try await expect("!$('toast').classList.contains('show')")
@@ -250,6 +273,9 @@ final class UICheck {
                 try await expect("getComputedStyle($('settingsLink')).color===getComputedStyle(document.body).color && !matchMedia('(prefers-color-scheme:dark)').matches")
                 try await snap("compact-models")
                 try await expect("document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_NINE"] != nil {
+                    try await removeNine()
+                }
                 try await perform("go('api')")
                 try await snap("compact-api")
                 try await perform("film.tab='frames';go('video')")

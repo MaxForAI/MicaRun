@@ -26,7 +26,7 @@ offline-five:
 	$(PYTHON) -B -u tools/offline_test.py --pack "$(VIDEO_PACK)"
 
 ui-nine:
-	MICARUN_TEST_NINE="$(CURDIR)/.build/precision-sources/qwen35-9b-8bit" $(MAKE) ui-test FULL=1
+	MICARUN_TEST_NINE="$(CURDIR)/.build/precision-sources/qwen35-9b-8bit" $(MAKE) ui-test FULL=1 UI_START=--models
 
 ui-video:
 	MICARUN_TEST_MOTION="$(VIDEO_PACK)" $(MAKE) ui-test FULL=1
@@ -114,7 +114,7 @@ ui-test:
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -parse-as-library -O -module-cache-path .build/swift-cache tools/MakeClip.swift -o .build/make-clip
 	@set -e; out=$$(mktemp -d "$$PWD/.build/ui.XXXXXXXX"); \
 	 .build/make-clip "$$out"; \
-	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_CLIP="$$out/演示 01.mov" .build/desktop-check/$(UI_VARIANT)MicaRun.app/Contents/MacOS/MicaRun; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_CLIP="$$out/演示 01.mov" .build/desktop-check/$(UI_VARIANT)MicaRun.app/Contents/MacOS/MicaRun $(UI_START); \
 	 grep -qx PASS "$$out/result.txt"; echo "Screenshots: $$out"
 
 check: test

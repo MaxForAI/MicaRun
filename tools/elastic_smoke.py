@@ -18,6 +18,14 @@ def verify_stream(b, result):
     events = [e for e in b.events if e.get("id") == result["id"]]
     assert sum(e["event"] == "started" for e in events) == 1
     assert sum(e["event"] == "done" for e in events) == 1
+    # A stage can span a slow reload. After the first visible fragment
+    # arrives, the user should no longer see a stale loading status.
+    stage = None
+    for event in events:
+        if event["event"] == "stage":
+            stage = event["label"]
+        elif event["event"] == "delta" and event["text"]:
+            assert stage == "生成中", (result["id"], stage)
     chunks = "".join(e["text"] for e in events if e["event"]=="delta")
     assert result["text"] == chunks and "\ufffd" not in chunks and chunks.strip()
     return len(chunks)
