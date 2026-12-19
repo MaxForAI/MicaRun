@@ -1,5 +1,7 @@
 "use strict";
 const glyphs = {
+ chevrons:'M7 9l5-5 5 5M7 15l5 5 5-5',
+ quantize:'M4 5h6M14 5h6M4 12h10M18 12h2M4 19h2M10 19h10M10 3v4h4V3zM14 10v4h4v-4zM6 17v4h4v-4z',
  generate:'M3 9h18v10a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M3 9l-1-4 18-3 1 4-18 3M7 4l4 3M14 3l4 3M10 12l5 3-5 3z',
  video:'M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z M10 9l5 3-5 3z M7 4v16 M17 4v16 M3 9h4M3 15h4M17 9h4M17 15h4',
  chat:'M7 4h10a4 4 0 014 4v7a4 4 0 01-4 4H9l-6 3V8a4 4 0 014-4z M8 10h8M8 14h5',
@@ -30,21 +32,4 @@ const glyphs = {
 };
 function icon(name, size=18) {
   return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(glyphs[name]||glyphs.info)+'"/></svg>';
-}
-function waveArt() {
-  const curves=[];
-  // Two crossing ribbons, drawn at CSS resolution by WebKit.
-  for(let j=0;j<2;j++) for(let k=0;k<37;k++){
-    const t=k/36;
-    const y=77+t*3;
-    const path=j ?
-      `M 5 81 C 103 82 110 ${126-72*t} 174 ${104-58*t} S 259 ${-2+126*t} 327 ${44+58*t} S 408 81 475 81` :
-      `M 5 ${y} C 87 78 130 ${-41+148*t} 198 ${47+60*t} S 313 ${156-133*t} 365 ${95-41*t} S 433 78 475 78`;
-    curves.push(`<path d="${path}" stroke="url(#silk${j})" stroke-width="1.35" opacity="${.46+.5*Math.abs(t-.5)}"/>`);
-  }
-  return `<svg viewBox="0 0 480 146" class="silk" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="silk0"><stop stop-color="#7166ff" stop-opacity="0"/><stop offset=".24" stop-color="#5942f6"/><stop offset=".5" stop-color="#9074fb"/><stop offset=".68" stop-color="#628efa"/><stop offset="1" stop-color="#5ed7e5" stop-opacity="0"/></linearGradient>
-      <linearGradient id="silk1"><stop stop-color="#8c52f8" stop-opacity="0"/><stop offset=".31" stop-color="#ae73fa"/><stop offset=".56" stop-color="#9f81f7"/><stop offset=".76" stop-color="#43bad6"/><stop offset="1" stop-color="#35b3de" stop-opacity="0"/></linearGradient>
-    </defs>${curves.join('')}</svg>`;
 }

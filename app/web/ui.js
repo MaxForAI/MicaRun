@@ -5,7 +5,7 @@ const key = () => crypto.randomUUID().replaceAll("-", "");
 const post = (op, fields={}) => window.webkit.messageHandlers.native.postMessage({op,...fields});
 const mb = b => b == null ? "—" : b > 1e9 ? (b/1e9).toFixed(2)+" GB" : Math.round(b/1e6)+" MB";
 const GiB = b => b ? Math.round(b/1073741824)+" GB" : "—";
-const names = {chat:"本地对话",asr:"语音转写",tts:"语音合成",video:"视频分析",generate:"视频生成",models:"模型库",queue:"运行状态",settings:"设置",api:"本地 API"};
+const names = {quantize:"本地量化",chat:"本地对话",asr:"语音转写",tts:"语音合成",video:"视频分析",generate:"视频生成",models:"模型库",queue:"运行状态",settings:"设置",api:"本地 API"};
 const prompts = [
   ["note","提炼要点","请总结下面的内容，列出三个要点。\n\n"],
   ["translate","中英互译","请将下面的文字翻译成自然、简洁的英文，只返回译文。\n\n"],
@@ -86,7 +86,7 @@ function format(text){
   }).join("");
 }
 function chatView(){
-  const choices=[["auto","自动选择"],...models.filter(m=>state.installed.includes(m.id)&&m.kind==="chat").map(m=>[m.id,m.title+" · "+m.bits+" bit"])];
+  const choices=[["auto","自动选择"],...models.filter(m=>state.installed.includes(m.id)&&m.kind==="chat").map(m=>[m.id,choiceLabel(m)])];
   if(!choices.some(x=>x[0]===chat.selected)) choices.push([chat.selected,modelLabel(chat.selected)+" · 未安装"]);
   $("page").innerHTML=`<div class="conversation" id="conversation"><div id="messages" class="inner"></div></div>
    <div class="composewrap inner"><div class="composer">
@@ -111,7 +111,7 @@ function drawHistory(){
   const empty=!chat.history.length;
   $("conversation").classList.toggle("empty",empty);
   $("messages").innerHTML=empty?`<div class="welcome">
-      ${waveArt()}<h2>今天想聊点什么？</h2>
+      <img class="welcomeMark" src="mark.svg" width="56" height="56" alt=""><h2>今天想聊点什么？</h2>
       <p><span class="dot"></span>本地推理 <b>·</b> <span id="helloModel"></span></p>
       <div id="recommend" aria-live="polite"></div>
       <div class="prompts">${prompts.map(([g,l],i)=>button("prompt",l,g,"prompt",'data-preset="'+i+'"')).join("")}</div></div>`:
@@ -123,7 +123,8 @@ function drawHistory(){
 }
 function answer(t,i){
   let status=t.error || (t.status==="cancelled"?"本次生成已取消":t.label);
-  if(t.status==="done") status=`${modelLabel(t.model)} · ${t.tokens} tokens · ${t.tps} tok/s · 首字 ${t.visibleMs??"—"} ms${t.finish==="length"?" · 已达输出上限":""}`;
+  if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} tok/s · 首字 ${t.visibleMs??"—"} ms${t.finish==="length"?" · 已达输出上限":""}`;
+  if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?" · 极简档":" · 轻量档"):" · 混合精度";
   if(t.status==="done" && t.transitions?.length) status+=" · 动态精度 "+t.transitions.length+" 次";
   if(t.status==="done" && t.resumed) status+=" · 已恢复 "+t.resumed+" 次";
   return `<div class="copytext">${format(t.text||"")}${running(t)?'<span class="cursor"></span>':""}</div>
@@ -150,7 +151,7 @@ function syncComposer(){
   if($("helloModel")) $("helloModel").textContent=chat.selected==="auto"?
       (profile.first&&state.installed.includes(starter)?modelLabel(starter):
        state.warm&&state.preference==="balanced"&&!modelBy(state.warm)?.manualOnly?
-       modelLabel(state.warm):autoLabel()):modelLabel(chat.selected);
+       modelLabel(state.warm,state.warmBits):autoLabel()):modelBy(chat.selected)?choiceLabel(modelBy(chat.selected)):chat.selected;
   if(chat.selected!=="auto"&&!state.installed.includes(chat.selected)&&!active) {
     $("send").disabled=true;
     $("send").title="模型不可用，请在菜单中重新选择";
@@ -206,7 +207,7 @@ function transcribe(){
       <div class="spacer"></div>
       ${busy?button("cancel","取消转写","stop","control",'data-id="'+a.id+'"'):button("transcribe","开始转写","asr","primary",!r.file||recording||requesting||state.paused?"disabled":"")}
    </div>
-   <div class="box result"><div class="row"><strong>转写结果</strong><div class="spacer"></div>${a?.text?button("copyAsr","复制","copy","flat")+button("asrSRT","导出 SRT","download","flat")+button("askAsr","发到对话","chat","flat"):""}</div>
+   <div class="box result"><div class="row"><strong>转写结果</strong>${a?.bits?`<small>${esc(modelLabel(a.model,a.bits))}</small>`:""}<div class="spacer"></div>${a?.text?button("copyAsr","复制","copy","flat")+button("asrSRT","导出 SRT","download","flat")+button("askAsr","发到对话","chat","flat"):""}</div>
      <div class="copytext ${a?.text?"":"muted"}">${esc(a?.text||a?.error||(busy?a.label:a?.status==="cancelled"?"已取消":"识别完成后，文字会显示在这里。"))}</div>
    </div>`);
   $("language").onchange=e=>r.language=e.target.value;
@@ -246,15 +247,15 @@ const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先
 function preferences(){
   if($("preference")) $("preference").onchange=e=>post("settings",{preference:e.target.value});
   if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value!=="off",deep:e.target.value==="deep"});
-  if($("adjustPinned")) $("adjustPinned").onchange=e=>post("settings",{adjustPinned:e.target.checked});
+
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
     field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
-    field("对话动态精度","内存紧张时调整部分层，恢复后再升档。可能影响回答。支持 4B、0.6B 8 位和 P14。0.6B 4 位仅在优先释放内存时调节。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","保守调节"],["deep","优先释放内存"],["off","保持原精度"]]))+
-    field("手动选定模型也可调节","适用于桌面端的 4B 和 0.6B。P14 始终跟随上面的设置。",'<label><input type="checkbox" id="adjustPinned" '+(state.adjustPinned?"checked":"")+'>允许调节</label>')+
+    field("默认推理精度","用于尚未单独设置的对话模型。Auto 在内存紧张时可切换精度，回答可能变化。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
+    field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
     field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
     field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音视频，已保存的文件不受影响。","")+
@@ -298,7 +299,7 @@ function updateQueue(){
     const live=running(t)||!!t.stage;
     const detail=live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:"已完成",cancelled:"已取消"}[t.status]||"已结束");
     return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+"</small>",
-      esc(detail)+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(t.choice):"")+(t.model&&t.kind==="chat"?" · "+esc(modelLabel(t.model)):""),
+      esc(detail)+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(t.choice):"")+(t.model&&["chat","asr","quantize"].includes(t.kind)?" · "+esc(modelLabel(t.model,t.bits)):""),
       live?button("cancel","取消","x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
     }).join(""):'<div class="none">'+icon("queue",26)+'<p>还没有任务</p></div>';
 }
@@ -363,6 +364,12 @@ function receive(e){
     Object.assign(film,{file:e,task:null,voice:null,tab:"frames",query:""});
     go("video");return;
   }
+  if(type==="precisionSaved"){
+    const model=modelBy(e.model);
+    if(model)toast(model.title+" · "+modeTitle(model,e.mode)+"，下次任务生效");
+    return;
+  }
+  if(type==="precisionRemoved")return toast("已移除本地副本，源文件已保留");
   if(type==="profile")return receiveProfile(e);
   if(type==="api")return receiveAPI(e);
   if(type==="store"||type==="progress")return receiveStore(e);
@@ -378,16 +385,21 @@ function receive(e){
     post("status");shell();return;
   }
   if(type==="state"){
+    const modesChanged=JSON.stringify(state.precisionLibrary)!==JSON.stringify(e.precisionLibrary) || state.adaptive!==e.adaptive;
     const changed=state.paused!==e.paused || state.installed.join()!==e.installed.join();
-    const modelChanged=state.warm!==e.warm;
+    const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
+    const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
-    if(changed && route==="chat")chatView();
+    if((changed||modesChanged) && route==="chat")chatView();
     if(changed && route==="asr")transcribe();
-    if((changed||modelChanged) && route==="models")library();
+    if(route==="models"){
+      if(changed||modelChanged)library();
+      syncLibraryProgress();
+    }
     if(changed && route==="api")apiView();
     if(changed && route==="video")videoView();
-    if(changed && route==="generate")motionView();
+    if((changed||modesChanged) && route==="generate")motionView();
     if(changed && route==="tts")syncSpeech();
     shell();return;
   }
@@ -436,8 +448,12 @@ function receive(e){
       }
     }
   }
-  if(type==="started"){task.choice=e.choice;task.model=e.model;task.label="正在启动";}
+  if(type==="started"){task.choice=e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
   if(type==="stage")task.label=e.label;
+  if(task.kind==="quantize"){
+    if(type==="done")toast(modelLabel(e.model,e.bits)+" 已生成 · "+mb(e.bytes)+(e.useAuto?" · Auto 已启用":" · 下次任务生效"));
+    if(type==="cancelled")toast("已取消量化，源文件未改变");
+  }
   if(type==="failed"){task.error=e.message;toast(e.message);}
   if(task.kind==="video"||task.fromVideo)movieEvent(task,e);
   if(task.kind==="generate")motionEvent(task,e);

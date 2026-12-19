@@ -1,15 +1,36 @@
 "use strict";
 let storeState={items:{}, transfer:null, error:"", failed:""};
-function modelLabel(id) {
-  const model=modelBy(id);
-  if(!model) return id||"";
-  return model.title+(model.kind==="chat"?" · "+model.bits+" bit":"");
+const packInfo = id=>state.precisionLibrary?.[id]||{choices:[],versions:{},estimates:{},damaged:[]};
+function selectedMode(m){
+  return packInfo(m.id).mode || (m.kind==="chat" && state.adaptive===false ?
+    (m.localOnly?"source":String(m.bits)) : "auto");
+}
+function bitsLabel(m, bits){
+  if(m.localOnly)return ({source:"完整",light:"轻量",compact:"极简"})[bits]||"2–4 位";
+  if(m.kind==="generate")return String(bits)==="6"?"末步局部 6 位":"8 位";
+  if(m.kind==="asr" && String(bits)!=="16")return `Q${bits}_0`;
+  return bits+" 位";
+}
+function modelLabel(id,actual){
+  const m=modelBy(id);
+  if(!m)return id||"";
+  const mode=selectedMode(m);
+  const bits=actual!=null?(actual||m.bits):(mode==="auto"?m.bits:mode);
+  return m.title+" · "+bitsLabel(m,bits);
+}
+function choiceLabel(m){
+  const mode=selectedMode(m);
+  let prefix=m.title;
+  if(m.title==="Qwen3 0.6B" && models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
+    prefix+=`（源 ${m.bits} 位）`;
+  }
+  return prefix+" · "+(mode==="auto"?"Auto":bitsLabel(m,mode));
 }
 function autoLabel(){
   const available=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
   if(!ready)return "准备中";
   if(!available.length)return "暂无可用模型";
-  return available.length>1?"按内存和偏好自动选择":modelLabel(available[0].id);
+  return available.length>1?"自动选择模型":choiceLabel(available[0]);
 }
 function receiveStore(e){
   if(e.event==="progress"){
@@ -39,59 +60,195 @@ function refreshProgress(){
   $("installProgress").style.width=percent+"%";
   $("installBytes").textContent=percent>=100?"正在校验文件…":mb(f.bytes)+" / "+mb(f.total)+" · "+percent+"%";
 }
+function modeTitle(m,mode){
+  const info=packInfo(m.id);
+  if(mode==="auto")return "Auto · 自动";
+  const title=bitsLabel(m,mode);
+  if(info.damaged.includes(mode))return title+" · 需检查";
+  if(info.versions[mode])return title+" · 本地";
+  if(info.estimates[mode])return title+" · 生成…";
+  if(m.localOnly||m.kind==="generate")return title;
+  return title+" · 原始";
+}
+function precisionPicker(m,locked=false){
+  const info=packInfo(m.id),current=selectedMode(m);
+  const choices=info.choices.map(v=>`<option value="${v}" ${current===v?"selected":""}
+    ${info.damaged.includes(v)||state.paused&&info.estimates[v]&&!info.versions[v]?"disabled":""}>${esc(modeTitle(m,v))}</option>`);
+  return `<div class="precisionPicker"><select aria-label="${esc(m.title)} 源 ${esc(m.bits)} 位推理精度"
+      id="precision-${m.id}" data-precision="${m.id}" ${locked||!info.choices.length?"disabled":""}>${choices.join("")}</select>
+      ${icon("chevrons",14)}</div>`;
+}
+function actualPrecision(m){
+  const job=state.tasks.find(j=>j.kind===m.kind&&j.running&&(j.model===m.id||j.kind==="asr"));
+  if(m.kind==="chat"&&state.warm===m.id){
+    const p=state.precision;
+    const value=p?.level?(p.scope==="experts"?bitsLabel(m,p.level===2?"compact":"light"):`${state.warmBits} / ${p.bits} 位混合`):
+      bitsLabel(m,m.localOnly?"source":state.warmBits||m.bits);
+    return (job?"推理中":"已加载")+" · "+value;
+  }
+  if(job&&m.kind!=="chat")return "运行中 · "+bitsLabel(m,job.finalBits||job.bits||m.bits);
+  return "";
+}
+function modelTile(kind){
+  return `<span class="modelTile ${kind}">${icon(kind==="chat"?"models":kind,19)}</span>`;
+}
+function installedRow(m){
+  const system=!m,kind=m?.kind||"tts",id=m?.id||"system";
+  const title=m?.title||"macOS 系统语音";
+  const attr=`data-id="${id}"`;
+  const q=state.tasks.find(t=>t.kind==="quantize"&&t.model===id);
+  const loaded=m&&actualPrecision(m);
+  const tool={chat:"用于对话",asr:"开始转写",tts:"开始朗读",generate:"生成短片"}[kind];
+  const type={chat:"对话",asr:"语音转写",tts:"语音合成",generate:"视频生成"}[kind];
+  const meta=system?"语音合成 · 使用本机声音":`${type} · ${m.localOnly?"混合":"原始"} ${m.bits} 位 · ${mb(m.bytes)}${m.bundled?" · 内置":""}`;
+  const picker=system?'<span class="systemPrecision" title="精度由 macOS 决定">系统管理</span>':precisionPicker(m,!!q);
+  const status=loaded?`<span class="loaded"><i class="dot"></i>${esc(loaded)}</span>`:"";
+  const more=system?'<span class="moreSpace"></span>':button("modelInfo","","info","infoButton",
+      attr+` title="管理精度和文件" aria-label="管理 ${esc(title)} 的精度和文件"`);
+  const progress=q?`<div class="quantProgress" data-progress="${id}" role="status">
+     <span>${esc(q.stage)}</span><div class="track"><i style="width:${q.percent}%"></i></div>
+     ${button("cancel","取消","","flat",`data-id="${q.id}"`)}</div>`:"";
+  return `<div class="modelUnit"><div class="installedRow">
+      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${esc(title)}</strong>${status}</div><small>${esc(meta)}</small></div></div>
+      ${picker}<div class="model-actions">${button(system?"goTts":"use",tool,"","useModel",attr)}${more}</div>
+    </div>${progress}</div>`;
+}
 function modelRow(m){
-  const name=m.id, readyHere=state.installed.includes(name), audio=m.kind==="asr", motion=m.kind==="generate";
-  const managed=storeState.items[name]==="managed", attr='data-id="'+name+'"';
+  const name=m.id, audio=m.kind==="asr", motion=m.kind==="generate";
+  const managed=storeState.items[name]==="managed", attr=`data-id="${name}"`;
   const active=storeState.transfer?.name===name;
   const unavailable=storeState.transfer||state.paused||!ready;
-  let detail=(motion?"视频生成 · MLX · 8 bit DiT":audio?"语音转写 · CPU · 多语种":"对话 · MLX · "+m.bits+" bit")+" · "+mb(m.bytes);
+  let detail=(motion?"视频生成 · 8 位 · 含文字编码与视频解码":audio?"语音转写 · 多语种":
+    m.localOnly?"对话 · 2–4 位混合 · 需 P14 分片和分词器":
+    `对话 · ${m.bits} 位 · 可在本机生成 ${Object.keys(packInfo(name).estimates).reverse().join(" / ")} 位`);
+  if(m.manualOnly&&!m.localOnly)detail+=" · 手动启用";
   let tools="";
-  if(readyHere){
-    detail+=" · "+(m.bundled?"内置":"已安装")+(state.warm===name?" · 已加载":"");
-    if(managed)tools+=button("remove","移除","","flat danger",attr+(storeState.transfer?" disabled":""));
-    tools+=button("use",motion?"生成短片":audio?"开始转写":"用于对话","right","control",attr);
-  }else if(m.bundled){
-    detail+=" · 内置文件缺失或损坏";
+  if(m.bundled){
+    detail="内置文件缺失或损坏";
     tools='<small>请重新安装应用</small>';
   }else if(storeState.items[name]==="external"){
-    detail+=" · 目标目录含其他文件";
+    detail="目标目录含其他文件";
     tools=button("modelFolder","查看目录","folder");
   }else if(active){
     detail='<span id="installBytes"></span><span class="track install"><i id="installProgress"></i></span>';
     tools=button("stopDownload","取消","x");
   }else{
-    if(m.localOnly){
-      detail+=" · 实验版 · 选择 P14 分片和分词器目录";
-      if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
-      tools=button("importBank","本地导入","folder","control",attr+(unavailable?" disabled":""));
-    }else{
-    detail+=" · "+(motion?"含文字编码器、去噪和解码模型":name==="qwen3-06-8bit"?"同尺寸，更高精度":m.manualOnly?
-      (profile.alternatives?.includes(name)?"内存匹配，手动启用":"优先检查内存，手动启用"):"更大的指令模型");
     if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
-    const action=managed?"重新安装":storeState.failed===name?"重试":"下载";
-    tools=button("download",action,"download","control",attr+(unavailable?" disabled":""));
-    }
+    const action=m.localOnly?"导入":managed?"修复":storeState.failed===name?"重试":"下载";
+    tools=`<small>${mb(m.bytes)}</small>`+button(m.localOnly?"importBank":"download",action,m.localOnly?"folder":"download","getModel",attr+(unavailable?" disabled":""));
   }
-  return field('<span class="modelicon">'+icon(motion?"generate":audio?"asr":"models")+'</span>'+esc(m.title),detail,
-               '<div class="row model-actions">'+tools+'</div>');
+  const recommended=profile.recommended===name?'<span class="recommended">推荐</span>':"";
+  return `<div class="modelUnit downloadRow"><div class="modelName">${modelTile(m.kind)}
+    <div><div class="nameLine"><strong>${esc(m.title)}</strong>${recommended}</div><small>${detail}</small></div></div>
+    <div class="model-actions">${tools}</div></div>`;
+}
+function hardwareSummary(){
+  const sample=profile.sample||{};
+  const summary=profile.current?"检测中…":sample.tps?`0.6B 实测 ${Math.round(sample.tps)} tok/s`:"检测性能";
+  const chip=esc(profile.chip||state.chip||"Apple Silicon");
+  return button("hardware",`${chip} · ${GiB(profile.total||state.total)}<i></i>${summary}${icon("info",15)}`,"chip","hardwareLink");
 }
 function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
-  const available=models.filter(m=>m.bundled||state.installed.includes(m.id));
-  const extra=models.filter(m=>!m.bundled&&!state.installed.includes(m.id));
-  const note=models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?
-      (models.some(m=>m.kind==="generate"&&m.bundled)?"已内置三个对话版本、语音识别和视频生成。":"已内置三个对话版本和语音识别。"):
-      "可选模型从 Hugging Face 下载，校验后保存在本机。";
-  panel(detailBar("本机模型","选择对话精度，管理语音和视频模型。")+
-    deviceCard()+'<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
-    '</div><h3 class="sectionTitle">本机可用</h3><div class="box controls">'+
-    available.map(modelRow).join("")+
-    field('<span class="modelicon">'+icon("tts")+'</span>macOS 系统语音',"语音合成 · 使用本机声音",button("goTts","开始朗读","right","control"))+
-    '</div>'+(extra.length?'<h3 class="sectionTitle">可选下载与导入</h3><div class="box controls">'+extra.map(modelRow).join("")+'</div>':"")+
-    '<p class="description">'+note+'切换版本会重新加载模型，并重新处理当前对话的历史内容。</p>');
+  const focus=document.activeElement?.dataset?.precision;
+  const available=models.filter(m=>state.installed.includes(m.id));
+  const extra=models.filter(m=>!state.installed.includes(m.id));
+  extra.sort((a,b)=>Number(b.id===profile.recommended)-Number(a.id===profile.recommended));
+  panel(`<section class="library">
+      <div class="libraryHead"><h2>已安装</h2><span>推理精度</span><div></div></div>
+      <div class="box modelList">${available.map(installedRow).join("")}${installedRow(null)}</div>
+      <p class="libraryHint">Auto 根据可用内存选择本地精度。新设置从下次任务生效。</p>
+      <div class="libraryGroup"><h2>${extra.length?"下载与导入":"本机性能"}</h2>${hardwareSummary()}</div>
+      ${extra.length?`<div class="box modelList">${extra.map(modelRow).join("")}</div>`:""}
+      <h2 class="sectionTitle">对话</h2><div class="box controls">
+      ${field("自动选择模型","从已安装的对话模型中选择，精度按上方设置执行。",prefs())}
+      </div></section>`);
   preferences();
+  document.querySelectorAll("[data-precision]").forEach(select=>{
+    select.onchange=()=>changeMode(modelBy(select.dataset.precision),select);
+  });
   refreshProgress();
+  if(focus)$("precision-"+focus)?.focus({preventScroll:true});
   $("page").querySelector(".scroll").scrollTop=scroll;
+}
+function syncLibraryProgress(){
+  for(const q of state.tasks.filter(j=>j.kind==="quantize")){
+    const area=document.querySelector(`[data-progress="${q.model}"]`);
+    if(!area)continue;
+    area.querySelector("span").textContent=q.stage;
+    area.querySelector("i").style.width=q.percent+"%";
+  }
+}
+function changeMode(m,select){
+  const v=select.value,info=packInfo(m.id);
+  select.value=selectedMode(m);
+  if(info.estimates[v]&&!info.versions[v])return quantDialog(m,v);
+  post("setPrecision",{model:m.id,mode:v});
+}
+function modal(content){
+  const dialog=$("dialog");
+  dialog.innerHTML=content;
+  if(!dialog.open)dialog.showModal();
+  dialog.querySelector("button")?.focus({preventScroll:true});
+}
+function dialogEnd(confirm,close="取消"){
+  return `<div class="row dialogEnd"><div class="spacer"></div>${button("close",close)}${confirm}</div>`;
+}
+function quantDialog(m,v){
+  const info=packInfo(m.id),voice=m.kind==="asr";
+  const risk=v==="3"?"3 位可能明显降低回答质量，尤其是小模型。":
+    voice?"低精度可能影响嘈杂环境下的识别准确率。":"重复量化会损失部分细节，回答可能变化。";
+  modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${esc(m.title)}</small><h3>生成 ${esc(bitsLabel(m,v))}${voice?" ":""}副本</h3></div></div>
+    <div class="quantSummary"><div>源文件<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>
+      <div>预计新增空间<span>约 ${mb(info.estimates[v])}</span></div></div>
+    <p>在本机转换，原文件会保留。${risk}</p>
+    <label class="autoOption"><input type="checkbox" id="useAuto">生成后交给 Auto 按需使用</label>
+    ${dialogEnd(button("createPrecision","生成并使用","","primary",'data-id="'+m.id+'" data-bits="'+v+'"'))}`);
+  $("useAuto").onchange=e=>{
+    $("dialog").querySelector('[data-action="createPrecision"]').textContent=e.target.checked?"生成并启用 Auto":"生成并使用";
+  };
+}
+function infoDialog(m){
+  const info=packInfo(m.id);
+  const note=m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
+    m.kind==="generate"?"Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。":
+    m.kind==="asr"?"可从内置权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
+    "Auto 会在请求开始时选择已有的精度副本。"+(["qwen3-06-4bit","qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?
+    "使用源权重时，Auto 还可在生成中调整部分前馈层。":"")+"固定精度会保持所选版本。";
+  const attr=`data-id="${m.id}"`;
+  const busy=state.tasks.some(t=>t.kind==="quantize"&&t.model===m.id);
+  const entries=Object.entries(info.estimates).reverse().map(([bits,size])=>{
+    const local=info.versions[bits],data=`${attr} data-bits="${bits}"`;
+    const control=info.damaged.includes(bits)?'<small class="danger">文件异常</small>':
+      button(local?"askDropPrecision":"askQuantize",local?"移除":"生成…","",local?"flat danger":"flat link",data+(busy||!local&&state.paused?" disabled":""));
+    return `<div><span>${esc(bitsLabel(m,bits))} · ${local?mb(local):"约 "+mb(size)}</span>${control}</div>`;
+  });
+  const managed=storeState.items[m.id]==="managed";
+  const hasCopies=Object.keys(info.versions).length>0;
+  const source=managed?button("remove","移除模型","","flat danger",attr+(hasCopies||busy||storeState.transfer?" disabled":"")):
+    `<small>${m.bundled?"内置模型":"本地文件"}</small>`;
+  modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>模型管理</small><h3>${esc(m.title)}</h3></div></div>
+    <div class="versionFiles"><div><span>源文件 · ${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span>${source}</div>${entries.join("")}</div>
+    <p>${note}${managed&&hasCopies?" 移除模型前请先移除副本。":""}</p>
+    <div class="model-source">${esc(m.repository)} · ${esc(m.license.toUpperCase())}</div>
+    <div class="row"><div class="spacer"></div>${button("close","完成","","primary")}</div>`);
+}
+function dropDialog(m,bits){
+  const info=packInfo(m.id),switching=info.mode===bits;
+  modal(`<h3>移除 ${esc(bitsLabel(m,bits))}${m.kind==="asr"?" ":""}副本？</h3>
+    <p>将移除 ${esc(m.title)} 的本地副本，释放约 ${mb(info.versions[bits])}。${switching?"精度改为 Auto。":""}源文件和其他副本都会保留。</p>
+    ${dialogEnd(button("dropPrecision","移除副本","","destructive",`data-id="${m.id}" data-bits="${bits}"`))}`);
+}
+function hardwareDialog(){
+  const sample=profile.sample||{}, name=profile.recommended;
+  const summary=profile.current?"正在测试内置模型…":sample.tps?`0.6B · ${sample.tokens} tokens · ${Math.round(sample.tps)} tok/s`:"尚未完成测速";
+  const action=profile.current?button("skipProbe","停止检测","","control"):
+    button("measure","重新检测","refresh","control",state.paused?"disabled":"");
+  modal(`<h3>${esc(profile.chip||state.chip)} · ${GiB(profile.total||state.total)}</h3>
+    <div class="quantSummary"><div>本机实测<span>${summary}</span></div>
+    ${sample.tps?`<div>首字耗时<span>${sample.ms} ms</span></div><div>MLX 峰值<span>${mb(sample.peak)}</span></div>`:""}
+    </div><p>${name?"建议使用 "+esc(modelLabel(name,modelBy(name)?.bits))+"。":""}${esc(profile.message||profile.reason||"")}</p>
+    <div class="row">${action}<div class="spacer"></div>${button("close","完成","","primary")}</div>`);
 }
 function modelDialog(name,remove){
   const m=modelBy(name);
@@ -103,10 +260,23 @@ function modelDialog(name,remove){
     '</p><div class="model-source">'+esc(m.repository)+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"")+" · "+esc(m.license.toUpperCase())+
     '</div><div class="row"><div class="spacer"></div>'+button("close","取消")+
     button(remove?"confirmRemove":"confirmInstall",remove?"移除模型":"开始下载",remove?"":"download",
-           remove?"control danger":"primary",'data-id="'+name+'"')+'</div>';
-  $("dialog").showModal();
+           remove?"destructive":"primary",'data-id="'+name+'"')+'</div>';
+  if(!$("dialog").open)$("dialog").showModal();
 }
 const modelActions={
+  hardware:hardwareDialog,
+  modelInfo:b=>infoDialog(modelBy(b.dataset.id)),
+  askQuantize:b=>quantDialog(modelBy(b.dataset.id),b.dataset.bits),
+  askDropPrecision:b=>dropDialog(modelBy(b.dataset.id),b.dataset.bits),
+  dropPrecision:b=>{
+    $("dialog").close();
+    post("removePrecision",{model:b.dataset.id,bits:Number(b.dataset.bits)});
+  },
+  createPrecision:b=>{
+    const model=b.dataset.id,bits=Number(b.dataset.bits),useAuto=$("useAuto").checked;
+    $("dialog").close();
+    submit("quantize",{model,bits,useAuto},{model,bits},true);
+  },
   importBank:()=>{
     $("dialog").innerHTML='<h3>导入 35B 弹性权重</h3><p>仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。将校验并复制约 14 GB 数据。原始文件不变。需手动选择模型，自动调度不会加载它。</p><div class="row"><div class="spacer"></div>'+button("close","取消")+button("chooseBank","选择目录","folder","primary")+'</div>';
     $("dialog").showModal();

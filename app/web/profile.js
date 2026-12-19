@@ -37,7 +37,7 @@ function receiveProfile(e){
   if(route==="chat"){renderProfile();syncComposer();}
 }
 const profileActions={
-  measure:()=>post("profile",{force:true}),
-  skipProbe:()=>post("cancel",{id:profile.current}),
+  measure:()=>{$("dialog").close();post("profile",{force:true});},
+  skipProbe:()=>{$("dialog").close();post("cancel",{id:profile.current});},
   openModels:()=>go("models")
 };

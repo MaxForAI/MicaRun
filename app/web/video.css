@@ -30,7 +30,6 @@
 .cue{display:flex;gap:20px;align-items:baseline;padding:17px 0;line-height:1.8}
 .cue time{flex:none;font:12px "SFMono-Regular",Menlo,monospace;color:var(--accent)}
 @media(max-height:720px){
- .nav{height:37px}
  .moviefile{padding:13px 16px}
  .moviebar{padding-top:11px;margin-top:12px}
  .movieStatus{padding:9px 1px}
@@ -42,7 +41,7 @@
  .frame{gap:12px}
 }
 @media(max-height:640px){
- .nav{height:34px}
+ .nav{height:32px}
  .rule{margin:8px 9px}
  .smalltitle{display:none}
  .recentscroll{max-height:70px}

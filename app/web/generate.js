@@ -13,6 +13,7 @@ const scenes=[
 ];
 const motion={prompt:"",seed:"42",profile:"standard",adaptive:true,task:null,clips:[],selected:0};
 function motionView(){
+  const mode=packInfo(motionModel).mode||"auto";
   panel(detailBar("从文字生成短片","FastMetal 1.3B QAD · 本地生成无声 MP4，16 帧 / 秒。可同时使用对话和语音。")+
     `<section class="box motionInput">
        <div class="row motionHead"><strong>画面描述</strong><span class="spacer"></span><small>试试</small>
@@ -22,13 +23,13 @@ function motionView(){
        <label>种子 <input type="text" id="motionSeed" inputmode="numeric" maxlength="10" aria-label="随机种子"></label>
        <span class="spacer"></span><small id="motionCount"></small></div>
     </section>
-    <label class="tailSetting"><input type="checkbox" id="motionAdaptive">内存紧张时允许最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。</label>
+    <label class="tailSetting"><input type="checkbox" id="motionAdaptive">${mode==="auto"?"Auto 可在最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。":"模型库已指定"+(mode==="6"?"末步局部 6 位":"保持 8 位")+"。"} </label>
     <div id="motionAction"></div><div id="motionResult"></div>
     <p class="description motionNote">${icon("lock",13)} 提示词和视频留在本机。自动让出时保留已完成的步骤，手动停止会清除进度。请在退出应用前保存成片。</p>`);
   const text=$("motionText"), seed=$("motionSeed"), profile=$("motionFormat");
   text.value=motion.prompt;
   seed.value=motion.seed;
-  $("motionAdaptive").checked=motion.adaptive;
+  $("motionAdaptive").checked=mode==="auto"?motion.adaptive:mode==="6";
   $("motionAdaptive").onchange=e=>{motion.adaptive=e.target.checked;};
   text.oninput=()=>{motion.prompt=text.value;syncMotion();};
   seed.oninput=()=>{motion.seed=seed.value;syncMotion();};
@@ -46,6 +47,7 @@ function syncMotion(){
   const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
   const busy=!!running(t);
   for(const id of ["motionSeed","motionFormat","motionText","motionAdaptive"])$(id).disabled=busy;
+  if((packInfo(motionModel).mode||"auto")!=="auto")$("motionAdaptive").disabled=true;
   document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
   $("motionCount").textContent=motion.prompt.length+" / 1200";
   if(!has && m){
