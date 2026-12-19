@@ -1,0 +1,170 @@
+[
+  {
+    "seed": 42,
+    "prompt": "A calm turquoise wave curls onto a white sandy beach, with warm evening light on distant cliffs.",
+    "variants": [
+      {
+        "bits": 6,
+        "down": {
+          "bits": 6,
+          "savedBytes": 110100480,
+          "extraPeak": 55934976,
+          "ms": 138
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -110100480,
+          "extraPeak": 121307136,
+          "ms": 60
+        },
+        "middleStep": {
+          "mae": 4.031,
+          "psnr": 27.96,
+          "relativeError": 0.10616
+        },
+        "lastStep": {
+          "mae": 1.17,
+          "psnr": 37.93,
+          "relativeError": 0.03162
+        }
+      },
+      {
+        "bits": 4,
+        "down": {
+          "bits": 4,
+          "savedBytes": 220200960,
+          "extraPeak": 35291136,
+          "ms": 60
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -220200960,
+          "extraPeak": 227966976,
+          "ms": 62
+        },
+        "middleStep": {
+          "mae": 10.0,
+          "psnr": 21.39,
+          "relativeError": 0.25536
+        },
+        "lastStep": {
+          "mae": 4.322,
+          "psnr": 27.73,
+          "relativeError": 0.10754
+        }
+      }
+    ]
+  },
+  {
+    "seed": 43,
+    "prompt": "清晨的雪山和松林倒映在平静的湖面，微风吹动细小的水波，镜头缓缓向前。",
+    "variants": [
+      {
+        "bits": 6,
+        "down": {
+          "bits": 6,
+          "savedBytes": 110100480,
+          "extraPeak": 63258624,
+          "ms": 110
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -110100480,
+          "extraPeak": 121307136,
+          "ms": 64
+        },
+        "middleStep": {
+          "mae": 2.188,
+          "psnr": 34.09,
+          "relativeError": 0.07367
+        },
+        "lastStep": {
+          "mae": 0.908,
+          "psnr": 42.11,
+          "relativeError": 0.01908
+        }
+      },
+      {
+        "bits": 4,
+        "down": {
+          "bits": 4,
+          "savedBytes": 220200960,
+          "extraPeak": 42172416,
+          "ms": 54
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -220200960,
+          "extraPeak": 227966976,
+          "ms": 56
+        },
+        "middleStep": {
+          "mae": 6.747,
+          "psnr": 25.11,
+          "relativeError": 0.15595
+        },
+        "lastStep": {
+          "mae": 3.452,
+          "psnr": 30.73,
+          "relativeError": 0.07201
+        }
+      }
+    ]
+  },
+  {
+    "seed": 44,
+    "prompt": "A red vintage tram moves down an empty cobblestone street on a rainy evening. Reflections shimmer.",
+    "variants": [
+      {
+        "bits": 6,
+        "down": {
+          "bits": 6,
+          "savedBytes": 110100480,
+          "extraPeak": 38731776,
+          "ms": 115
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -110100480,
+          "extraPeak": 121307136,
+          "ms": 68
+        },
+        "middleStep": {
+          "mae": 9.224,
+          "psnr": 22.28,
+          "relativeError": 0.14938
+        },
+        "lastStep": {
+          "mae": 2.989,
+          "psnr": 31.4,
+          "relativeError": 0.0404
+        }
+      },
+      {
+        "bits": 4,
+        "down": {
+          "bits": 4,
+          "savedBytes": 220200960,
+          "extraPeak": 62816256,
+          "ms": 41
+        },
+        "up": {
+          "bits": 8,
+          "savedBytes": -220200960,
+          "extraPeak": 227966976,
+          "ms": 64
+        },
+        "middleStep": {
+          "mae": 24.467,
+          "psnr": 15.12,
+          "relativeError": 0.34546
+        },
+        "lastStep": {
+          "mae": 9.533,
+          "psnr": 22.1,
+          "relativeError": 0.12784
+        }
+      }
+    ]
+  }
+]

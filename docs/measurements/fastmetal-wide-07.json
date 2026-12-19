@@ -1,0 +1,91 @@
+{
+  "chip": "Apple M3 Pro",
+  "prompt": "A cinematic aerial view of the Oregon coast at sunrise. White ocean waves crash against a rugged black sea arch and wash onto a sandy beach. Soft golden sunlight shines through the mist, turquoise water swirls in the foreground. The camera glides slowly forward, realistic nature documentary footage, steady motion.",
+  "baseline": {
+    "model": "fastmetal-1-3b-qad",
+    "width": 640,
+    "height": 352,
+    "frames": 49,
+    "fps": 16,
+    "seed": 42,
+    "resumed": 0,
+    "duration": 3.0625,
+    "elapsedMs": 67820,
+    "stageMs": [
+      2267,
+      40384,
+      21434,
+      283
+    ],
+    "peaks": [
+      218717198,
+      3196543142,
+      2492980844
+    ],
+    "latentDigest": "8d760f08be7013e5261f20865496e9dbbf88cf3c5ea714ecaef16bc9da517308",
+    "finalBits": 8,
+    "transitions": [],
+    "largestReportedFootprint": 3211626368,
+    "fileBytes": 1232621,
+    "mp4SHA256": "66a088da7602260d0edf324cd91b870db4d076ada34c82411eef6f811f350f66",
+    "profile": "wide",
+    "decoded": {
+      "decoded": 49,
+      "distinct": 49,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 3.0625,
+      "meanAbsFrameDelta": 5.912,
+      "rgbSHA256": "69ad8fe5cf7f5a89335dae696eb60eb4432a614d4eb981826043fa6e5df918e9"
+    }
+  },
+  "resumed": {
+    "model": "fastmetal-1-3b-qad",
+    "width": 640,
+    "height": 352,
+    "frames": 49,
+    "fps": 16,
+    "seed": 42,
+    "resumed": 1,
+    "duration": 3.0625,
+    "elapsedMs": 63520,
+    "stageMs": [
+      1538,
+      38367,
+      21396,
+      327
+    ],
+    "peaks": [
+      218717198,
+      3196559526,
+      2492981612
+    ],
+    "latentDigest": "8d760f08be7013e5261f20865496e9dbbf88cf3c5ea714ecaef16bc9da517308",
+    "finalBits": 8,
+    "transitions": [],
+    "largestReportedFootprint": 3317450624,
+    "fileBytes": 1232621,
+    "mp4SHA256": "5725fda1d5c972936d39708230a41eaf400dfd07143c81f703dba4b16abbbd21",
+    "profile": "wide",
+    "decoded": {
+      "decoded": 49,
+      "distinct": 49,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 3.0625,
+      "meanAbsFrameDelta": 5.912,
+      "rgbSHA256": "69ad8fe5cf7f5a89335dae696eb60eb4432a614d4eb981826043fa6e5df918e9"
+    }
+  },
+  "recovery": {
+    "trigger": "injected warning after denoising 1/3",
+    "yieldMs": 93,
+    "oldPIDExited": true,
+    "foregroundCompleted": [
+      "tts",
+      "asr"
+    ],
+    "newPID": true,
+    "cancelledCheckpointRemoved": true
+  }
+}

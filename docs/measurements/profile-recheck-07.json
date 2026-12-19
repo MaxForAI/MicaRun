@@ -1,0 +1,27 @@
+{
+  "chip": "Apple M3 Pro",
+  "total": 38654705664,
+  "sample": {
+    "tps": 241.37,
+    "tokens": 40,
+    "ms": 1900,
+    "peak": 538739084,
+    "time": 1797660237
+  },
+  "recommended": "qwen3-4b-instruct",
+  "greeting": "qwen3-06-4bit",
+  "warm": true,
+  "temporaryRate": 19.89,
+  "expiredSample": {
+    "tps": 241.73,
+    "tokens": 40,
+    "ms": 1864,
+    "peak": 538739084,
+    "time": 1797660239
+  },
+  "revised": "qwen3-4b-instruct",
+  "installedAfter": [
+    "qwen3-06-4bit",
+    "whisper-base"
+  ]
+}

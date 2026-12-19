@@ -1,0 +1,42 @@
+{
+  "chip": "Apple M3 Pro",
+  "prompt": "A majestic snow-capped alpine mountain is reflected in a pristine turquoise lake surrounded by golden larch trees and dark pines. The camera glides forward just above the lake, gentle ripples shimmer on the water in the foreground. A narrow ribbon of mist drifts between the trees. Warm sunrise side light, photorealistic landscape cinematography, a smooth continuous shot.",
+  "baseline": {
+    "model": "fastmetal-1-3b-qad",
+    "width": 832,
+    "height": 480,
+    "frames": 81,
+    "fps": 16,
+    "seed": 63,
+    "resumed": 0,
+    "duration": 5.0625,
+    "elapsedMs": 281581,
+    "stageMs": [
+      1742,
+      212516,
+      63784,
+      406
+    ],
+    "peaks": [
+      221456654,
+      4515209382,
+      4081590636
+    ],
+    "latentDigest": "eb6e97f0697c7b47711631ba196e3d996be3cf3df1e1a5c52ba15b13fccce99d",
+    "finalBits": 8,
+    "transitions": [],
+    "largestReportedFootprint": 4685285200,
+    "fileBytes": 3619024,
+    "mp4SHA256": "02ec14b8743f91cbe98c88a202af79b053850805bdf4fed17ef542283869a4df",
+    "profile": "native",
+    "decoded": {
+      "decoded": 81,
+      "distinct": 81,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 5.0625,
+      "meanAbsFrameDelta": 5.539,
+      "rgbSHA256": "71c99fff5650a8eccaedef3b71e20adaec60e596c7d1379ccd823ae6bb32da88"
+    }
+  }
+}

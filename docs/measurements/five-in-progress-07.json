@@ -1,0 +1,42 @@
+{
+  "chip": "Apple M3 Pro",
+  "ipDenied": true,
+  "pressureInjected": "critical",
+  "lanes": [
+    "asr",
+    "chat",
+    "generate",
+    "tts",
+    "video"
+  ],
+  "initialFootprints": {
+    "generate": 2559150336,
+    "video": 135578464,
+    "tts": 8192408,
+    "asr": 43647432,
+    "chat": 2706049520
+  },
+  "allExitedMs": 58,
+  "cursors": {
+    "tts": 0,
+    "asr": 0,
+    "generate": 2,
+    "video": 3,
+    "chat": 7
+  },
+  "retainedActiveBytes": 0,
+  "resumedOnce": [
+    "asr",
+    "chat",
+    "generate",
+    "tts",
+    "video"
+  ],
+  "completedTokens": 300,
+  "ttsSeconds": 92.159,
+  "asrPhraseVerified": true,
+  "sampledFrames": 6,
+  "generatedFrames": 33,
+  "remainingWorkers": 0,
+  "remainingCheckpoints": 0
+}

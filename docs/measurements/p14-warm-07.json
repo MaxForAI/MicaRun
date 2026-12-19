@@ -1,0 +1,44 @@
+{
+  "chip": "Apple M3 Pro",
+  "model": "qwen36-35b-p14",
+  "budgetMiB": 14600,
+  "turns": [
+    {
+      "cold": true,
+      "tokens": 36,
+      "tier": 2,
+      "reloads": 0,
+      "charge": 14470348800,
+      "physical": 13041469504,
+      "active": 12588734730,
+      "firstMs": 15738
+    },
+    {
+      "cold": false,
+      "tokens": 36,
+      "tier": 2,
+      "reloads": 0,
+      "charge": 14470348800,
+      "physical": 13041551424,
+      "active": 12588734730,
+      "firstMs": 160
+    }
+  ],
+  "sameProcess": true,
+  "restoreAfterMs": 4702,
+  "transition": {
+    "at": 255,
+    "layers": [],
+    "floorLayers": [],
+    "bits": 4,
+    "layerCount": 40,
+    "baseBits": 4,
+    "scope": "experts",
+    "level": 0,
+    "before": 12588734730,
+    "after": 13972855050,
+    "elapsedMs": 492
+  },
+  "restoredPhysical": 14476232792,
+  "workerExited": true
+}

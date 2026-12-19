@@ -1,0 +1,30 @@
+{
+  "duringOtherGeneration": {
+    "chip": "Apple M3 Pro",
+    "total": 38654705664,
+    "available": 16842915840,
+    "pressure": "normal",
+    "sample": {
+      "tps": 19.89,
+      "time": 1797659999,
+      "peak": 538739084,
+      "tokens": 40,
+      "ms": 2729
+    },
+    "recommended": "qwen3-06-4bit"
+  },
+  "withoutOtherGeneration": {
+    "chip": "Apple M3 Pro",
+    "total": 38654705664,
+    "available": 20947828736,
+    "pressure": "normal",
+    "sample": {
+      "tokens": 40,
+      "time": 1797660187,
+      "ms": 1918,
+      "peak": 538739084,
+      "tps": 234.74
+    },
+    "recommended": "qwen3-4b-instruct"
+  }
+}
