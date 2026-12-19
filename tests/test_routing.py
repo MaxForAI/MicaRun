@@ -147,6 +147,43 @@ class Routing(unittest.TestCase):
         self.assertEqual(fish_text(text,"[pause][calm]"), "[pause][calm]"+text)
         self.assertEqual(fish_text(text,"A calm [clear] voice"), "[A calm （clear） voice]"+text)
 
+    def test_queue_timeout_is_temporary_and_never_switches_model(self):
+        machine, engines = Machine(), Simulation()
+        machine.reading = "warning"
+        controller = SimulatedController(machine, engines, lambda e: None, wait_seconds=.1)
+        self.addCleanup(controller.close)
+        self.addCleanup(engines.allow.set)
+        controller.installed.append(VOX)
+        handler = object.__new__(Handler)
+        handler.available, handler.task_id, handler.request = {"tts":[VOX]}, "api-voice", object()
+        handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
+        handler.control = controller
+        with patch("micarun.api_server.select.select", return_value=([],[],[])), \
+                handler.events("tts", {"model":VOX, "text":"test"}) as items:
+            with self.assertRaises(Problem) as error:
+                list(items)
+        self.assertEqual(error.exception.code, 503)
+        self.assertIn("排队超时", str(error.exception))
+        self.assertFalse(engines.calls)
+        self.assertFalse(handler.server.jobs)
+
+    def test_api_wait_adds_caption_queue_without_counting_reloads(self):
+        handler = object.__new__(Handler)
+        handler.available, handler.request = {"video":[VISION], "asr":[WHISPER]}, object()
+        handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
+        handler.control, handler.queue_ms = Mock(), 0
+        def submit(job, kind, args, sink):
+            sink(dict(event="started", waitMs=17 if kind == "video" else 14))
+            sink(dict(event="stage", resumed=1))
+            sink(dict(event="done"))
+        handler.control.submit.side_effect = submit
+        with patch("micarun.api_server.select.select", return_value=([],[],[])):
+            for kind, model in (("video", VISION), ("asr", WHISPER)):
+                handler.task_id = kind
+                with handler.events(kind, {"model":model}) as items:
+                    self.assertEqual(list(items)[-1]["event"], "done")
+        self.assertEqual(handler.queue_ms, 31)
+
     def test_speech_timeout_only_renews_for_a_new_segment(self):
         handler = object.__new__(Handler)
         handler.available, handler.task_id, handler.request = {"tts":[FISH]}, "speech", object()

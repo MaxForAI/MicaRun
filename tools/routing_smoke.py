@@ -76,7 +76,7 @@ class Client:
         e=b.wait(lambda e:e["event"]=="api" and e["enabled"] and "key" in e)
         self.port,self.key=e["port"],e.pop("key")
 
-    def request(self,path,body=None,*,expected=None,status=200):
+    def request(self,path,body=None,*,expected=None,status=200,timing=None):
         conn=HTTPConnection("127.0.0.1",self.port,timeout=720)
         headers={"Authorization":"Bearer "+self.key}
         if isinstance(body,tuple):
@@ -88,9 +88,14 @@ class Client:
             conn.request("GET" if body is None else "POST", "/v1/"+path,body,headers)
             res=conn.getresponse()
             data=res.read()
-            assert res.status==status,(path,res.status,data[:380])
+            assert res.status==status,(path,res.status,data[:380].decode("utf-8","replace"))
             if expected:
                 assert res.getheader("X-MicaRun-Model")==expected,(path,res.getheader("X-MicaRun-Model"),expected)
+                queue=res.getheader("Server-Timing","")
+                prefix="queue;dur="
+                assert queue.startswith(prefix) and queue[len(prefix):].isdigit(),(path,queue)
+                if timing is not None:
+                    timing["queueMs"]=int(queue[len(prefix):])
             mime=res.getheader("Content-Type")
             if status==200 and path in ("audio/speech","videos/generations"):
                 assert mime==("audio/wav" if path=="audio/speech" else "video/mp4")
@@ -114,6 +119,23 @@ class Client:
         assert all(routes.get("api:"+k)==v for k,v in fields.items())
         current=self.request("models")["defaults"]
         assert all(current[k]==v for k,v in fields.items())
+
+    def wait_memory(self,model,timeout):
+        """Optional benchmark preflight. Does not change the scheduler or retry failures."""
+        if not timeout or model not in (VOX,FISH):
+            return 0
+        from micarun.catalog import read_catalog
+        required=(read_catalog(ROOT/"resources/catalog.json")[model]["estimateMiB"]+384)*1024**2
+        start=time.monotonic()
+        while True:
+            state=self.snapshot()
+            elapsed=time.monotonic()-start
+            if state["pressure"]=="normal" and (state["available"] or 0)>=required:
+                return round(elapsed,3)
+            assert elapsed<timeout,(model,state["pressure"],state["available"])
+            if elapsed<2:
+                print("Waiting before measurement",model,state["pressure"],state["available"],flush=True)
+            time.sleep(2)
 
     def check_release(self,start,kind):
         self.snapshot()
@@ -155,7 +177,7 @@ def remove(client, folder):
     print("PASS removed managed copy, updated schema, original preserved",name,flush=True)
 
 
-def check(client,fixture,dest,parts):
+def check(client,fixture,dest,parts,wait_memory=0):
     c=client
     rows=c.request("models")["data"]
     catalog={m["id"]:m["kind"] for m in rows}
@@ -231,15 +253,17 @@ def check(client,fixture,dest,parts):
         for model in speech:
             c.defaults(tts=model)
             for language,text in (("zh",CN),("en",EN)):
+                timing=dict(preflightSeconds=c.wait_memory(model,wait_memory))
                 since=len(c.b.events)
                 args={} if language=="zh" else {"model":model}
                 if model in (VOX,FISH):
                     args["instructions"]="自然、清晰的普通话" if language=="zh" else "A calm, clear English voice."
                 start=time.monotonic()
-                wav=c.request("audio/speech",dict(input=text,**args),expected=model)
+                wav=c.request("audio/speech",dict(input=text,**args),expected=model,timing=timing)
                 elapsed=round(time.monotonic()-start,3)
                 samples=pcm(wav)
-                samples.update(elapsed=elapsed,sampledBytes=c.check_release(since,"tts"))
+                samples.update(elapsed=elapsed,sampledBytes=c.check_release(since,"tts"),**timing)
+                assert 0<=samples["queueMs"]<=elapsed*1000+1
                 assert samples["sampleRate"]=={SYSTEM:24000, VOX:48000, FISH:44100}[model]
                 if dest:
                     (dest/(model+"-"+language+".wav")).write_bytes(wav)
@@ -290,6 +314,8 @@ def main():
     parser.add_argument("--output",type=Path)
     parser.add_argument("--speech-rounds",type=int,default=1,choices=range(1,11),
                         help="Repeat the full bilingual TTS switch sequence, including release checks")
+    parser.add_argument("--wait-memory",type=int,default=0,
+                        help="Seconds to wait for normal memory pressure before each MLX speech measurement")
     kinds=["chat","tts","asr","video","generate"]
     parser.add_argument("--parts",nargs="+",default=kinds,choices=kinds)
     args=parser.parse_args()
@@ -306,11 +332,11 @@ def main():
             for folder in args.pack:
                 install(c,folder)
             assert all(folder.name in {m["id"] for m in c.request("models")["data"]} for folder in args.pack)
-            result=check(c,home,args.output,args.parts)
+            result=check(c,home,args.output,args.parts,args.wait_memory)
             if "tts" in args.parts and args.speech_rounds>1:
                 result["speechTrials"]=[result.pop("tts")]
                 for _ in range(1,args.speech_rounds):
-                    result["speechTrials"].append(check(c,home,None,["tts"])["tts"])
+                    result["speechTrials"].append(check(c,home,None,["tts"],args.wait_memory)["tts"])
                 print("PASS repeated bilingual speech switches",args.speech_rounds,flush=True)
             defaults=c.request("models")["defaults"]
             state=c.snapshot()

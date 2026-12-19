@@ -149,6 +149,7 @@ class Handler(BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10)
         self.started = self.streaming = self.finished = False
+        self.queue_ms = 0
         self.h = self.server.h11
         self.conn = self.h.Connection(self.h.SERVER, max_incomplete_event_size=16*1024)
         self.control = self.server.control
@@ -249,6 +250,7 @@ class Handler(BaseRequestHandler):
                    (b"x-content-type-options",b"nosniff")]
         if code == 200 and getattr(self, "output_model", ""):
             headers.append((b"x-micarun-model", self.output_model.encode("ascii")))
+            headers.append((b"server-timing", f"queue;dur={self.queue_ms}".encode("ascii")))
         if size is not None:
             headers.append((b"content-length", str(size).encode()))
         self.write(self.h.Response(status_code=code, headers=headers))
@@ -310,8 +312,12 @@ class Handler(BaseRequestHandler):
                     event = inbox.get(timeout=.15)
                 except queue.Empty:
                     continue
+                if event["event"] == "started":
+                    # The optional subtitle job has its own initial queue wait.
+                    self.queue_ms += event["waitMs"]
                 if event["event"] == "failed":
-                    raise Problem(422, event["message"])
+                    code = 503 if event.get("reason") == "queue_timeout" else 422
+                    raise Problem(code, event["message"])
                 if event["event"] == "cancelled":
                     raise Problem(503, "本次任务已取消。")
                 # Long neural speech can outlast a single timeout. Advance only

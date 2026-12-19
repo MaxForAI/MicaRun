@@ -125,8 +125,11 @@ def schema(available, defaults, port):
             "x-micarun-ready":bool(available[kind]),
             "requestBody":{"required":True,"content":{mime:{"schema":body}}},
             "responses":{"200":{"description":"推理完成", "content":content,
-                         "headers":{"X-MicaRun-Model":{"schema":{"type":"string"}}}},
+                         "headers":{"X-MicaRun-Model":{"schema":{"type":"string"}},
+                                    "Server-Timing":{"description":"各任务首次排队的总毫秒数，不含中途让出。",
+                                                     "schema":{"type":"string","example":"queue;dur=12"}}}},
                          "404":{"description":"模型未就绪或与接口不匹配。"},
+                         "503":{"description":"暂停、排队超时或服务暂时不可用。"},
                          "default":error}}}
     return {"openapi":"3.1.0", "info":{"title":"MicaRun","version":VERSION},
             "servers":[{"url":f"http://127.0.0.1:{port}"}],

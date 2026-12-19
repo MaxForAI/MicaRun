@@ -485,7 +485,7 @@ class Controller:
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
                 task.discard()
-                self._send(task, "failed", message="排队超时 · " + task.stage)
+                self._send(task, "failed", reason="queue_timeout", message="排队超时 · " + task.stage)
                 continue
             if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
