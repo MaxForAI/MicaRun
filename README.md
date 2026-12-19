@@ -1,8 +1,12 @@
 # MicaRun
 
-MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软件即可对话、转写、合成语音、分析视频，也可按需下载本地视频生成模型。五类任务共用内存预算，内存紧张时后台任务可主动退出并恢复。部分文本模型可在同一进程里降低和恢复指定层的权重精度。视频生成可在最后一步降低部分前馈层的精度。
+[下载 v0.10.0 完整版](https://github.com/MaxForAI/MicaRun/releases/download/v0.10.0/MicaRun-0.10.0-full-arm64.dmg) · [版本说明](https://github.com/MaxForAI/MicaRun/releases/tag/v0.10.0) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.10.0/MicaRun-0.10.0-full-arm64.dmg.sha256) · [本地 API](docs/api.md)
 
-五个功能页都可切换模型。桌面和本地 API 分别保存偏好。支持多档精度的模型还可以单独选择 Auto 或固定精度，在本机生成低位副本。首轮对话与本机测速使用内置小模型。
+适用于 Apple Silicon Mac，需 macOS 14 或更高版本。
+
+MicaRun 把对话、语音转写、语音合成、视频分析和视频生成放进一个 Mac 应用。装好就能离线对话、转写和朗读。想换用更大的模型、用 Fish 或 VoxCPM2 朗读，或在本机生成视频，可以从模型库按需下载或导入。
+
+五类任务共享内存。内存紧张时，后台任务可以让出资源，等有空闲再恢复。支持多档精度的模型可以单独指定精度，也可以交给 Auto 调度。部分模型还能在本机生成低位副本。桌面与本地 API 可以分别设置默认模型。
 
 ![VoxCPM2 流式朗读](docs/images/live-10.png)
 
@@ -16,11 +20,11 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 
 ## 安装与试用
 
-1. 打开 `dist/MicaRun-0.10.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
+1. 从 [GitHub Releases](https://github.com/MaxForAI/MicaRun/releases/tag/v0.10.0) 下载 `MicaRun-0.10.0-full-arm64.dmg`，打开镜像，将 MicaRun 拖进「应用程序」。该安装包已使用 Developer ID 签名并通过 Apple 公证。更新前请保存窗口里的内容。
 2. 完整版内置 Qwen3 0.6B 4 位和 Whisper Base。首次启动默认实测 40 个 token，自动模式首轮直接用内置模型对话。可以跳过测速，稍后到模型库重测。推荐会结合实际吞吐、内存余量、当前压力和磁盘空间。模型库的下载都需要确认。
 3. 在「语音合成」中输入中英文，生成、试听或保存 WAV。默认使用 macOS 系统声音。切换「合成模型」可下载 VoxCPM2 或 Fish Audio 并填写声音描述，切换时保留文稿。在「语音转写」中导入音频或主动录音，复制文本或导出 SRT。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。
 4. 「视频分析」可分别选择 Apple Vision 文字识别版本和音轨转写模型。支持 MOV、MP4、M4V，限制为 4 GiB、30 分钟、120 个采样点。可搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
-5. 「视频生成」提供 [FastMetal 1.3B QAD 和 FastWan 2.1](docs/video-generation.md)。任选一个下载或导入后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。本机另有已预装视频权重、三个对话版本和 Whisper 的 `dist/offline/MicaRun.app`，可直接离线使用。
+5. 「视频生成」提供 [FastMetal 1.3B QAD 和 FastWan 2.1](docs/video-generation.md)。任选一个下载或导入后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。
 6. 在「运行状态」查看模型、压力、内存、降档和恢复事件。文本模型默认空闲 120 秒卸载，流式语音最多等待 30 秒。设置中选「每次用完」可关闭复用。系统压力导致的自动让出可以恢复。手动「暂停并释放」会取消所有在途和排队任务，并核验进程退出。恢复接单后，已取消的任务需重新提交。
 7. 需要客户端接入时可手动开启[本地 API](docs/api.md)。在「API 默认模型」里设置每项功能的默认值，也可在请求中用 `model` 临时指定。
 
@@ -69,6 +73,8 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 内置功能无需另装 Python、包管理器、oMLX、LocalAI 或服务器。默认不监听网络，无遥测或自动下载。对话只在本次会话中保留。正常退出时清理临时音视频和任务进度。设置、测量结果和可选模型位于 `~/Library/Application Support/MicaRun/`。
 
 ## 本地构建
+
+以下命令生成使用本机临时签名的开发版。日常使用可直接下载上方的公证版安装包。
 
 仅开发者需要 Apple 命令行工具（Swift、clang、系统 SDK）、Git、Python 3.11+ 和 uv。没有 CMake 时构建脚本会在项目内通过 uv 获取。初次构建需要联网。请在 Apple Silicon Mac 的项目根目录执行。
 
