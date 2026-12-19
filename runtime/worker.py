@@ -70,7 +70,7 @@ def complete(model, tokenizer, adapter, task, context):
 
     def target():
         rid, level = instruction
-        return level if adapter is not None and rid == task["id"] and task["adaptive"] else 0
+        return level if adapter is not None and rid == task["id"] else 0
 
     changes = 0
     stopped = False

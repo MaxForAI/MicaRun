@@ -16,6 +16,7 @@ from micarun.controller import Controller
 from micarun.engines import Engines, RunError
 from micarun.machine import Mac
 from micarun.store import Store
+from micarun.precision import PrecisionBank
 from micarun.p14 import descriptor
 from micarun.profile import Profile
 
@@ -59,6 +60,7 @@ def main():
     paths = {i: ((ROOT if row["bundled"] else data) / "models" / i) for i, row in registry.items()}
     with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
         engines = Engines(ROOT, Path(tmp), registry, paths)
+        engines.bank = PrecisionBank(data, registry)
         try:
             control = Controller(Mac(), engines, emit, settings=config(data))
         except RunError:
@@ -95,6 +97,10 @@ def main():
                         store.start(bank["id"], sources=msg.get("folders"))
                     elif op == "stopDownload":
                         store.stop()
+                    elif op == "setPrecision":
+                        control.change_precision(msg.get("model"), msg.get("mode"))
+                    elif op == "removePrecision":
+                        control.remove_precision(msg.get("model"), msg.get("bits"))
                     elif op == "removeModel":
                         store.remove(msg.get("model"))
                     elif op == "api":

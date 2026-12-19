@@ -1,0 +1,197 @@
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_core import Machine, Simulation, SimulatedController, PROMPT, MODELS
+from micarun.elastic import ELASTIC_ID, NINE, policy
+from micarun.engines import RunError
+from micarun.machine import GIB, MIB
+from micarun.p14 import descriptor
+from micarun.planner import DEFAULT_MODEL, Task, plan, validate
+from micarun.precision import PrecisionBank, WHISPER, VIDEO, modes, targets, Preparation
+from micarun.repack import layout, rewrite
+
+
+class Layout(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def shard(self, filename, arrays):
+        cursor, rows = 0, {}
+        for name, dtype, shape, length in arrays:
+            rows[name] = dict(dtype=dtype,shape=shape,data_offsets=[cursor,cursor+length])
+            cursor += length
+        header = json.dumps(rows).encode()
+        path = self.root/filename
+        path.write_bytes(struct.pack("<Q",len(header))+header+bytes(cursor))
+        return path
+
+    def test_cross_shard_affine_preserves_unpacked_values(self):
+        a = self.shard("a",[("block.weight","U32",[2,16],128),("norm","BF16",[2],4)])
+        b = self.shard("b",[("block.scales","BF16",[2,1],4),("block.biases","BF16",[2,1],4),
+                            ("vision_tower.weight","BF16",[7],14)])
+        for bits in (3,4,6):
+            _, groups, _, out, _, size = layout([a,b],8,bits)
+            self.assertEqual(len(groups),1)
+            self.assertNotIn("vision_tower.weight",out)
+            self.assertEqual(out["block.weight"]["shape"],[2,2*bits])
+            self.assertEqual(size,16*bits+12)
+        for paths in ([a],[b],[a,b,b]):
+            with self.assertRaises(ValueError):
+                layout(paths,8,4)
+
+    def test_refuse_upgrade_or_mixed_source(self):
+        for target in (4,5,8,16,True):
+            with self.assertRaises(ValueError):
+                layout([],4,target)
+        src = dict(model_type="qwen3",quantization=dict(bits=4,group_size=64))
+        self.assertEqual(rewrite(src,4,3)["quantization"]["bits"],3)
+        src["quantization"].update(bits=4,proj={"bits":8})
+        with self.assertRaises(ValueError):
+            rewrite(src,4,3)
+        self.assertEqual(targets(MODELS[NINE]),(6,4,3))
+        self.assertEqual(targets(MODELS[DEFAULT_MODEL]),(3,))
+        self.assertEqual(modes(MODELS[VIDEO]),("auto","8","6"))
+        self.assertEqual(modes(descriptor()),("auto","source","light","compact"))
+
+    def test_validate_quantize(self):
+        self.assertTrue(validate("quantize",dict(model=NINE,bits=4,useAuto=True))["useAuto"])
+        for args in (dict(model=NINE,bits=True),dict(model="../",bits=4),
+                     dict(model=NINE,bits=4,useAuto=1),dict(bits="3")):
+            with self.assertRaises(RunError):
+                validate("quantize",args)
+
+
+class Registry(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name)
+        self.bank = PrecisionBank(self.data,MODELS)
+        self.bank.root.mkdir()
+
+    def stage(self, auto=False):
+        task = Task("q","quantize",dict(model=WHISPER,bits=5,useAuto=auto))
+        task.checkpoint = Preparation(self.bank.root)
+        self.addCleanup(task.discard)
+        (task.checkpoint.stage/"ggml-base.bin").write_bytes(b"data")
+        self.bank.seal(task)
+        return task
+
+    def test_ownership_restart_and_removal(self):
+        self.bank.finish(self.stage())
+        saved = PrecisionBank(self.data,MODELS)
+        self.assertEqual(saved.selected[WHISPER],"5")
+        self.assertEqual(saved.available(),{(WHISPER,5):4})
+        path = saved.path(WHISPER,5)
+        other = path/"personal"
+        other.write_text("keep")
+        with self.assertRaises(RunError):
+            saved.remove(WHISPER,5)
+        self.assertTrue(other.is_file())
+        other.unlink()
+        saved.remove(WHISPER,5)
+        self.assertFalse(path.exists())
+        self.assertEqual(PrecisionBank(self.data,MODELS).selected[WHISPER],"auto")
+        self.bank = PrecisionBank(self.data,MODELS)
+        self.bank.finish(self.stage(auto=True))
+        self.assertEqual(self.bank.selected[WHISPER],"auto")
+
+    def test_cannot_retarget_revision_or_file(self):
+        self.bank.finish(self.stage())
+        marker=self.bank.path(WHISPER,5)/".micarun"
+        row=json.loads(marker.read_text())
+        for update in ({"revision":"older"},{"files":[dict(row["files"][0],name="../other")]}):
+            marker.write_text(json.dumps({**row,**update}))
+            bad=PrecisionBank(self.data,MODELS)
+            self.assertFalse(bad.available())
+            self.assertNotIn(WHISPER,bad.selected)
+            self.assertIn("5",bad.information()[WHISPER]["damaged"])
+            with self.assertRaises(RunError):
+                bad.remove(WHISPER,5)
+            self.assertTrue(marker.exists())
+
+    def test_rollback_if_preferences_fail(self):
+        task=self.stage()
+        with patch("micarun.precision.write_json",side_effect=OSError):
+            with self.assertRaises(RunError):
+                self.bank.finish(task)
+        self.assertFalse(self.bank.available())
+        self.assertFalse(self.bank.path(WHISPER,5).exists())
+        self.assertTrue(task.checkpoint.stage.is_dir())
+
+    def test_never_touch_unknown_or_symlinked_files(self):
+        outside=self.data/"unmanaged"
+        outside.mkdir()
+        self.bank.path(DEFAULT_MODEL,3).symlink_to(outside)
+        for source,bits in ((DEFAULT_MODEL,3),(NINE,8),(NINE,2),(WHISPER,True),("../",3)):
+            with self.assertRaises(RunError):
+                self.bank.validate_new(source,bits)
+            with self.assertRaises(RunError):
+                self.bank.remove(source,bits)
+        for mode in ("3","2","16","light",3,None):
+            with self.assertRaises(RunError):
+                self.bank.save(DEFAULT_MODEL,mode)
+        self.assertTrue(outside.exists())
+
+    def test_desktop_snapshot_is_independent_of_api(self):
+        backend=Simulation()
+        backend.bank=self.bank
+        c=SimulatedController(Machine(),backend,lambda m:None)
+        self.addCleanup(c.close)
+        with c.condition:
+            c.change_precision(DEFAULT_MODEL,"4")
+            t=c.submit("a","chat",dict(PROMPT,model=DEFAULT_MODEL))
+            c.change_precision(DEFAULT_MODEL,"auto")
+            self.assertEqual(t.precision_modes[DEFAULT_MODEL],"4")
+            self.assertFalse(c.submit("b","chat",PROMPT,sink=lambda m:None).precision_modes)
+            c.cancel("a")
+            c.cancel("b")
+            q=c.submit("c","quantize",dict(model=DEFAULT_MODEL,bits=3))
+            self.assertTrue(q.background)
+            with self.assertRaises(RunError):
+                c.change_precision(DEFAULT_MODEL,"4")
+            with self.assertRaises(RunError):
+                c.submit("d","quantize",dict(model=DEFAULT_MODEL,bits=3))
+            c.cancel("c")
+
+
+class Scheduling(unittest.TestCase):
+    def decide(self,mode="auto",model=NINE,**overrides):
+        models={**MODELS,ELASTIC_ID:descriptor()}
+        args=dict(models=models,installed=list(models),preference="balanced",cap=24*GIB,
+                  available=20*GIB,pressure="normal",busy={},warm="",footprints={})
+        args.update(overrides)
+        task=Task("a","chat",dict(model=model),precision_modes={model:mode},adaptive=True,
+                  variants={(NINE,6):7_500_000_000,(NINE,4):5_100_000_000})
+        return plan(task,**args)
+
+    def test_choose_only_existing_copies(self):
+        self.assertEqual(self.decide().bits,8)
+        self.assertEqual(self.decide(available=11*GIB).bits,6)
+        self.assertEqual(self.decide(available=9*GIB).bits,4)
+        self.assertEqual(self.decide(pressure="warning").bits,4)
+        self.assertEqual(self.decide("8",available=9*GIB).action,"wait")
+        self.assertEqual(self.decide("8",cap=9*GIB).action,"reject")
+        self.assertEqual(self.decide("6",pressure="warning").bits,6)
+        self.assertEqual(self.decide("4",pressure="critical").action,"wait")
+        self.assertEqual(self.decide("4",warm=NINE,warm_bits=8).action,"evict")
+        self.assertEqual(self.decide("4",warm=NINE,warm_bits=4).action,"run")
+
+    def test_35b_fixed_tiers_and_9b_hysteresis(self):
+        for mode,level in (("source",0),("light",1),("compact",2)):
+            self.assertEqual(self.decide(mode,model=ELASTIC_ID).level,level)
+        task=Task("a","chat",dict(model=NINE),adaptive=True,deep=True)
+        policy(task,"warning",1500*MIB,1)
+        self.assertEqual(task.target,2)
+        for t in (2,8):
+            policy(task,"normal",2900*MIB,t)
+        self.assertEqual(task.target,2)
+        for t in (9,14):
+            policy(task,"normal",5000*MIB,t)
+        self.assertEqual(task.target,0)

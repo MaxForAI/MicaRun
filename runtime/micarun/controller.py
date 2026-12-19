@@ -9,6 +9,7 @@ from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
+from .precision import WHISPER, VIDEO
 from .machine import MIB
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, plan, validate
 
@@ -16,6 +17,7 @@ from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, plan,
 class Controller:
     def __init__(self, machine, engines, emit, settings=None, *, wait_seconds=60):
         self.machine, self.engines, self.emit = machine, engines, emit
+        self.bank = getattr(engines, "bank", None)
         self.cap = budget(machine.total)
         self.wait_seconds = wait_seconds
         self.condition = threading.Condition()
@@ -91,6 +93,8 @@ class Controller:
         return dict(total=self.machine.total, available=available, cap=self.cap, chip=self.machine.chip,
                     pressure=pressure, workers=pids, footprints=footprints,
                     activeBytes=chat.active_bytes if chat.pid else 0,
+                    warmBits=getattr(chat, "bits", 0) if chat.pid else 0,
+                    precisionLibrary=self.bank.information() if self.bank else {},
                     warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
@@ -107,17 +111,71 @@ class Controller:
         item = dict(event=event, id=job.id, kind=job.kind, **detail)
         (job.sink or self.emit)(item)
 
+    def _preparing(self, name):
+        return any(j.kind == "quantize" and j.args["model"] == name
+                   for j in [*self.queue, *self.busy.values()])
+
+    def change_precision(self, model, mode):
+        with self.condition:
+            if not self.bank or model not in self.installed:
+                raise RunError("请先安装模型。")
+            if self._preparing(model):
+                raise RunError("请先等待量化完成或取消生成。")
+            self.bank.save(model, mode)
+            self.emit(dict(event="precisionSaved", model=model, mode=mode))
+            self.condition.notify_all()
+
+    def remove_precision(self, model, bits):
+        with self.condition:
+            if not self.bank or type(model) is not str or type(bits) is not int:
+                raise RunError("请选择要移除的副本。")
+            for job in [*self.queue, *self.busy.values()]:
+                if ((job.kind == "asr" and model == WHISPER)
+                    or (job.kind == "chat" and job.args["model"] in (model, "auto"))
+                    or (job.kind == "quantize" and job.args["model"] == model)):
+                    raise RunError("此模型仍有任务，请稍后移除。")
+            chat = self.engines.chat
+            if chat.model == model and chat.bits == bits:
+                chat.unload()
+            self.bank.remove(model, bits)
+            self.emit(dict(event="precisionRemoved", model=model, bits=bits))
+            self.condition.notify_all()
+
+    def _configure(self, job):
+        # Capture preferences at submission. API clients and the hardware probe
+        # retain their existing contracts regardless of the desktop preference.
+        if job.kind == "quantize":
+            model, bits = job.args["model"], job.args["bits"]
+            if not self.bank or model not in self.installed:
+                raise RunError("请先安装源权重。")
+            self.bank.validate_new(model, bits)
+            if self._preparing(model):
+                raise RunError("这个模型正在量化。")
+            job.bits = bits
+            return
+        desktop = self.bank is not None and job.sink is None
+        if desktop:
+            job.variants = self.bank.available()
+            for name, row in self.engines.models.items():
+                fallback = "auto"
+                if row["kind"] == "chat" and not self.adaptive:
+                    fallback = "source" if name == ELASTIC_ID else str(row["bits"])
+                job.precision_modes[name] = self.bank.selected.get(name, fallback)
+        if job.kind == "chat":
+            chosen = job.args["model"]
+            job.adaptive = desktop or self.adaptive and (chosen in ("auto", ELASTIC_ID)
+                            or (self.adjust_pinned and job.sink is None and chosen in DENSE))
+        if job.kind == "generate":
+            mode = job.precision_modes.get(VIDEO, "auto")
+            job.adaptive = mode == "auto" and job.args["adaptive"]
+            job.fixed_tail = mode == "6"
+
     def submit(self, task_id, kind, args, background=False, sink=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
-        job = Task(task_id, kind, validate(kind, args), kind in ("video","generate") or bool(background), sink)
+        job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         with self.condition:
-            if kind == "chat":
-                chosen = job.args["model"]
-                job.adaptive = self.adaptive and (chosen in ("auto",ELASTIC_ID) or
-                                (self.adjust_pinned and sink is None and chosen in DENSE))
-            if kind == "generate":
-                job.adaptive = job.args["adaptive"]
+            self._configure(job)
             job.deep = self.deep
             if self.paused or self.stopping:
                 raise RunError("已暂停，请先恢复接单。")
@@ -194,7 +252,8 @@ class Controller:
                         occupied = sum(max(j.charge,used.get(k) or 0) for k,j in self.busy.items())
                         if "chat" not in self.busy:
                             occupied += used.get("chat") or 0
-                        job.final_bits = final_precision(job.adaptive,pressure,available,self.cap-occupied)
+                        job.final_bits = 6 if job.fixed_tail else final_precision(
+                            job.adaptive,pressure,available,self.cap-occupied)
                     return job.final_bits
                 if event == "stage":
                     job.stage = info["label"]
@@ -242,6 +301,17 @@ class Controller:
                     except OSError:
                         pass
                 status, result = "cancelled", {}
+            if job.kind == "quantize":
+                if status == "done":
+                    try:
+                        self.bank.finish(job)
+                    except (OSError, RunError) as exc:
+                        status = "failed"
+                        result = {"message": str(exc) if isinstance(exc, RunError)
+                                  else "无法保存副本，源权重已保留。"}
+                # No partially packed tensors survive cancellation or a yield.
+                job.discard()
+                job.percent = 0
             self.busy.pop(job.kind)
             if status == "advance":
                 job.started = job.charge = 0
@@ -327,6 +397,7 @@ class Controller:
             decision = plan(task, models=self.engines.models, installed=self.installed,
                             preference=self.preference, cap=self.cap, available=available,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
+                            warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),
                             warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
                             footprints={k: v or 0 for k, v in footprints.items()})
             if decision.action == "evict":
@@ -346,9 +417,12 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", message=decision.reason)
                 continue
+            task.bits = decision.bits
             if task.kind == "chat":
                 task.args["model"] = decision.model
-                task.adaptive = task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
+                task.adaptive = (task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
+                                 and task.precision_modes.get(decision.model, "auto") == "auto"
+                                 and (not task.bits or task.bits == self.engines.models[decision.model]["bits"]))
                 if decision.model == "qwen3-06-4bit" and not task.deep:
                     task.adaptive = False
                 task.target = decision.level
@@ -364,7 +438,7 @@ class Controller:
                 self.history.append(dict(kind=task.kind, event="resume", cursor=task.cursor))
                 self._send(task, "stage", label="资源已恢复，正在继续", resumed=task.resumed, cursor=task.cursor)
             else:
-                self._send(task, "started", choice=decision.reason, model=decision.model,
+                self._send(task, "started", choice=decision.reason, model=decision.model, bits=task.bits,
                            waitMs=round((now-task.created)*1000))
             threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()
 
@@ -377,7 +451,7 @@ class Controller:
                     now = time.monotonic()
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
-                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"])
+                           state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"])
                     interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})

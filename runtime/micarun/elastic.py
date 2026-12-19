@@ -6,7 +6,8 @@ import time
 from .machine import MIB
 
 ELASTIC_ID = "qwen36-35b-p14"
-DENSE = frozenset({"qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct"})
+NINE = "qwen35-9b-8bit"
+DENSE = frozenset({NINE, "qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct"})
 RESTORE_DELAY = 4.0
 # Generated with tools/calibrate_layers.py on independent calibration text.
 ORDER = {
@@ -17,7 +18,7 @@ ORDER = {
 # Protect the 0.6B 4-bit assistant under normal settings. Its limited memory
 # savings did not justify the measured decline on both languages.
 COUNTS = {"qwen3-4b-instruct": (0, 6, 18), "qwen3-06-8bit": (0, 8, 14),
-          "qwen3-06-4bit": (0, 4, 8)}
+          "qwen3-06-4bit": (0, 4, 8), NINE: (0, 8, 24)}
 
 
 def protected_order(count):
@@ -30,6 +31,7 @@ def policy(job, pressure, free, now):
     if not job.adaptive or job.yield_requested.is_set():
         return
     p14 = job.args["model"] == ELASTIC_ID
+    restore = 3500 if job.args["model"] == NINE else (3000 if p14 else 2500)
     if pressure == "warning" or free is not None and free < 1400*MIB:
         job.relaxed_since = 0
         # Under very low headroom do not attempt a temporary projection copy.
@@ -38,7 +40,7 @@ def policy(job, pressure, free, now):
             return
         severe = free is not None and free < 960*MIB
         job.target = max(job.target,2 if job.deep or (p14 and severe) else 1)
-    elif pressure == "normal" and free is not None and free > (3000 if p14 else 2500)*MIB:
+    elif pressure == "normal" and free is not None and free > restore*MIB:
         job.relaxed_since = job.relaxed_since or now
         if now - job.relaxed_since >= RESTORE_DELAY:
             job.target = 0
@@ -50,7 +52,8 @@ class Dense:
     """Swap one projection at a time. Never derive restored weights from a lower bit depth."""
     def __init__(self, model, folder):
         self.key = Path(folder).name
-        self.path = Path(folder) / "model.safetensors"
+        self.paths = tuple(sorted(Path(folder).glob("model*.safetensors")))
+        self.prefix = "language_model." if self.key == NINE else ""
         self.version = self.signature()
         self.layers = model.layers
         self.original = self.layers[0].mlp.gate_proj.bits
@@ -59,17 +62,23 @@ class Dense:
         self.level = 0
 
     def signature(self):
-        s = os.stat(self.path, follow_symlinks=False)
-        return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)
+        if not self.paths or any(path.is_symlink() for path in self.paths):
+            raise ValueError("Invalid shard")
+        return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)
+                     for s in (os.stat(path, follow_symlinks=False) for path in self.paths))
 
     def apply(self, level):
         import mlx.core as mx
-        if self.signature() != self.version or self.path.is_symlink():
+        if self.signature() != self.version:
             raise ValueError("Weights changed")
         count = len(self.layers)
-        target = set(ORDER[self.key][:COUNTS[self.key][level]])
+        order = protected_order(count) if self.key == NINE else ORDER[self.key]
+        target = set(order[:COUNTS[self.key][level]])
         # MLX maps safetensors lazily. Evaluate only the selected original projections.
-        source = mx.load(str(self.path)) if self.reduced-target else {}
+        source = {}
+        if self.reduced - target:
+            for path in self.paths:
+                source.update(mx.load(str(path)))
         for i in sorted(self.reduced ^ target):
             for field in ("gate_proj", "up_proj", "down_proj"):
                 mod = getattr(self.layers[i].mlp, field)
@@ -83,7 +92,7 @@ class Dense:
                     ), group_size=64, bits=self.low)
                     bits = self.low
                 else:
-                    prefix = f"model.layers.{i}.mlp.{field}."
+                    prefix = self.prefix + f"model.layers.{i}.mlp.{field}."
                     arrays = tuple(source[prefix+k] for k in ("weight", "scales", "biases"))
                     bits = self.original
                 mx.eval(*arrays)

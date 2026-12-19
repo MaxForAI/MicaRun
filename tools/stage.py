@@ -109,6 +109,7 @@ def main():
         shutil.copytree(ROOT / "app/web", resources / "web", ignore=ignore)
         shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
+        copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,

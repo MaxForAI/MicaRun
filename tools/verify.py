@@ -42,9 +42,11 @@ def verify(app):
             copied = frozen/item.relative_to(source)
             if copied.read_bytes() != item.read_bytes():
                 raise ValueError(f"Rebuild stale resource: {copied}")
+            if item.suffix==".py":
+                compile(copied.read_bytes(), str(copied), "exec")
             if item.suffix==".js" and shutil.which("node"):
                 subprocess.run(["node","--check",copied],check=True)
-    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/video-worker",
+    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/whisper-quantize", engine / "bin/video-worker",
                   engine / "bin/movie-writer", engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]
     targets = Counter(check_macho(f) for f in components)

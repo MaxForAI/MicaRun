@@ -88,6 +88,7 @@ class Chat:
         self.worker = worker
         self.p = None
         self.model = ""
+        self.bits = self.charge = 0
         self.active_bytes = 0
         self.buffer = b""
         self.last = 0
@@ -104,6 +105,7 @@ class Chat:
         was_running = self.p is not None
         stop_child(self.p)
         self.model = ""
+        self.bits = self.charge = 0
         self.active_bytes = 0
         self.p = None
         self.precision = None
@@ -138,13 +140,15 @@ class Chat:
         return result
 
     def run(self, model, path, task, emit):
-        cold = self.pid is None or self.model != model["id"]
+        cold = self.pid is None or self.model != model["id"] or self.bits != task.bits
         started = time.monotonic()
         task.work_started = task.work_started or started
         if cold:
             self.unload()
             emit("stage", label="校验并加载模型")
             if not valid(model, path, cancel=TaskInterrupt(task)):
+                if model.get("derived"):
+                    raise RunError("本地量化副本校验失败。请切换到原始精度或移除后重新生成。")
                 raise IntegrityError(model["id"])
             remaining(task.cancel, started + 90)
             self.p = subprocess.Popen(
@@ -160,6 +164,7 @@ class Chat:
                 raise RunError("文本引擎未就绪。")
             self.model, self.active_bytes = model["id"], ready["activeBytes"]
             self.device = ready["device"]
+            self.bits = task.bits
             if ready.get("initial"):
                 self.precision = dict(ready["initial"],level=task.target)
         emit("stage", label="生成中", model=self.model)
@@ -199,12 +204,13 @@ class Chat:
                     task.pieces.append(tail)
                     emit("delta", text=tail)
                 self.last = time.monotonic()
+                self.charge = task.charge
                 self.active_bytes = event["activeBytes"]
                 event.pop("event")
                 if task.resumed:
                     event["tps"] = round(max(0, event["tokens"]-1) / max(.001,
                         self.last-(task.first or task.work_started)), 2)
-                return dict(event, text="".join(task.pieces), model=self.model, cold=cold,
+                return dict(event, text="".join(task.pieces), model=self.model, cold=cold, bits=self.bits,
                             transitions=task.transitions, resumed=task.resumed, device=self.device,
                             elapsedMs=round((self.last-task.work_started)*1000),
                             visibleMs=round((task.first-task.work_started)*1000) if task.first else None)
@@ -214,6 +220,7 @@ class Chat:
 
 class Engines:
     def __init__(self, root, temp, models, paths, *, python=sys.executable):
+        self.root, self.bank = root, None
         self.temp, self.models, self.paths = temp, models, paths
         self.changed = lambda: None
         self.chat = Chat(python, root / "worker.py", lambda: self.changed())
@@ -263,6 +270,17 @@ class Engines:
                           "-c", "1", str(src), str(dst)], 60, "无法转换音频，请检查文件格式。")
         return pcm_duration(dst)
 
+    def weights(self, name, bits):
+        original = self.models[name]
+        if not bits or bits == original["bits"]:
+            return original, self.paths[name]
+        if self.bank is None or (name, bits) not in self.bank.versions:
+            raise RunError("请求的量化副本不存在，请重新选择精度。")
+        saved = self.bank.versions[name, bits]
+        if self.bank.read(name, bits) != saved:
+            raise RunError("量化副本已改变，请重新生成。")
+        return dict(saved, derived=True), self.bank.path(name, bits)
+
     def _asr(self, task, emit, work):
         src = Path(task.args["path"])
         if not src.is_absolute() or not src.is_file() or src.stat().st_size > 250 * 1024**2:
@@ -277,10 +295,13 @@ class Engines:
         duration = self._convert(task, src, wav, 16000)
         if duration > 1800:
             raise RunError("单次最多转写 30 分钟，请分段处理。")
-        if not valid(self.models["whisper-base"], self.paths["whisper-base"], cancel=TaskInterrupt(task)):
+        weights, folder = self.weights("whisper-base", task.bits)
+        if not valid(weights, folder, cancel=TaskInterrupt(task)):
+            if weights.get("derived"):
+                raise RunError("本地语音副本校验失败，请切换到原始精度或移除后重新生成。")
             raise IntegrityError("whisper-base")
         emit("stage", label="离线转写中")
-        model = self.paths["whisper-base"] / "ggml-base.bin"
+        model = folder / "ggml-base.bin"
         self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],
                           "-t", "4", "-ng", "-np", "-oj", "-of", str(work/"captions"), "-f", str(wav)],
                    max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
@@ -289,7 +310,7 @@ class Engines:
         text = "\n".join(segment["text"] for segment in segments)
         if not text:
             raise RunError("未识别到语音，请换一段更清晰的音频。")
-        return {"text": text, "segments": segments, "duration": duration, "model": "whisper-base"}
+        return {"text": text, "segments": segments, "duration": duration, "model": "whisper-base", "bits": weights["bits"]}
 
     def _tts(self, task, emit, work):
         emit("stage", label="合成语音")
@@ -309,10 +330,13 @@ class Engines:
         return {"path": str(output), "duration": duration, "voice": voice}
 
     def run(self, task, emit):
+        if task.kind == "quantize":
+            from .prepare import run
+            return run(self, task, emit)
         if task.kind == "chat":
-            model = self.models[task.args["model"]]
             try:
-                return self.chat.run(model, self.paths[model["id"]], task, emit)
+                model, folder = self.weights(task.args["model"], task.bits)
+                return self.chat.run(model, folder, task, emit)
             except Exception:
                 self.chat.unload()
                 raise

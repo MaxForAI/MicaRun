@@ -20,5 +20,5 @@ prefix_map="-ffile-prefix-map=\"$PWD\"=."
   -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)" -DBUILD_SHARED_LIBS=OFF \
   -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_ACCELERATE=ON -DGGML_BLAS=OFF \
   -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
-"${cmake_cmd[@]}" --build .build/whisper-build --target whisper-cli --parallel 4
+"${cmake_cmd[@]}" --build .build/whisper-build --target whisper-cli quantize --parallel 4
 otool -L .build/whisper-build/bin/whisper-cli

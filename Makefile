@@ -7,7 +7,10 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
-.PHONY: elastic-test video-model generation-test offline-five ui-video
+.PHONY: elastic-test video-model generation-test offline-five ui-video precision-test
+
+precision-test:
+	$(PYTHON) -B -u tools/precision_smoke.py
 VIDEO_PACK = $(CURDIR)/.build/video-pack/fastmetal-1-3b-qad
 
 video-model:

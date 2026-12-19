@@ -46,7 +46,7 @@ class Store:
     def _busy(self, name):
         c = self.control
         return any((job.kind == "chat" and job.args["model"] == name) or
-                   (job.kind == "generate" and name == job.args["model"])
+                   (job.kind in ("generate","quantize") and name == job.args["model"])
                    for job in [*c.queue, *c.busy.values()])
 
     def start(self, name, sources=None):
@@ -153,6 +153,9 @@ class Store:
         with c.condition:
             if self.current or self._busy(name):
                 raise RunError("请先等待下载或正在使用此模型的任务结束。")
+            bank = getattr(c.engines, "bank", None)
+            if bank and any(source == name for source, bits in bank.versions):
+                raise RunError("请先在精度管理中移除此模型的量化副本。")
             if not self.owned(model, target):
                 raise RunError("目录不属于 MicaRun 或已发生变化，未移除任何文件。")
             if c.engines.chat.model == name:

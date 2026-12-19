@@ -6,7 +6,8 @@ import time
 
 from .machine import MIB, GIB
 from .engines import RunError
-from .elastic import ELASTIC_ID
+from .elastic import ELASTIC_ID, NINE
+from .precision import WHISPER
 from .motion_spec import charges, label, stage, validate_motion
 
 DEFAULT_MODEL = "qwen3-06-4bit"
@@ -55,6 +56,14 @@ def validate(kind, args):
         if type(rate) is not int or not 100 <= rate <= 310:
             raise RunError("朗读语速超出范围。")
         return dict(text=text.strip(), voice=voice, rate=rate)
+    if kind == "quantize":
+        if (type(args.get("bits")) is not int or type(args.get("model")) is not str
+                or not ID_PATTERN.fullmatch(args["model"])):
+            raise RunError("请指定模型和目标精度。")
+        auto = args.get("useAuto", False)
+        if type(auto) is not bool:
+            raise RunError("自动选择参数无效。")
+        return dict(model=args["model"],bits=args["bits"],useAuto=auto)
     if kind == "generate":
         return validate_motion(args)
     if kind == "video":
@@ -106,6 +115,11 @@ class Task:
     checkpoint: object = None
     advancing: bool = False
     final_bits: int = 0
+    precision_modes: dict = field(default_factory=dict)
+    variants: dict = field(default_factory=dict)
+    bits: int = 0
+    percent: int = 0
+    fixed_tail: bool = False
 
     def discard(self):
         if self.checkpoint is not None:
@@ -117,14 +131,15 @@ class Task:
 
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
-        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3, "generate": 3}[self.kind]
+        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3, "generate": 3, "quantize": 3}[self.kind]
         return (max(0, tier - int((now-self.created) // 10)), self.created)
 
     def view(self):
         return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
                 "running": bool(self.started), "charge": self.charge, "choice": self.choice,
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
-                "adaptive": self.adaptive, "finalBits": self.final_bits}
+                "adaptive": self.adaptive, "finalBits": self.final_bits,
+                "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent}
 
 
 @dataclass(frozen=True)
@@ -134,6 +149,7 @@ class Decision:
     amount: int = 0
     model: str = ""
     level: int = 0
+    bits: int = 0
 
 
 def budget(total):
@@ -148,6 +164,7 @@ def budget(total):
 # more, so arbitration always takes the greater of its charge and footprint.
 SAVINGS_MIB = {
     ELASTIC_ID: (0, 650, 1300),
+    NINE: (0, 576, 1728),
     "qwen3-4b-instruct": (0, 53, 160),
     "qwen3-06-4bit": (0, 4, 9),
     "qwen3-06-8bit": (0, 36, 63),
@@ -159,19 +176,57 @@ def chat_charge(models, key, level):
     return (models[key]["estimateMiB"] - saving) * MIB
 
 
+def profiles(job, model, pressure):
+    """Only use validated, pre-generated copies. Never convert on the request path."""
+    key = model["id"]
+    source = model["bits"] if type(model["bits"]) is int else 0
+    mode = job.precision_modes.get(key)
+    if mode is None or not source:
+        return [source]
+    if mode != "auto":
+        return [int(mode)] if mode.isdigit() else [source]
+    cached = sorted((b for k,b in job.variants if k == key),reverse=True)
+    candidates=[source,*cached]
+    return candidates[::-1] if pressure == "warning" else candidates
+
+
+def variant_cost(job, model, bits):
+    size=job.variants.get((model["id"], bits))
+    original=model["estimateMiB"] * MIB
+    if not size:
+        return original
+    # Keep the entire activation / KV allowance and a reserve for layout overhead.
+    saved=max(0,model["bytes"]-size)
+    return max(original//3, original - saved*9//10)
+
+
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints, warm_level=0):
+         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
         return Decision("wait", "内存压力过高")
     resident = {k: max(footprints.get(k, 0), j.charge) for k, j in busy.items()}
     if warm and "chat" not in busy:
-        resident["chat"] = max(footprints.get("chat", 0), chat_charge(models, warm, warm_level))
+        resident["chat"] = max(footprints.get("chat", 0), warm_charge or chat_charge(models, warm, warm_level))
     # Available excludes allocations already materialized. Subtract only pending reservations.
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
+
+    if job.kind == "quantize":
+        if job.args["model"] not in installed:
+            return Decision("reject","请先安装源权重。")
+        if pressure != "normal" or available is None:
+            return Decision("wait","等待系统内存恢复")
+        cost = (384 if job.args["model"] == WHISPER else 768)*MIB
+        if cost > cap:
+            return Decision("reject","本机内存预算过低，无法量化。")
+        if cost <= room:
+            return Decision("run","本地量化",cost,job.args["model"],bits=job.args["bits"])
+        if warm and "chat" not in busy and not job.resumed:
+            return Decision("evict","为量化释放闲置对话模型")
+        return Decision("wait","等待量化所需的内存")
 
     if job.kind == "generate":
         model = job.args["model"]
@@ -208,9 +263,13 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     if job.kind != "chat":
         if job.kind == "asr" and "whisper-base" not in installed:
             return Decision("reject", "语音识别模型缺失或损坏，请重新安装应用。")
-        cost = (models["whisper-base"]["estimateMiB"] if job.kind == "asr" else 192)*MIB
-        if cost <= room:
-            return Decision("run", "独立语音通道", cost)
+        if job.kind=="asr":
+            for bits in profiles(job,models[WHISPER],pressure):
+                cost=variant_cost(job,models[WHISPER],bits)
+                if cost<=room:
+                    return Decision("run","离线转写",cost,WHISPER,bits=bits)
+        elif 192*MIB <= room:
+            return Decision("run", "独立语音通道", 192*MIB)
         if warm and "chat" not in busy:
             return Decision("evict", "为语音释放闲置文本模型")
         return Decision("wait", "等待可用内存")
@@ -239,35 +298,43 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     after_idle = headroom + resident.get("chat", 0)
     occupied = footprints.get("chat", 0) if warm else 0
     physical = None if available is None else available - pending - 384*MIB - reserve
+    def configurations(key):
+        row=models[key]
+        for bits in profiles(job,row,pressure):
+            native=not bits or bits==row["bits"]
+            mode=job.precision_modes.get(key,"auto")
+            auto = native and job.adaptive and mode=="auto"
+            reuse = warm==key and (not warm_bits or warm_bits==bits)
+            # Keep the warm adaptive tier until sufficient headroom persists.
+            level = warm_level if auto and reuse else 0
+            if key == DEFAULT_MODEL and not job.deep:
+                level=0
+            elif key!=ELASTIC_ID and not job.deep:
+                level=min(level,1)
+            if key==ELASTIC_ID and not auto:
+                level={"light":1,"compact":2}.get(mode,0)
+            last = 2 if key == ELASTIC_ID and auto else level
+            for tier in range(level,last+1):
+                cost=chat_charge(models,key,tier) if native else variant_cost(job,row,bits)
+                yield bits,tier,cost,reuse
     for model in choices:
-        # A new prompt must not silently reload the upper planes of a warm
-        # worker. Only the sustained headroom policy may raise its precision.
-        reuse = warm == model
-        level = warm_level if reuse and job.adaptive else 0
-        if model == DEFAULT_MODEL and not job.deep:
-            level = 0
-        elif model != ELASTIC_ID and not job.deep:
-            level = min(level, 1)
-        # P14 can choose partial shards *before* a cold load. Dense models
-        # need their original projections before reducing them in memory.
-        last = 2 if model == ELASTIC_ID and job.adaptive else level
-        for tier in range(level, last+1):
-            cost = chat_charge(models, model, tier)
+        for bits,tier,cost,reuse in configurations(model):
             if cost + reserve > after_idle:
                 continue
             extra = max(128*MIB if reuse else 0, cost - occupied)
             if physical is not None and extra > physical:
                 continue
             if warm and not reuse:
-                return Decision("evict", "切换文本模型")
-            reason = ("沿用已降档权重" if tier and reuse and tier == warm_level else
-                      "按预算加载部分专家补偿位" if tier and model == ELASTIC_ID else
+                return Decision("evict", "切换模型或推理精度")
+            reason = ("本地量化副本" if bits and bits!=models[model]["bits"] else
+                      "沿用已降档权重" if tier and reuse and tier==warm_level else
+                      "按预算加载部分专家补偿位" if tier and model==ELASTIC_ID else
                       "手动指定" if selected != "auto" else
                       "内存紧张，优先轻量版" if pressure == "warning" else
                       "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
-            return Decision("run", reason, cost, model, tier)
+            return Decision("run", reason, cost, model, tier, bits)
     def minimum(key):
-        return chat_charge(models, key, 2 if key == ELASTIC_ID and job.adaptive else 0)
+        return min(cost for _,_,cost,_ in configurations(key))
     if all(minimum(i) + reserve > cap for i in choices):
         return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
     return Decision("wait", "等待可用内存")
