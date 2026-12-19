@@ -1,0 +1,567 @@
+{
+  "version": "0.9.0",
+  "machine": "Apple M3 Pro",
+  "unifiedMemoryGiB": 36,
+  "speechInput": {
+    "zh": "你好，今天天气很好，我们一起去公园散步。",
+    "en": "Today is a beautiful day. Let's take a walk in the park."
+  },
+  "notes": [
+    "Synthesis elapsed times cover the HTTP request and WAV response. Preflight wait for normal pressure is excluded. The first scheduler wait is reported in milliseconds. Each worker exited before the next request. Transcription ran after each measurement.",
+    "Physical footprint is sampled and can miss the process peak. The MLX allocator peak is a separate measurement.",
+    "All speech used synthetic material. Whisper Base transcribed the resulting WAVs. The short samples check model selection only.",
+    "The video run compares output before and after a separate forced memory-pressure event on the same model and seed."
+  ],
+  "queueWarning": {
+    "model": "voxcpm2-4bit",
+    "httpStatus": 503,
+    "elapsedSeconds": 60.041,
+    "speechWorkerStarted": false,
+    "explicitSuccess": "macos-speech",
+    "defaultPreserved": true
+  },
+  "chat": {
+    "qwen3-06-4bit": "中国共产党的中央人民政府的所在地是北京。",
+    "qwen3-06-8bit": "中国首都是北京。",
+    "qwen3-4b-instruct": "中国的首都是北京。"
+  },
+  "asr": {
+    "whisper-base": {
+      "transcript": "你好,今天天气很好,我们一起去公园散步。",
+      "sampledBytes": 660276112,
+      "english": "Today is a beautiful day, let's take a walk in the park."
+    },
+    "whisper-tiny": {
+      "transcript": "您好,今天天气很好,我们一起去工员散步",
+      "sampledBytes": 242795120,
+      "english": "Today is a beautiful day, let's take a walk in the park."
+    },
+    "whisper-small": {
+      "transcript": "你好,今天天气很好,我们一起去公园散步。",
+      "sampledBytes": 784794656,
+      "english": "Today is a beautiful day, let's take a walk in the park."
+    },
+    "whisper-large-v3-turbo-q5": {
+      "transcript": "你好,今天天气很好,我们一起去公园散步。",
+      "sampledBytes": 792167432,
+      "english": "Today is a beautiful day. Let's take a walk in the park."
+    }
+  },
+  "analysis": [
+    {
+      "model": "apple-vision-v2",
+      "asr": "whisper-small",
+      "frames": 3,
+      "transcript": "你好,今天天气很好,我们一起去公园散步。"
+    },
+    {
+      "model": "apple-vision",
+      "asr": "whisper-base",
+      "frames": 3,
+      "transcript": "你好,今天天气很好,我们一起去公园散步。"
+    }
+  ],
+  "speechStyle": {
+    "zh": "自然、清晰的普通话",
+    "en": "A calm, clear English voice.",
+    "appliesTo": [
+      "voxcpm2-4bit",
+      "fish-s2-pro-8bit"
+    ]
+  },
+  "speech": {
+    "macos-speech-zh": {
+      "sampleRate": 24000,
+      "wavSeconds": [
+        4.42,
+        4.42,
+        4.42
+      ],
+      "elapsedSeconds": [
+        1.209,
+        0.924,
+        0.924
+      ],
+      "medianElapsedSeconds": 0.924,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        0,
+        0,
+        0
+      ],
+      "medianExcludingInitialQueueSeconds": 0.924,
+      "maxSampledWorkerBytes": 14565880,
+      "uniqueWavSHA256": [
+        "a568bbdf76685defe980f66b373af0bd383fc18ba887370dcb741e0ba2cf2839"
+      ],
+      "baseTranscripts": [
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。"
+      ]
+    },
+    "macos-speech-en": {
+      "sampleRate": 24000,
+      "wavSeconds": [
+        3.114,
+        3.114,
+        3.114
+      ],
+      "elapsedSeconds": [
+        1.12,
+        1.066,
+        1.08
+      ],
+      "medianElapsedSeconds": 1.08,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        0,
+        0,
+        0
+      ],
+      "medianExcludingInitialQueueSeconds": 1.08,
+      "maxSampledWorkerBytes": 14713312,
+      "uniqueWavSHA256": [
+        "7911b07678e93193fb1e410049d301b3c43deee7f39f867d4bce06ced4326cb9"
+      ],
+      "baseTranscripts": [
+        "Today is a beautiful day, let's take a walk in the park.",
+        "Today is a beautiful day, let's take a walk in the park.",
+        "Today is a beautiful day, let's take a walk in the park."
+      ]
+    },
+    "voxcpm2-4bit-zh": {
+      "sampleRate": 48000,
+      "wavSeconds": [
+        4.64,
+        4.64,
+        4.64
+      ],
+      "elapsedSeconds": [
+        6.494,
+        7.498,
+        7.523
+      ],
+      "medianElapsedSeconds": 7.498,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        758.088,
+        0.0,
+        0.0
+      ],
+      "medianExcludingInitialQueueSeconds": 7.498,
+      "maxSampledWorkerBytes": 3806693992,
+      "uniqueWavSHA256": [
+        "ee3875e4f832c2e0a450fe4f20506c3bd2b872766dfd99b8fcd52029d2e9d120"
+      ],
+      "baseTranscripts": [
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。"
+      ]
+    },
+    "voxcpm2-4bit-en": {
+      "sampleRate": 48000,
+      "wavSeconds": [
+        4.32,
+        4.32,
+        4.32
+      ],
+      "elapsedSeconds": [
+        5.396,
+        6.713,
+        6.707
+      ],
+      "medianElapsedSeconds": 6.707,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        0.001,
+        0.001,
+        0.001
+      ],
+      "medianExcludingInitialQueueSeconds": 6.707,
+      "maxSampledWorkerBytes": 3919399528,
+      "uniqueWavSHA256": [
+        "e2c2fb0d994f7aff3d8ef584d26e2b5bd5de207b874d694a800b416a02d5a9da"
+      ],
+      "baseTranscripts": [
+        "Today is a beautiful day.\nLet's take a walk in the park.",
+        "Today is a beautiful day.\nLet's take a walk in the park.",
+        "Today is a beautiful day.\nLet's take a walk in the park."
+      ]
+    },
+    "fish-s2-pro-8bit-zh": {
+      "sampleRate": 44100,
+      "wavSeconds": [
+        5.619,
+        5.619,
+        5.619
+      ],
+      "elapsedSeconds": [
+        20.996,
+        22.33,
+        28.985
+      ],
+      "medianElapsedSeconds": 22.33,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "medianExcludingInitialQueueSeconds": 22.33,
+      "maxSampledWorkerBytes": 9176863976,
+      "uniqueWavSHA256": [
+        "281bd3b5f63aa9fd2277b009149151ce15bd792fcef0924e7c5c43abbae6b40f"
+      ],
+      "baseTranscripts": [
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。",
+        "你好,今天天气很好,我们一起去公园散步。"
+      ]
+    },
+    "fish-s2-pro-8bit-en": {
+      "sampleRate": 44100,
+      "wavSeconds": [
+        4.923,
+        4.923,
+        4.923
+      ],
+      "elapsedSeconds": [
+        18.445,
+        18.014,
+        26.703
+      ],
+      "medianElapsedSeconds": 18.445,
+      "queueMilliseconds": [
+        0,
+        0,
+        0
+      ],
+      "preflightSeconds": [
+        0.001,
+        0.001,
+        0.001
+      ],
+      "medianExcludingInitialQueueSeconds": 18.445,
+      "maxSampledWorkerBytes": 8908624936,
+      "uniqueWavSHA256": [
+        "7878750a844cb01524ec0a507c401d008d4d27c7c003a1c3e6c5eb4717b6b17c"
+      ],
+      "baseTranscripts": [
+        "Today is a beautiful day.\nLet's take a walk in the park.",
+        "Today is a beautiful day.\nLet's take a walk in the park.",
+        "Today is a beautiful day.\nLet's take a walk in the park."
+      ]
+    }
+  },
+  "speechResume": [
+    {
+      "sampleRate": 48000,
+      "duration": 27.005,
+      "rms": 4803.0,
+      "sha256": "3d50a9508c58d6f0c95f5ddc219761331255c91ae1d4e78fba9601e9f385bf01",
+      "baseTranscript": "清晨的第一班车 穿过安静的城市\n截角的面包店刚刚开门 空气里有一丝田味\n沿着这条路向前走 就能看见公园里的湖\n几只小鸭子从桥下游过 水面上留下一道到波文\n我找到了一张场宜 坐下来 打开昨天还没有读完的那本书\n身边有两个孩子在放风整 他们笑得很开心\n快到中午了 我们准备回家",
+      "model": "voxcpm2-4bit",
+      "yieldMs": 100,
+      "resumed": 1,
+      "parts": 2,
+      "elapsedMs": 37623,
+      "peakMLXBytes": 3914577649,
+      "sampledWorkerBytes": 4207725352,
+      "offline": true,
+      "preservedPCM": true
+    },
+    {
+      "sampleRate": 44100,
+      "duration": 32.633,
+      "rms": 6690.6,
+      "sha256": "55d604cc743e11e8cb5f2806b335e1f0a3f10726ab79cd750c3eec6cd073ca99",
+      "baseTranscript": "清晨的第一班车,穿过安静的城市,接角的面包店刚刚开门\n空气里有一丝田位,沿着这条路向前走\n就能看见公园里的湖,几只小鸦子从瞧下游过\n水面上留下一道到波文,我找到了一张场移\n坐下来,打开昨天还没有读完的那本书\n身边有两个孩子在放风证,他们笑得很开心\n快到中午了 我们准备回家",
+      "model": "fish-s2-pro-8bit",
+      "yieldMs": 193,
+      "resumed": 1,
+      "parts": 2,
+      "elapsedMs": 95983,
+      "peakMLXBytes": 8905964499,
+      "sampledWorkerBytes": 9150272576,
+      "offline": true,
+      "preservedPCM": true
+    }
+  ],
+  "fishDecoder": {
+    "isolated": {
+      "original": {
+        "activeBytes": 1875050104,
+        "peakBytes": 5195839272,
+        "elapsed": 1.914,
+        "framesPerWindow": 43
+      },
+      "decodeOnly": {
+        "activeBytes": 955515780,
+        "peakBytes": 4276311624,
+        "elapsed": 1.857,
+        "framesPerWindow": 43
+      },
+      "syntheticFrames": 236,
+      "identicalSamples": 483328
+    },
+    "before": {
+      "sampleRate": 44100,
+      "duration": 32.633,
+      "rms": 6690.6,
+      "sha256": "55d604cc743e11e8cb5f2806b335e1f0a3f10726ab79cd750c3eec6cd073ca99",
+      "baseTranscript": "清晨的第一班车,穿过安静的城市,接角的面包店刚刚开门\n空气里有一丝田位,沿着这条路向前走\n就能看见公园里的湖,几只小鸦子从瞧下游过\n水面上留下一道到波文,我找到了一张场移\n坐下来,打开昨天还没有读完的那本书\n身边有两个孩子在放风证,他们笑得很开心\n快到中午了 我们准备回家",
+      "model": "fish-s2-pro-8bit",
+      "yieldMs": 191,
+      "resumed": 1,
+      "parts": 2,
+      "elapsedMs": 99234,
+      "peakMLXBytes": 9183384967,
+      "sampledWorkerBytes": 9477264976,
+      "offline": true,
+      "preservedPCM": true
+    },
+    "identicalLongWav": true
+  },
+  "videoQuick": {
+    "fastmetal-1-3b-qad": {
+      "bytes": 71175,
+      "elapsed": 12.74,
+      "sampledBytes": 1913079872,
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 0.852,
+        "rgbSHA256": "276d08d9afda9bfa4032c51ac174591ec48227ea406a9463833bd139b1ebaa92"
+      }
+    },
+    "fastwan-2-1-1-3b": {
+      "bytes": 83140,
+      "elapsed": 16.493,
+      "sampledBytes": 3499344832,
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 0.893,
+        "rgbSHA256": "cece17d06a63d6ac72d7b58e46bed8c393b03578a0a42c73a76885fa3a1b6feb"
+      }
+    }
+  },
+  "videoStandard": {
+    "fastmetal-1-3b-qad": {
+      "width": 448,
+      "height": 256,
+      "frames": 33,
+      "fps": 16,
+      "seed": 42,
+      "duration": 2.0625,
+      "elapsedMs": 26621,
+      "stageMs": [
+        2389,
+        11174,
+        8432,
+        349
+      ],
+      "peaks": [
+        218717198,
+        2619910322,
+        1353916780
+      ],
+      "finalBits": 8,
+      "largestReportedFootprint": 2658060520,
+      "fileBytes": 445531,
+      "decoded": {
+        "decoded": 33,
+        "distinct": 33,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 2.0625,
+        "meanAbsFrameDelta": 6.713,
+        "rgbSHA256": "313e142447d37cc4ccb8f20269bf74a4f947c7603e14ee1f82f95b115d6ed821"
+      },
+      "resumedElapsedMs": 25966,
+      "resumedAt": 2,
+      "yieldMs": 104,
+      "sameDecodedRGB": true
+    },
+    "fastwan-2-1-1-3b": {
+      "width": 448,
+      "height": 256,
+      "frames": 33,
+      "fps": 16,
+      "seed": 42,
+      "duration": 2.0625,
+      "elapsedMs": 29629,
+      "stageMs": [
+        1989,
+        12464,
+        8731,
+        385
+      ],
+      "peaks": [
+        218717198,
+        3944618162,
+        1353916780
+      ],
+      "finalBits": 16,
+      "largestReportedFootprint": 4283810992,
+      "fileBytes": 443562,
+      "decoded": {
+        "decoded": 33,
+        "distinct": 33,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 2.0625,
+        "meanAbsFrameDelta": 14.538,
+        "rgbSHA256": "46c8755dc3da0fcda1916e77590a11c289db48d9be28f68b416d67e395ed3cfb"
+      },
+      "resumedElapsedMs": 27074,
+      "resumedAt": 2,
+      "yieldMs": 104,
+      "sameDecodedRGB": true
+    }
+  },
+  "fastWanLong": {
+    "wide": {
+      "width": 640,
+      "height": 352,
+      "frames": 49,
+      "fps": 16,
+      "seed": 42,
+      "duration": 3.0625,
+      "elapsedMs": 68951,
+      "stageMs": [
+        1712,
+        38743,
+        22175,
+        365
+      ],
+      "peaks": [
+        218717198,
+        4488200370,
+        2492981612
+      ],
+      "finalBits": 16,
+      "largestReportedFootprint": 4637524904,
+      "fileBytes": 1249692,
+      "decoded": {
+        "decoded": 49,
+        "distinct": 49,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 3.0625,
+        "meanAbsFrameDelta": 8.832,
+        "rgbSHA256": "22684134b491f6ebb29c1045fe2cae4af65114933423da819cf8b7b7338965fe"
+      }
+    },
+    "native": {
+      "width": 832,
+      "height": 480,
+      "frames": 81,
+      "fps": 16,
+      "seed": 42,
+      "duration": 5.0625,
+      "elapsedMs": 286057,
+      "stageMs": [
+        1785,
+        215629,
+        62193,
+        393
+      ],
+      "peaks": [
+        218717198,
+        5838901414,
+        4081590636
+      ],
+      "finalBits": 16,
+      "largestReportedFootprint": 6323372920,
+      "fileBytes": 3611432,
+      "decoded": {
+        "decoded": 81,
+        "distinct": 81,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 5.0625,
+        "meanAbsFrameDelta": 4.871,
+        "rgbSHA256": "6da81c9d95f166db65ffecd473a270b9dd542c932c86ef29711d5523cb40bbda"
+      }
+    }
+  },
+  "sdk": {
+    "openaiPython": "2.54.0",
+    "openApiDocuments": 15,
+    "speechOptions": 240,
+    "observedQueuedModels": [
+      "voxcpm2-4bit",
+      "fish-s2-pro-8bit"
+    ],
+    "nextRequest": "macos-speech",
+    "speed": 1.25,
+    "observedDurationRatio": 1.253
+  },
+  "desktopVideo": {
+    "model": "fastwan-2-1-1-3b",
+    "profile": "quick",
+    "seed": 42,
+    "decoded": {
+      "decoded": 17,
+      "distinct": 17,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 1.0625,
+      "meanAbsFrameDelta": 6.31,
+      "rgbSHA256": "dcceae969a607e5ed23e0bdbc00002b4a60ef07f519c5e0ded21b5e493f6789d"
+    }
+  },
+  "offline": [
+    {
+      "models": {
+        "movie": "apple-vision-v2",
+        "answer": "qwen3-06-4bit",
+        "ears": "whisper-small",
+        "render": "fastwan-2-1-1-3b",
+        "voice": "fish-s2-pro-8bit"
+      },
+      "overlappingWorkers": 4,
+      "idleSeconds": 30.21
+    },
+    {
+      "models": {
+        "movie": "apple-vision-v2",
+        "answer": "qwen3-06-4bit",
+        "ears": "whisper-small",
+        "render": "fastmetal-1-3b-qad",
+        "voice": "voxcpm2-4bit"
+      },
+      "overlappingWorkers": 4,
+      "idleSeconds": 30.54
+    }
+  ]
+}
