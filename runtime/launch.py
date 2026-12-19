@@ -16,6 +16,7 @@ from micarun.controller import Controller
 from micarun.engines import Engines, RunError
 from micarun.machine import Mac
 from micarun.store import Store
+from micarun.p14 import descriptor
 
 lock = threading.Lock()
 
@@ -52,6 +53,8 @@ def main():
     data = args.data.resolve()
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     registry = read_catalog(ROOT / "catalog.json")
+    bank = descriptor()
+    registry[bank["id"]] = bank
     paths = {i: ((ROOT if row["bundled"] else data) / "models" / i) for i, row in registry.items()}
     with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
         engines = Engines(ROOT, Path(tmp), registry, paths)
@@ -80,6 +83,8 @@ def main():
                         store.stop()
                     elif op == "download":
                         store.start(msg.get("model"))
+                    elif op == "importBank":
+                        store.start(bank["id"], sources=msg.get("folders"))
                     elif op == "stopDownload":
                         store.stop()
                     elif op == "removeModel":

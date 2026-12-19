@@ -45,11 +45,17 @@ class Store:
 
     def _busy(self, name):
         c = self.control
-        return any(job.kind == "chat" and job.args["model"] == name
+        return any((job.kind == "chat" and job.args["model"] == name) or
+                   (job.kind == "generate" and name == job.args["model"])
                    for job in [*c.queue, *c.busy.values()])
 
-    def start(self, name):
+    def start(self, name, sources=None):
         model, target = self.model(name)
+        if model.get("localOnly"):
+            if type(sources) is not dict or any(type(sources.get(k)) is not str for k in ("bank","tokenizer")):
+                raise RunError("该模型只支持导入本地权重。")
+        elif sources is not None:
+            raise RunError("该模型不支持本地导入。")
         c = self.control
         with c.condition:
             if self.closing or c.paused or c.stopping:
@@ -66,11 +72,11 @@ class Store:
             self.cancel = threading.Event()
             self.current = {"name": name, "bytes": 0, "total": model["bytes"]}
             self.thread = threading.Thread(target=self._download, name="download", daemon=True,
-                                           args=(model, target, self.cancel))
+                                           args=(model, target, self.cancel, sources))
             c.emit(self.describe())
             self.thread.start()
 
-    def _download(self, model, target, cancel):
+    def _download(self, model, target, cancel, sources=None):
         c = self.control
         name = model["id"]
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
@@ -88,9 +94,13 @@ class Store:
                 raise ValueError()
             with tempfile.TemporaryDirectory(dir=target.parent, prefix=".install-") as temp:
                 stage = Path(temp) / "new"
-                self.fetch(model, stage, progress, cancel)
+                if model.get("localOnly"):
+                    from .p14 import import_bank
+                    import_bank(model, stage, progress, cancel, sources)
+                else:
+                    self.fetch(model, stage, progress, cancel)
                 if not valid(model, stage, cancel=cancel):
-                    raise RuntimeError("文件校验失败，已丢弃本次下载。")
+                    raise RuntimeError("文件校验失败，安装未完成，源文件未改变。")
                 (stage / ".micarun").write_text(name + "\n" + model["revision"])
                 with c.condition:
                     if cancel.is_set() or c.stopping or c.paused or self.closing:

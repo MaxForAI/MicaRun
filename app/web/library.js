@@ -6,7 +6,7 @@ function modelLabel(id) {
   return model.title+(model.kind==="chat"?" · "+model.bits+" bit":"");
 }
 function autoLabel(){
-  const available=models.filter(m=>m.kind==="chat"&&state.installed.includes(m.id));
+  const available=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
   if(!ready)return "准备中";
   if(!available.length)return "暂无可用模型";
   return available.length>1?"按内存和偏好自动选择":modelLabel(available[0].id);
@@ -56,10 +56,16 @@ function modelRow(m){
     detail='<span id="installBytes"></span><span class="track install"><i id="installProgress"></i></span>';
     tools=button("stopDownload","取消","x");
   }else{
+    if(m.localOnly){
+      detail+=" · 实验版 · 选择 P14 分片和分词器目录";
+      if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
+      tools=button("importBank","本地导入","folder","control",attr+(unavailable?" disabled":""));
+    }else{
     detail+=" · "+(name==="qwen3-06-8bit"?"同尺寸，更高精度":"更大的指令模型");
     if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
     const action=managed?"重新安装":storeState.failed===name?"重试":"下载";
     tools=button("download",action,"download","control",attr+(unavailable?" disabled":""));
+    }
   }
   return field('<span class="modelicon">'+icon(audio?"asr":"models")+'</span>'+esc(m.title),detail,
                '<div class="row model-actions">'+tools+'</div>');
@@ -68,7 +74,7 @@ function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const available=models.filter(m=>m.bundled||state.installed.includes(m.id));
   const extra=models.filter(m=>!m.bundled&&!state.installed.includes(m.id));
-  const note=models.every(m=>m.bundled)?"完整离线版已内置全部模型，无需下载。":
+  const note=models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"已内置三个对话版本和语音识别。":
       "可选模型从 Hugging Face 下载，校验后保存在本机。";
   panel(detailBar("本机模型","管理对话模型与精度。转写和朗读可与对话同时运行。")+
     '<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
@@ -95,6 +101,11 @@ function modelDialog(name,remove){
   $("dialog").showModal();
 }
 const modelActions={
+  importBank:()=>{
+    $("dialog").innerHTML='<h3>导入 35B 弹性权重</h3><p>仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。将校验并复制约 14 GB 数据。原始文件不变。需手动选择模型，自动调度不会加载它。</p><div class="row"><div class="spacer"></div>'+button("close","取消")+button("chooseBank","选择目录","folder","primary")+'</div>';
+    $("dialog").showModal();
+  },
+  chooseBank:()=>{$("dialog").close();post("importBank");},
   download:b=>modelDialog(b.dataset.id,false),
   remove:b=>modelDialog(b.dataset.id,true),
   stopDownload:()=>post("stopDownload"),

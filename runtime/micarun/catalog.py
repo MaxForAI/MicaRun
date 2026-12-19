@@ -26,7 +26,13 @@ def read_catalog(path):
         names = set()
         for spec in row["files"]:
             name = spec["name"]
-            if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]+", name)
+            source = spec.get("remote", name)
+            if (any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", part)
+                    for part in source.split("/"))
+                    or not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+",
+                                        spec.get("repository", row["repository"]))
+                    or not re.fullmatch(r"[0-9a-f]{40}", spec.get("revision", row["revision"]))
+                    or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]+", name)
                     or name in names or spec["bytes"] <= 0
                     or not (re.fullmatch(r"[a-f0-9]{64}", spec.get("sha256", ""))
                             or re.fullmatch(r"[a-f0-9]{40}", spec.get("gitBlob", "")))):
@@ -91,11 +97,25 @@ def fetch_files(model, folder, progress, cancel):
         if not matches(dst, file, cancel=cancel):
             if shutil.disk_usage(folder).free < file["bytes"] + 128 * 1024**2:
                 raise RuntimeError("磁盘空间不足，请释放空间后重试。")
-            url = ("https://huggingface.co/" + model["repository"]
-                   + "/resolve/" + model["revision"] + "/" + file["name"])
+            url = ("https://huggingface.co/" + file.get("repository", model["repository"])
+                   + "/resolve/" + file.get("revision", model["revision"])
+                   + "/" + file.get("remote", file["name"]))
             with tempfile.NamedTemporaryFile(dir=folder, delete=False, prefix=".fetch-") as tmp:
                 temp = Path(tmp.name)
             try:
+                if file["bytes"] >= 400 * 1024**2:
+                    from micarun.transfer import ranges
+                    ok = ranges(url, temp, file["bytes"], cancel,
+                                lambda n:progress(completed+n,total))
+                    if cancel.is_set():
+                        raise Cancelled
+                    if ok:
+                        if not matches(temp,file,cancel=cancel):
+                            raise RuntimeError(f"分段校验失败 · {file['name']}")
+                        os.replace(temp,dst)
+                        completed += file["bytes"]
+                        progress(completed,total)
+                        continue
                 # curl also applies its transfer limit to HTTPS redirect responses.
                 # Their body may be larger than the tiny final JSON configuration.
                 transfer_limit = max(file["bytes"], 64 * 1024)
@@ -127,6 +147,7 @@ def fetch_files(model, folder, progress, cancel):
 
 if __name__ == "__main__":
     import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     registry = read_catalog(sys.argv[1])
     for entry in registry.values():
         if entry["id"] in sys.argv[3:] or (len(sys.argv) == 3 and entry["bundled"]):

@@ -6,6 +6,7 @@ import time
 import traceback
 
 from .catalog import Cancelled, valid
+from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import IntegrityError, RunError, Yielded
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
 
@@ -26,6 +27,8 @@ class Controller:
         self.pressure_hint = "unknown"
         self.idle = 120
         self.preference = "balanced"
+        self.adaptive = True
+        self.history = deque(maxlen=12)
         self.settings(settings or {})
         self.installed = self.discover()
         self.engines.changed = self._worker_changed
@@ -40,18 +43,21 @@ class Controller:
 
     def discover(self):
         return [i for i, m in self.engines.models.items()
-                if valid(m, self.engines.paths[i], full=not m["bundled"])]
+                if valid(m, self.engines.paths[i], full=not (m["bundled"] or m.get("localOnly") or m.get("optional")))]
 
     def settings(self, config):
         with self.condition:
             idle = config.get("idle", self.idle)
             preference = config.get("preference", self.preference)
+            adaptive = config.get("adaptive", self.adaptive)
+            if type(adaptive) is not bool:
+                raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
                 raise RunError("设置无效。")
-            self.idle, self.preference = idle, preference
+            self.idle, self.preference, self.adaptive = idle, preference, adaptive
             self.condition.notify_all()
-            return {"idle": self.idle, "preference": self.preference}
+            return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive}
 
     def _read(self):
         pids = self.engines.pids()
@@ -71,7 +77,8 @@ class Controller:
                     activeBytes=chat.active_bytes if chat.pid else 0,
                     warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
-                    preference=self.preference, idle=self.idle,
+                    preference=self.preference, idle=self.idle, adaptive=self.adaptive,
+                    changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
 
@@ -87,6 +94,7 @@ class Controller:
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind == "video" or bool(background), sink)
+        job.adaptive = kind == "chat" and self.adaptive and job.args.get("model") in ("auto", ELASTIC_ID)
         with self.condition:
             if self.paused or self.stopping:
                 raise RunError("已暂停，请先恢复接单。")
@@ -154,6 +162,11 @@ class Controller:
                     raise Cancelled
                 if event == "stage":
                     job.stage = info["label"]
+                    if "precision" in info:
+                        change = info["precision"]
+                        self.history.append(dict(kind="chat", event="precision", model=job.args["model"],
+                                                 **change))
+                        job.charge = max(0, job.charge - change["before"] + change["after"])
                     self.condition.notify_all()
                 self._send(job, event, **info)
 
@@ -192,7 +205,11 @@ class Controller:
                 job.resumed += 1
                 job.requeued = time.monotonic()
                 job.yield_requested.clear()
-                job.stage = f"已完成 {job.cursor} 帧，等待资源"
+                job.stage = (f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
+                             else f"已完成 {job.cursor} 帧，等待资源" if job.kind=="video"
+                             else f"进度 {job.cursor}，等待资源" if job.kind=="generate"
+                             else "已释放内存，等待重试")
+                self.history.append(dict(kind=job.kind, event="yield", cursor=job.cursor))
                 self.queue.append(job)
                 self._send(job,"stage", label=job.stage, deferred=True)
                 self.condition.notify_all()
@@ -222,16 +239,25 @@ class Controller:
             self.emit(dict(event="released", **self.last_release))
         if self.paused:
             return
-        video = self.busy.get("video")
-        if video and pressure in ("warning", "critical"):
-            video.yield_requested.set()
-            video.stage = "因内存压力暂时退出"
+        for kind, job in self.busy.items():
+            if pressure == "critical" or (job.background and pressure == "warning"):
+                job.yield_requested.set()
+                job.stage = "因内存压力暂时退出"
+            elif kind == "chat" and engine.model:
+                other = sum(max(j.charge,footprints.get(k) or 0)
+                            for k,j in self.busy.items() if k != "chat")
+                cap_room = self.cap - other - max(job.charge,footprints.get("chat") or 0)
+                free = min(available,cap_room) if available is not None else None
+                policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
             if now-(task.requeued or task.created) > self.wait_seconds:
                 self.queue.remove(task)
                 self._send(task, "failed", message="排队超时 · " + task.stage)
                 continue
-            if task.kind == "video" and any(not t.background and t.kind not in self.busy
+            if task.resumed and (pressure in ("warning","critical") or
+                                 any(j.yield_requested.is_set() for j in self.busy.values())):
+                continue
+            if task.background and any(not t.background and t.kind not in self.busy
                                             for t in self.queue):
                 task.stage = "等待前台任务"
                 continue
@@ -244,9 +270,11 @@ class Controller:
                 self.reason = decision.reason
                 return  # resample, then reconsider the same queue
             if decision.action == "wait":
-                if video and not task.background and decision.reason == "等待可用内存":
-                    video.yield_requested.set()
-                    video.stage = "正在为前台请求让出内存"
+                if not task.background and decision.reason == "等待可用内存":
+                    for other in self.busy.values():
+                        if other.background or (task.kind in ("asr", "tts") and other.kind == "chat"):
+                            other.yield_requested.set()
+                            other.stage = "正在为前台请求让出内存"
                 task.stage = decision.reason
                 continue
             self.queue.remove(task)
@@ -255,13 +283,20 @@ class Controller:
                 continue
             if task.kind == "chat":
                 task.args["model"] = decision.model
+                task.adaptive = task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
+                task.target = decision.level
+                task.relaxed_since = 0
             task.choice = decision.reason
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
             self.busy[task.kind] = task
             self.condition.notify_all()
-            self._send(task, "started", choice=decision.reason, model=decision.model,
-                       waitMs=round((now-task.created)*1000))
+            if task.resumed:
+                self.history.append(dict(kind=task.kind, event="resume", cursor=task.cursor))
+                self._send(task, "stage", label="资源已恢复，正在继续", resumed=task.resumed)
+            else:
+                self._send(task, "started", choice=decision.reason, model=decision.model,
+                           waitMs=round((now-task.created)*1000))
             threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()
 
     def _dispatch(self):
@@ -273,7 +308,7 @@ class Controller:
                     now = time.monotonic()
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
-                           state["pressure"], state["idle"], state["preference"], state["installed"])
+                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"])
                     interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})

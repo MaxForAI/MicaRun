@@ -120,6 +120,8 @@ function drawHistory(){
 function answer(t,i){
   let status=t.error || (t.status==="cancelled"?"本次生成已取消":t.label);
   if(t.status==="done") status=`${modelLabel(t.model)} · ${t.tokens} tokens · ${t.tps} tok/s · 首字 ${t.visibleMs??"—"} ms${t.finish==="length"?" · 已达输出上限":""}`;
+  if(t.status==="done" && t.transitions?.length) status+=" · 动态精度 "+t.transitions.length+" 次";
+  if(t.status==="done" && t.resumed) status+=" · 已恢复 "+t.resumed+" 次";
   return `<div class="copytext">${format(t.text||"")}${running(t)?'<span class="cursor"></span>':""}</div>
     <div class="answerfoot"><small>${esc(status||"等待调度")}</small>${!running(t)&&t.text?button("copyReply","","copy","mini",'data-i="'+i+'" title="复制回答"')+button("readReply","","volume","mini",'data-i="'+i+'" title="转到语音合成"'):""}</div>`;
 }
@@ -236,16 +238,18 @@ function syncSpeech(){
 const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先复用"],["compact","节省内存"],["quality","优先较大版本"]]);
 function preferences(){
   if($("preference")) $("preference").onchange=e=>post("settings",{preference:e.target.value});
+  if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value==="on"});
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
     field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
+    field("运行中动态精度","内存紧张时降低部分层的权重位宽，恢复后再升档。可能影响回答。手动固定的普通模型保持原精度。",opt("adaptive",state.adaptive===false?"off":"on",[["on","自动调节"],["off","保持原精度"]]))+
     field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
     field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音频，已保存的文件不受影响。","")+
-    field("MicaRun "+esc(version),(models.every(m=>m.bundled)?"完整离线版":"标准版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
+    field("MicaRun "+esc(version),(models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"多模型离线版":"完整版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
   preferences();
 }
 function queue(){
@@ -256,6 +260,18 @@ function queue(){
 function updateQueue(){
   if(!$("statistics"))return;
   const r=state.receipt;
+  const precision=state.precision;
+  const showChange=e=>{
+    if(e.event==="precision"){
+      const delta=e.before-e.after;
+      const layers=e.scope==="experts"?"专家补偿位":e.layers.length+" 层前馈权重";
+      return (e.level?layers+"降至 "+e.bits+" 位上限":"已恢复原始权重")+
+        " · 张量"+(delta>0?"减少 ":"增加 ")+mb(Math.abs(delta))+" · "+e.elapsedMs+" ms";
+    }
+    const unit={video:" 帧",chat:" 个 token",generate:" 个阶段"}[e.kind];
+    return (names[e.kind]||e.kind)+(e.event==="yield"?"已退出让出内存":"已恢复")+
+       (unit?" · "+e.cursor+unit:"");
+  };
   const pressure={unknown:"未报告压力",normal:"压力正常",warning:"内存紧张",critical:"压力过高"}[state.pressure];
   const stat=(l,v,desc)=>`<div class="box stat"><small>${l}</small><b>${v}</b><small>${desc}</small></div>`;
   $("statistics").innerHTML=`<div class="grid">
@@ -263,6 +279,9 @@ function updateQueue(){
      ${stat("整机可用估算",mb(state.available),pressure)}
      ${stat("已加载文本模型",state.warm?"1":"0",state.warm?esc(modelLabel(state.warm)):"按需加载")}
     </div>${r?`<div class="receipt">${icon("check",17)}上次释放 · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
+  if(precision?.level && state.warm)$("statistics").innerHTML+='<div class="receipt">动态精度 · '+
+      esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" bit")+'</div>';
+  if(state.changes?.length)$("statistics").innerHTML+='<div class="description">'+state.changes.slice(-3).reverse().map(e=>esc(showChange(e))).join("<br>")+'</div>';
   const own = jobs.map(t=>t.id);
   const all = [...state.tasks.filter(t=>!own.includes(t.id)),...jobs];
   $("joblist").innerHTML=all.length?all.map(t=>{

@@ -23,13 +23,36 @@ def watch_parent(owner):
         time.sleep(.5)
 
 
-def complete(model, tokenizer, task, context):
+from pathlib import Path
+import queue
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from micarun.elastic import DENSE, ELASTIC_ID, Dense, switch
+
+requests = queue.Queue()
+# Writer and reader watch the same immutable tuple under CPython's GIL.
+instruction = ("", 0)
+
+
+def read_requests():
+    global instruction
+    try:
+        for line in sys.stdin:
+            msg = json.loads(line)
+            instruction = (msg["id"], msg["target"])
+            if "messages" in msg:
+                requests.put(msg)
+    finally:
+        requests.put(None)
+
+
+def complete(model, tokenizer, adapter, task, context):
     import mlx.core as mx
-    from mlx_lm import stream_generate
+    from mlx_lm.generate import generate_step, generation_stream, wired_limit
     from mlx_lm.sample_utils import make_sampler
 
-    prompt = tokenizer.apply_chat_template(
-        task["messages"], add_generation_prompt=True, tokenize=True, enable_thinking=False)
+    prompt = list(tokenizer.apply_chat_template(
+        task["messages"], add_generation_prompt=True, tokenize=True, enable_thinking=False))
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
         emit("error", message=f"本轮输入约 {len(prompt)} 个 token，加上输出上限超过 {context}。请缩短内容或新建对话。")
@@ -38,15 +61,57 @@ def complete(model, tokenizer, task, context):
     started = time.monotonic()
     first = None
     mx.reset_peak_memory()
-    for result in stream_generate(model, tokenizer, prompt, max_tokens=limit, sampler=sampler,
-                                  prefill_step_size=512):
-        if result.text:
-            first = first or time.monotonic()
-            emit("delta", text=result.text)
-    seconds = time.monotonic() - started
-    mx.synchronize()
-    emit("done", tokens=result.generation_tokens, promptTokens=result.prompt_tokens,
-         tps=round(result.generation_tps, 2), finish=result.finish_reason, seconds=round(seconds, 3),
+    committed = list(task.get("prefix", ()))
+    start_count = len(committed)
+    detok = tokenizer.detokenizer
+    for token in committed:
+        detok.add_token(token)
+        _ = detok.last_segment
+
+    def target():
+        rid, level = instruction
+        return level if adapter is not None and rid == task["id"] and task["adaptive"] else 0
+
+    changes = 0
+    stopped = False
+    with wired_limit(model, [generation_stream]):
+        while len(committed) < limit:
+            level = target()
+            if adapter is not None and adapter.level != level:
+                stats = switch(adapter, level)
+                changes += 1
+                emit("precision", at=len(committed), **stats)
+            # Rebuild KV (and recurrent state) from the exact committed IDs.
+            # Closing the iterator also discards MLX-LM's one-token lookahead.
+            stream = generate_step(mx.array(prompt + committed), model,
+                                   max_tokens=limit-len(committed), sampler=sampler,
+                                   prefill_step_size=256)
+            try:
+                for token, _logprobs in stream:
+                    if token in tokenizer.eos_token_ids:
+                        stopped = True
+                        break
+                    committed.append(token)
+                    detok.add_token(token)
+                    segment = detok.last_segment
+                    if segment:
+                        first = first or time.monotonic()
+                    emit("piece", token=token, text=segment)
+                    if len(committed) == limit or (target() != level and changes < 6):
+                        break
+            finally:
+                stream.close()
+                mx.synchronize(generation_stream)
+            if stopped:
+                break
+    detok.finalize()
+    elapsed = time.monotonic() - started
+    count = len(committed) + int(stopped)
+    duration = time.monotonic() - first if first else elapsed
+    emit("done", tokens=count, promptTokens=len(prompt), tail=detok.last_segment,
+         tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
+         finish="stop" if stopped else "length", seconds=round(elapsed, 3),
+         precisionLevel=adapter.level if adapter else 0, changes=changes,
          firstMs=round((first-started)*1000) if first else None,
          peakBytes=mx.get_peak_memory(), activeBytes=mx.get_active_memory())
 
@@ -54,13 +119,26 @@ def complete(model, tokenizer, task, context):
 def main():
     import mlx.core as mx
     from mlx_lm import load
-    mx.set_cache_limit(96 * 1024**2)
-    model, tokenizer = load(sys.argv[1], trust_remote_code=False,
-                            tokenizer_config={"local_files_only": True})
+    mx.set_cache_limit(64 * 1024**2)
+    folder = Path(sys.argv[1])
+    adapter = None
+    if folder.name == ELASTIC_ID:
+        from micarun.experts import load_p14
+        model, tokenizer, adapter = load_p14(folder,int(sys.argv[4]))
+    else:
+        model, tokenizer = load(folder, trust_remote_code=False,
+                                tokenizer_config={"local_files_only": True})
+        if folder.name in DENSE:
+            adapter = Dense(model, folder)
     mx.synchronize()
-    emit("ready", activeBytes=mx.get_active_memory(), device=mx.device_info()["device_name"])
-    for line in sys.stdin:
-        complete(model, tokenizer, json.loads(line), int(sys.argv[2]))
+    emit("ready", activeBytes=mx.get_active_memory(), device=mx.device_info()["device_name"],
+         initial=adapter.apply(adapter.level) if adapter and adapter.level else None)
+    threading.Thread(target=read_requests, daemon=True).start()
+    while True:
+        task = requests.get()
+        if task is None:
+            return
+        complete(model, tokenizer, adapter, task, int(sys.argv[2]))
 
 
 if __name__ == "__main__":

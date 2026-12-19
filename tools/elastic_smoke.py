@@ -1,0 +1,121 @@
+"""Exercise real MLX generation with isolated pressure events. No synthetic memory load."""
+from pathlib import Path
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+from smoke import Bridge, check_pid_gone, ask
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE / "runtime"))
+from micarun.machine import Mac
+from micarun.elastic import ELASTIC_ID
+
+
+def verify_stream(b, result):
+    events = [e for e in b.events if e.get("id") == result["id"]]
+    assert sum(e["event"] == "started" for e in events) == 1
+    assert sum(e["event"] == "done" for e in events) == 1
+    chunks = "".join(e["text"] for e in events if e["event"]=="delta")
+    assert result["text"] == chunks and "\ufffd" not in chunks and chunks.strip()
+    return len(chunks)
+
+
+def run(python, root, home, model="auto"):
+    b = Bridge(python, root, home)
+    machine = Mac()
+    try:
+        state = b.state()
+        if model == ELASTIC_ID:
+            print("waiting for admitted P14 profile",state["pressure"],state["available"],flush=True)
+            state = b.wait(lambda e: e.get("event")=="state" and e.get("pressure")=="normal"
+                           and (e.get("available") or 0) >= (15100+750+384-1300)*1024**2,timeout=300)
+        print("initial", state["available"], state["installed"], flush=True)
+        b.send("settings", idle=120, adaptive=True)
+        prompt="请从第一项开始，用中文逐项介绍一百个不同的中国城市。每行写一个带序号的城市名和三条详细的旅游建议。"
+        ask(b, "elastic", prompt, 1100, model)
+        b.wait(lambda e:e["event"]=="delta")
+        s=b.state()
+        pid=s["workers"]["chat"]
+        print("start", pid, s["warm"], machine.footprint(pid), s.get("precision"), s["available"], flush=True)
+        if (s.get("precision") or {}).get("level")==2:
+            first_restore=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and not e["precision"]["level"])
+            print("initial restore",first_restore["precision"],flush=True)
+            b.wait(lambda e:e["event"]=="delta")
+        b.send("pressure",level="warning")
+        low=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and e["precision"]["level"]>0)
+        b.wait(lambda e:e["event"]=="delta")
+        s=b.state(pressure="warning")
+        print("low", s["workers"], machine.footprint(pid), low["precision"],flush=True)
+        assert s["workers"]["chat"]==pid and low["precision"]["after"]<low["precision"]["before"]
+        b.send("pressure",level="normal")
+        high=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and not e["precision"]["level"])
+        b.wait(lambda e:e["event"]=="delta")
+        s=b.state(pressure="normal")
+        print("restore", s["workers"], machine.footprint(pid), high["precision"],flush=True)
+        assert s["workers"]["chat"]==pid and high["precision"]["after"]>high["precision"]["before"]
+        if model == ELASTIC_ID:
+            b.send("cancel",id="elastic")
+            b.wait(lambda e:e["event"]=="cancelled")
+            check_pid_gone(pid)
+            print("PASS P14 restore", flush=True)
+            return
+        b.send("pressure",level="critical")
+        held=b.wait(lambda e:e.get("deferred") and e.get("id")=="elastic")
+        check_pid_gone(pid)
+        saved=b.state(workers={},pressure="critical")
+        print("yield",held["label"],saved["activeBytes"],flush=True)
+        b.send("pressure",level="normal")
+        b.wait(lambda e:e["event"]=="delta")
+        new=b.state()["workers"]["chat"]
+        assert pid!=new
+        result=b.done("elastic")
+        count=verify_stream(b,result)
+        assert result["resumed"]==1 and result["tokens"]<=1100
+        print("resumed",new,count,result["tokens"],result["tps"],flush=True)
+        b.send("pause")
+        b.wait(lambda e:e["event"]=="released")
+        check_pid_gone(new)
+        b.send("resume")
+        b.state(paused=False)
+        # Deterministic continuation on an unchanged model checks stream boundaries.
+        short="用中文连续写出从一到一百的数字，每个数字占一行。第一行写一，第二行写二。"
+        for name in ("baseline","paused"):
+            ask(b, name, short, 96, model)
+            if name=="paused":
+                b.wait(lambda e:e["event"]=="delta")
+                b.send("pressure",level="critical")
+                b.wait(lambda e:e.get("deferred") and e.get("id")==name)
+                b.send("pressure",level="normal")
+            r=b.done(name)
+            verify_stream(b,r)
+            if name=="baseline":
+                expected=r["text"]
+            else:
+                assert expected==r["text"],(expected,r["text"])
+        print("PASS same PID changes, new PID resume, unchanged greedy output",flush=True)
+    finally:
+        b.close()
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--engine",type=Path,default=BASE/"dist/full/MicaRun.app/Contents/Resources/engine")
+    p.add_argument("--python",type=Path)
+    p.add_argument("--model",default="auto")
+    p.add_argument("--data",type=Path)
+    a=p.parse_args()
+    root=a.engine.resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        home=Path(tmp)
+        if a.data:
+            # Test weights in a separate tree. Never change a real settings file.
+            from micarun.p14 import descriptor
+            target=home/"support/models"/ELASTIC_ID
+            target.mkdir(parents=True)
+            for spec in descriptor()["files"]:
+                src=a.data.resolve()/"models"/ELASTIC_ID/spec["name"]
+                os.link(src,target/src.name)
+        run((a.python or root/"python/bin/python3.13").resolve(),root,home,a.model)

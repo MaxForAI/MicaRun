@@ -145,6 +145,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             media.stopPlaying()
             bridge.send(msg)
         case "pick": media.filePanel(in:window, id:id)
+        case "importBank":
+            selectBankSource(tokenizer: false)
         case "pickVideo": media.filePanel(in:window, id:id, movie:true)
         case "saveText": media.exportText(msg, in:window)
         #if UI_CHECKS
@@ -181,6 +183,25 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "licenses":
             NSWorkspace.shared.open(resources.appendingPathComponent("ThirdParty"))
         default: break
+        }
+    }
+
+    private func selectBankSource(tokenizer: Bool, bank: String = "") {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.message = tokenizer ? "选择 Qwen3.6 35B 原始模型目录，仅读取分词器和模板。"
+                                  : "选择 P14 分片目录，须包含 order.json 和 40 层专家分片。"
+        panel.prompt = tokenizer ? "验证并导入" : "下一步"
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, let url = panel.url else { return }
+            if tokenizer {
+                self.bridge.send(["op":"importBank","folders":["bank":bank,"tokenizer":url.path]])
+            } else {
+                DispatchQueue.main.async { self.selectBankSource(tokenizer:true, bank:url.path) }
+            }
         }
     }
 

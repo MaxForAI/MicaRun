@@ -84,7 +84,10 @@ final class UICheck {
                 try await perform("chat.draft='';$('input').value=''")
                 try await perform("document.querySelector('[data-route=models]').click()")
                 try await snap("models")
-                if try await js("return models.every(m=>m.bundled)") == "true" {
+                try await perform("document.querySelector('[data-action=importBank]').click()")
+                try await expect("$('dialog').open && $('dialog').innerText.includes('P14')")
+                try await perform("document.querySelector('[data-action=close]').click()")
+                if try await js("return models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)") == "true" {
                     try await expect("state.installed.length===4 && state.warm==='qwen3-4b-instruct' && !document.querySelector('[data-action=download]')")
                     for model in ["qwen3-06-8bit", "qwen3-06-4bit"] {
                         try await perform("go('models');document.querySelector('[data-id=\(model)]').click()")

@@ -37,7 +37,7 @@ def verify(app):
     engine = bundle / "Resources/engine"
     for source, frozen in [(BASE/"app/web",bundle/"Resources/web"), (BASE/"runtime",engine)]:
         for item in source.rglob("*"):
-            if item.suffix not in {".py",".css",".html",".svg",".js"} or "__pycache__" in item.parts:
+            if item.suffix not in {".py",".css",".html",".svg",".js",".json"} or "__pycache__" in item.parts:
                 continue
             copied = frozen/item.relative_to(source)
             if copied.read_bytes() != item.read_bytes():

@@ -6,6 +6,7 @@ import time
 
 from .machine import MIB, GIB
 from .engines import RunError
+from .elastic import ELASTIC_ID
 
 DEFAULT_MODEL = "qwen3-06-4bit"
 PRESETS = {"balanced", "quality", "compact"}
@@ -89,6 +90,16 @@ class Task:
     charge: int = 0
     started: float = 0
     choice: str = ""
+    adaptive: bool = False
+    target: int = 0
+    sent_target: int = 0
+    relaxed_since: float = 0
+    prefix: list = field(default_factory=list)
+    pieces: list = field(default_factory=list)
+    transitions: list = field(default_factory=list)
+    first: float = 0
+    work_started: float = 0
+    checkpoint: object = None
 
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
@@ -98,7 +109,8 @@ class Task:
     def view(self):
         return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
                 "running": bool(self.started), "charge": self.charge, "choice": self.choice,
-                "cursor": self.cursor, "resumed": self.resumed}
+                "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
+                "adaptive": self.adaptive}
 
 
 @dataclass(frozen=True)
@@ -107,6 +119,7 @@ class Decision:
     reason: str
     amount: int = 0
     model: str = ""
+    level: int = 0
 
 
 def budget(total):
@@ -163,6 +176,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     else:
         if not choices:
             return Decision("reject", "未找到可用的文本模型。")
+        choices = [k for k in choices if not models[k].get("manualOnly")]
+        if not choices:
+            return Decision("reject", "请先选择或安装文本模型。")
         compact = preference == "compact" or pressure == "warning"
         choices.sort(key=lambda k: models[k]["bytes"], reverse=not compact)
         if not compact and preference == "balanced" and warm in choices:
@@ -174,7 +190,16 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         reserve += 384 * MIB
     for model in choices:
         cost = models[model]["estimateMiB"] * MIB
+        level = 0
         after_idle = headroom + resident.get("chat", 0)
+        if model==ELASTIC_ID and job.adaptive and not warm:
+            # Same P14 shards, two partial refinement profiles. Do not first
+            # load a full model just to discover that it needs downsizing.
+            room_for_text = min(after_idle, max(0,room)) - reserve
+            for tier, saved in enumerate((0, 650*MIB, 1300*MIB)):
+                if cost-saved <= room_for_text:
+                    level, cost = tier, cost-saved
+                    break
         if cost + reserve > after_idle:
             continue
         if warm and model != warm:
@@ -187,7 +212,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             reason = ("手动指定" if selected != "auto" else
                       "内存紧张，优先轻量版" if pressure == "warning" else
                       "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
-            return Decision("run", reason, cost, model)
+            return Decision("run", "按预算加载部分专家补偿位" if level else reason, cost, model, level)
     if all(models[i]["estimateMiB"]*MIB + reserve > cap for i in choices):
         return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
     return Decision("wait", "等待可用内存")

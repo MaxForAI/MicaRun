@@ -6,6 +6,10 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
+.PHONY: elastic-test
+elastic-test:
+	$(PYTHON) -B tools/elastic_smoke.py
+
 .PHONY: extras full full-app full-dmg check-full-image video-test offline-test launch-test
 
 build: deps test app

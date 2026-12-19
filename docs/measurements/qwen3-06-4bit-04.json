@@ -1,0 +1,199 @@
+{
+  "chip": "Apple M3 Pro",
+  "model": "qwen3-06-4bit",
+  "results": [
+    {
+      "level": 0,
+      "swap": {
+        "layers": [],
+        "layerCount": 28,
+        "bits": 4,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 0,
+        "before": 335380488,
+        "after": 335380488,
+        "elapsedMs": 1
+      },
+      "footprint": 779814136,
+      "samples": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 48.9192,
+          "agreement": 1.0,
+          "rates": [
+            240.41,
+            237.62,
+            230.48
+          ],
+          "median": 237.62
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 147.6031,
+          "agreement": 1.0,
+          "rates": [
+            231.81,
+            237.61,
+            238.23
+          ],
+          "median": 237.61
+        }
+      }
+    },
+    {
+      "level": 1,
+      "swap": {
+        "layers": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "layerCount": 28,
+        "bits": 3,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 1,
+        "before": 335380488,
+        "after": 318865416,
+        "elapsedMs": 33
+      },
+      "footprint": 765904120,
+      "samples": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 64.4318,
+          "agreement": 0.7,
+          "rates": [
+            246.0,
+            247.83,
+            245.61
+          ],
+          "median": 246.0
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 180.237,
+          "agreement": 0.71084,
+          "rates": [
+            245.29,
+            247.03,
+            236.89
+          ],
+          "median": 245.29
+        }
+      }
+    },
+    {
+      "level": 2,
+      "swap": {
+        "layers": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "layerCount": 28,
+        "bits": 3,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 2,
+        "before": 318865416,
+        "after": 310607880,
+        "elapsedMs": 17
+      },
+      "footprint": 757531896,
+      "samples": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 87.9626,
+          "agreement": 0.64167,
+          "rates": [
+            247.1,
+            249.97,
+            250.77
+          ],
+          "median": 249.97
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 222.819,
+          "agreement": 0.6506,
+          "rates": [
+            247.38,
+            238.06,
+            248.86
+          ],
+          "median": 247.38
+        }
+      }
+    },
+    {
+      "level": 0,
+      "swap": {
+        "layers": [],
+        "layerCount": 28,
+        "bits": 4,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 0,
+        "before": 310607880,
+        "after": 335380488,
+        "elapsedMs": 16
+      },
+      "footprint": 776799480,
+      "samples": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 48.9192,
+          "agreement": 1.0,
+          "rates": [
+            237.5,
+            238.31,
+            236.27
+          ],
+          "median": 237.5
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 147.6031,
+          "agreement": 1.0,
+          "rates": [
+            230.94,
+            235.5,
+            225.19
+          ],
+          "median": 230.94
+        }
+      }
+    }
+  ]
+}

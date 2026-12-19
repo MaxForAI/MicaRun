@@ -1,0 +1,278 @@
+{
+  "chip": "Apple M3 Pro",
+  "model": "qwen36-35b-p14",
+  "results": [
+    {
+      "level": 0,
+      "swap": {
+        "layers": [],
+        "floorLayers": [],
+        "bits": 4,
+        "layerCount": 40,
+        "baseBits": 4,
+        "scope": "experts",
+        "level": 0,
+        "before": 13972347144,
+        "after": 13972347144,
+        "elapsedMs": 0
+      },
+      "footprint": 14490585440,
+      "samples": {
+        "zh": {
+          "tokens": 98,
+          "ppl": 33.8962,
+          "agreement": 1.0,
+          "rates": [
+            59.09,
+            57.84,
+            59.01
+          ],
+          "median": 59.01
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 51.8584,
+          "agreement": 1.0,
+          "rates": [
+            58.48,
+            57.69,
+            57.97
+          ],
+          "median": 57.97
+        }
+      }
+    },
+    {
+      "level": 1,
+      "swap": {
+        "layers": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39
+        ],
+        "floorLayers": [
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "bits": 3,
+        "layerCount": 40,
+        "baseBits": 4,
+        "scope": "experts",
+        "level": 1,
+        "before": 13972347148,
+        "after": 13267704076,
+        "elapsedMs": 3
+      },
+      "footprint": 13795068256,
+      "samples": {
+        "zh": {
+          "tokens": 98,
+          "ppl": 35.0544,
+          "agreement": 0.89796,
+          "rates": [
+            60.28,
+            59.12,
+            58.79
+          ],
+          "median": 59.12
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 50.5518,
+          "agreement": 0.93976,
+          "rates": [
+            59.73,
+            59.62,
+            56.55
+          ],
+          "median": 59.62
+        }
+      }
+    },
+    {
+      "level": 2,
+      "swap": {
+        "layers": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39
+        ],
+        "floorLayers": [
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ],
+        "bits": 3,
+        "layerCount": 40,
+        "baseBits": 4,
+        "scope": "experts",
+        "level": 2,
+        "before": 13267704076,
+        "after": 12588226828,
+        "elapsedMs": 1
+      },
+      "footprint": 13116098912,
+      "samples": {
+        "zh": {
+          "tokens": 98,
+          "ppl": 35.0116,
+          "agreement": 0.88776,
+          "rates": [
+            60.03,
+            61.29,
+            60.4
+          ],
+          "median": 60.4
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 48.0161,
+          "agreement": 0.93976,
+          "rates": [
+            61.63,
+            58.92,
+            61.71
+          ],
+          "median": 61.63
+        }
+      }
+    },
+    {
+      "level": 0,
+      "swap": {
+        "layers": [],
+        "floorLayers": [],
+        "bits": 4,
+        "layerCount": 40,
+        "baseBits": 4,
+        "scope": "experts",
+        "level": 0,
+        "before": 12588226828,
+        "after": 13972347148,
+        "elapsedMs": 334
+      },
+      "footprint": 14501284192,
+      "samples": {
+        "zh": {
+          "tokens": 98,
+          "ppl": 33.8962,
+          "agreement": 1.0,
+          "rates": [
+            57.36,
+            58.36,
+            58.21
+          ],
+          "median": 58.21
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 51.8584,
+          "agreement": 1.0,
+          "rates": [
+            56.16,
+            55.61,
+            55.24
+          ],
+          "median": 55.61
+        }
+      }
+    }
+  ]
+}

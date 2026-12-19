@@ -74,6 +74,8 @@ class Chat:
         self.active_bytes = 0
         self.buffer = b""
         self.last = 0
+        self.precision = None
+        self.device = ""
         self.changed = changed
 
     @property
@@ -87,13 +89,25 @@ class Chat:
         self.model = ""
         self.active_bytes = 0
         self.p = None
+        self.precision = None
         self.buffer = b""
         if was_running:
             self.changed()
 
-    def _read(self, cancel, deadline):
-        while b"\n" not in self.buffer:
-            remaining(cancel, deadline)
+    def _read(self, task, deadline, *, streaming=False):
+        while True:
+            remaining(task.cancel, deadline)
+            if task.yield_requested.is_set():
+                raise Yielded
+            if streaming and task.adaptive and task.sent_target != task.target:
+                level = task.target
+                packet = (json.dumps({"id": task.id, "target": level}) + "\n").encode()
+                if select.select([], [self.p.stdin], [], 0)[1]:
+                    if os.write(self.p.stdin.fileno(), packet) != len(packet):
+                        raise RunError("无法发送精度变更。")
+                    task.sent_target = level
+            if b"\n" in self.buffer:
+                break
             if not select.select([self.p.stdout], [], [], .12)[0]:
                 continue
             data = os.read(self.p.stdout.fileno(), 65536)
@@ -109,6 +123,7 @@ class Chat:
     def run(self, model, path, task, emit):
         cold = self.pid is None or self.model != model["id"]
         started = time.monotonic()
+        task.work_started = task.work_started or started
         if cold:
             self.unload()
             emit("stage", label="校验并加载模型")
@@ -117,42 +132,65 @@ class Chat:
             remaining(task.cancel, started + 90)
             self.p = subprocess.Popen(
                 [str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
-                 str(model["context"]), str(os.getpid())],
+                 str(model["context"]), str(os.getpid()), str(task.target)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
             os.set_blocking(self.p.stdin.fileno(), False)
             self.changed()
-            ready = self._read(task.cancel, started + 90)
+            ready = self._read(task, started + 90)
             if ready["event"] != "ready":
                 raise RunError("文本引擎未就绪。")
             self.model, self.active_bytes = model["id"], ready["activeBytes"]
+            self.device = ready["device"]
+            if ready.get("initial"):
+                self.precision = dict(ready["initial"],level=task.target)
         emit("stage", label="生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        task.sent_target = task.target
+        request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
             remaining(task.cancel, started + 95)
+            if task.yield_requested.is_set():
+                raise Yielded
             if not select.select([], [self.p.stdin], [], .12)[1]:
                 continue
             try:
                 packet = packet[os.write(self.p.stdin.fileno(), packet):]
             except BlockingIOError:
                 continue
-        chunks = []
-        first = None
         while True:
-            event = self._read(task.cancel, started + 300)
-            if event["event"] == "delta":
-                first = first or time.monotonic()
-                chunks.append(event["text"])
-                emit("delta", text=event["text"])
+            event = self._read(task, started + 300, streaming=True)
+            if event["event"] == "piece":
+                task.prefix.append(event["token"])
+                task.cursor = len(task.prefix)
+                if event["text"]:
+                    task.first = task.first or time.monotonic()
+                    task.pieces.append(event["text"])
+                    emit("delta", text=event["text"])
+            elif event["event"] == "precision":
+                event.pop("event")
+                self.active_bytes = event["after"]
+                self.precision = event
+                task.transitions.append(event)
+                emit("stage", label="已按内存调整精度，重建上下文", precision=event)
             elif event["event"] == "done":
+                tail = event.pop("tail")
+                if tail:
+                    task.first = task.first or time.monotonic()
+                    task.pieces.append(tail)
+                    emit("delta", text=tail)
                 self.last = time.monotonic()
                 self.active_bytes = event["activeBytes"]
                 event.pop("event")
-                return dict(event, text="".join(chunks), model=self.model, cold=cold,
-                            elapsedMs=round((self.last-started)*1000),
-                            visibleMs=round((first-started)*1000) if first else None)
+                if task.resumed:
+                    event["tps"] = round(max(0, event["tokens"]-1) / max(.001,
+                        self.last-(task.first or task.work_started)), 2)
+                return dict(event, text="".join(task.pieces), model=self.model, cold=cold,
+                            transitions=task.transitions, resumed=task.resumed, device=self.device,
+                            elapsedMs=round((self.last-task.work_started)*1000),
+                            visibleMs=round((task.first-task.work_started)*1000) if task.first else None)
             else:
                 raise RunError("模型返回未知事件。")
 
@@ -185,6 +223,8 @@ class Engines:
             self.changed()
             while True:
                 remaining(task.cancel, deadline)
+                if task.yield_requested.is_set():
+                    raise Yielded
                 try:
                     output, _ = p.communicate(timeout=.12)
                     if p.returncode:
@@ -207,6 +247,11 @@ class Engines:
         src = Path(task.args["path"])
         if not src.is_absolute() or not src.is_file() or src.stat().st_size > 250 * 1024**2:
             raise RunError("找不到音频或文件超过 250 MiB。")
+        info = src.stat()
+        fingerprint = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        if task.fingerprint and fingerprint != task.fingerprint:
+            raise RunError("暂停后原音频已改变，请重新提交。")
+        task.fingerprint = fingerprint
         emit("stage", label="读取音频")
         wav = work / "mono.wav"
         duration = self._convert(task, src, wav, 16000)
