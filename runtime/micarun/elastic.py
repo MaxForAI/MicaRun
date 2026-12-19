@@ -11,6 +11,7 @@ DENSE = frozenset({NINE, "qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct"})
 RESTORE_DELAY = 4.0
 # Generated with tools/calibrate_layers.py on independent calibration text.
 ORDER = {
+    NINE: [25, 29, 28, 24, 27, 23, 13, 15, 21, 3, 26, 20, 17, 4, 2, 19, 14, 16, 22, 12, 11, 9, 10, 7, 5, 18, 8, 6],
     "qwen3-4b-instruct": [32, 30, 20, 31, 26, 27, 25, 29, 24, 23, 33, 28, 21, 19, 15, 18, 17, 7, 13, 3, 16, 5, 14, 8, 12, 22, 11, 10, 4, 9, 6, 2],
     "qwen3-06-8bit": [24, 23, 25, 14, 13, 15, 12, 11, 22, 17, 20, 21, 18, 16, 8, 10, 9, 19, 6, 7, 5, 3, 4, 2],
     "qwen3-06-4bit": [14, 13, 23, 12, 24, 15, 17, 11, 25, 18, 22, 7, 9, 10, 20, 8, 21, 19, 16, 6, 4, 5, 3, 2],
@@ -56,6 +57,9 @@ class Dense:
         self.prefix = "language_model." if self.key == NINE else ""
         self.version = self.signature()
         self.layers = model.layers
+        self.order = ORDER[self.key]
+        if sorted(self.order) != list(range(2,len(self.layers)-2)):
+            raise ValueError("Calibrated layers do not match this model")
         self.original = self.layers[0].mlp.gate_proj.bits
         self.low = {8: 4, 4: 3}[self.original]
         self.reduced = set()
@@ -72,8 +76,7 @@ class Dense:
         if self.signature() != self.version:
             raise ValueError("Weights changed")
         count = len(self.layers)
-        order = protected_order(count) if self.key == NINE else ORDER[self.key]
-        target = set(order[:COUNTS[self.key][level]])
+        target = set(self.order[:COUNTS[self.key][level]])
         # MLX maps safetensors lazily. Evaluate only the selected original projections.
         source = {}
         if self.reduced - target:

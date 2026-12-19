@@ -338,6 +338,17 @@ class Scheduling(unittest.TestCase):
         task.yield_requested.set()
         self.assertFalse(urgent())
 
+    def test_calibrated_layers_cover_only_interior_projections(self):
+        from micarun.elastic import ORDER, COUNTS, DENSE
+        self.assertEqual(set(ORDER),set(DENSE))
+        for key,order in ORDER.items():
+            count=32 if key==NINE else 36 if key=="qwen3-4b-instruct" else 28
+            self.assertEqual(sorted(order),list(range(2,count-2)))
+            self.assertLessEqual(max(COUNTS[key]),len(order))
+        ranking=json.loads((Path(__file__).resolve().parents[1] /
+                            "docs/measurements/layer-ranking-9b-08.json").read_text())[NINE]
+        self.assertEqual(ORDER[NINE],sorted(map(int,ranking["kl"]),key=lambda i:ranking["kl"][str(i)]))
+
     def test_35b_fixed_tiers_and_9b_hysteresis(self):
         for mode,level in (("source",0),("light",1),("compact",2)):
             self.assertEqual(self.decide(mode,model=ELASTIC_ID).level,level)

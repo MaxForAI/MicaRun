@@ -7,6 +7,7 @@ from pathlib import Path
 import statistics
 import sys
 import tempfile
+import time
 
 from precision_smoke import BASE, DEFAULT, select, remove
 from smoke import Bridge, ask, check_pid_gone
@@ -115,8 +116,20 @@ def measure(b,machine,name,bits,checks):
 
 def similarity(root,folder,expected,reference,source):
     machine=Mac()
-    if (machine.pressure()!="normal" or
-            (machine.available() or 0) < min(source["estimateMiB"]*MIB,expected["bytes"]+1500*MIB)):
+    required=min(source["estimateMiB"]*MIB,expected["bytes"]+1500*MIB)
+    # Metal pages may become available after the old worker has already exited.
+    # Wait for the original admission threshold. Never weaken it for a benchmark.
+    deadline=time.monotonic()+90
+    for step in range(361):
+        pressure,available=machine.pressure(),machine.available() or 0
+        if pressure=="normal" and available>=required:
+            break
+        if step%20==0:
+            print("waiting for headroom",pressure,available,"need",required,flush=True)
+        if time.monotonic()>=deadline:
+            raise RuntimeError("Insufficient headroom for paired token measurements")
+        time.sleep(.25)
+    else:
         raise RuntimeError("Insufficient headroom for paired token measurements")
     if not valid(expected,folder):
         raise RuntimeError("Checkpoint changed")
@@ -152,6 +165,7 @@ def collect(b,source,folder,home,result,save,root,paired,checks):
         select(b,name,native)
     assert name in state["installed"]
     result["measurements"].append(measure(b,machine,name,native,checks))
+    save()
     reference={}
     if paired:
         path=(root if source["bundled"] else home/"support")/"models"/name
@@ -174,6 +188,7 @@ def collect(b,source,folder,home,result,save,root,paired,checks):
         assert b.state()["precisionLibrary"][name]["mode"]=="auto"
         select(b,name,bits)
         result["measurements"].append(measure(b,machine,name,bits,checks))
+        save()
         if paired:
             bank=PrecisionBank(home/"support",{name:source})
             result["measurements"][-1]["paired"]=similarity(
