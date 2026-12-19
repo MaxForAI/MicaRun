@@ -14,6 +14,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from smoke import Bridge, ask, check_pid_gone
 from video_smoke import generate
+sys.path.insert(0, str(HERE.parent/"runtime"))
+from micarun.routing import FASTMETAL, FASTWAN, SYSTEM, VISION, VISION_V2, WHISPER
 
 PROFILE = '(version 1) (allow default) (deny network-outbound (remote ip "*:*"))'
 
@@ -27,12 +29,17 @@ def verify_denial():
     print("PASS child process cannot open an outbound IP socket",flush=True)
 
 
-def run(engine, home, fixture, pack=None):
+def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
     verify_denial()
-    if pack:
-        dest = home / "support/models/fastmetal-1-3b-qad"
+    generator = FASTWAN if pack and pack.name == FASTWAN else FASTMETAL
+    voice = speech.name if speech else SYSTEM
+    ears = asr.name if asr else WHISPER
+    for source, name in ((pack, generator), (speech, voice), (asr, ears)):
+        if not source:
+            continue
+        dest = home / "support/models" / name
         dest.mkdir(parents=True)
-        for file in pack.iterdir():
+        for file in source.iterdir():
             if file.is_file() and not file.is_symlink():
                 os.link(file,dest/file.name)
     b = Bridge(engine/"python/bin/python3.13",engine,home)
@@ -47,13 +54,14 @@ def run(engine, home, fixture, pack=None):
         print("First local response",initial["model"],initial["visibleMs"],"ms",flush=True)
         pid = b.state()["workers"]["chat"]
         if pack:
-            b.submit("render","generate",prompt="A small sailboat drifting across a blue lake at sunrise.",
+            b.submit("render","generate",model=generator,prompt="A small sailboat drifting across a blue lake at sunrise.",
                      profile="quick",seed=61)
             b.wait(lambda e:e.get("id")=="render" and e.get("current") and e.get("cursor")==1)
         ask(b,"answer","Give a numbered list of forty short tips for writing effective emails.",tokens=160)
-        b.submit("movie","video",path=str(fixture/"演示 01.mov"),step=1,audio=False)
-        b.submit("ears","asr",path=str(fixture/"voice.m4a"),language="zh")
-        b.submit("voice","tts",text="This is a simultaneous speech synthesis request. "*8)
+        b.submit("movie","video",model=vision,path=str(fixture/"演示 01.mov"),step=1,audio=False)
+        b.submit("ears","asr",model=ears,path=str(fixture/"voice.m4a"),language="zh")
+        phrase = "你好，今天天气很好，我们一起去公园散步。" if speech else "This is a simultaneous speech synthesis request. "*8
+        b.submit("voice","tts",model=voice,text=phrase)
         done, observed = {}, {}
         seen = set()
         maximum = 0
@@ -72,9 +80,12 @@ def run(engine, home, fixture, pack=None):
                 if len(current)>len(sample):
                     sample=item["footprints"]
         assert done["answer"]["text"] and not done["answer"]["cold"]
-        assert "公园" in done["ears"]["text"]
+        assert ("散步" if ears=="whisper-tiny" else "公园") in done["ears"]["text"]
         assert done["voice"]["duration"]>1 and done["movie"]["total"]==6
+        assert [done[k]["model"] for k in ("voice","ears","movie")] == [voice,ears,vision]
+        print("PASS requested models", {k:result["model"] for k,result in done.items()}, flush=True)
         if pack:
+            assert done["render"]["model"]==generator
             assert done["render"]["frames"]==17 and Path(done["render"]["path"]).stat().st_size>8192
             assert "generate" in sample and "chat" in sample
             print("PASS fifth lane produced offline MP4",done["render"]["peaks"],flush=True)
@@ -96,7 +107,10 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--app",type=Path,default=HERE.parent/"dist/full/MicaRun.app")
     parser.add_argument("--fixture",type=Path)
-    parser.add_argument("--pack",type=Path,help="Also exercise a local FastMetal pack")
+    parser.add_argument("--pack",type=Path,help="Also exercise a local FastMetal or FastWan pack")
+    parser.add_argument("--speech",type=Path,help="Optional local TTS pack named after its catalog ID")
+    parser.add_argument("--asr",type=Path,help="Optional local transcription pack named after its catalog ID")
+    parser.add_argument("--vision",choices=(VISION,VISION_V2),default=VISION)
     parser.add_argument("--under-profile",action="store_true")
     args=parser.parse_args()
     app = args.app.resolve()
@@ -104,13 +118,15 @@ def main():
     with tempfile.TemporaryDirectory(prefix="MicaRun offline ") as tmp:
         folder=Path(tmp)
         if args.under_profile:
-            run(engine,folder,args.fixture,args.pack)
+            run(engine,folder,args.fixture,args.pack,args.speech,args.asr,args.vision)
         else:
             if args.fixture is None:
                 generate(folder)
             subprocess.run(["/usr/bin/sandbox-exec","-p",PROFILE,engine/"python/bin/python3.13",
                             "-I","-u","-B",Path(__file__).resolve(),"--under-profile","--app",app,
-                            "--fixture",(args.fixture or folder).resolve(),
+                            "--fixture",(args.fixture or folder).resolve(),"--vision",args.vision,
+                            *(["--speech",args.speech.resolve()] if args.speech else []),
+                            *(["--asr",args.asr.resolve()] if args.asr else []),
                             *(["--pack",args.pack.resolve()] if args.pack else [])],check=True,
                            env={"PATH":"/usr/bin:/bin","HOME":str(folder),
                                 "TMPDIR":str(folder),"LANG":"en_US.UTF-8"})
