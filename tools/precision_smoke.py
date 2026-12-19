@@ -80,10 +80,15 @@ def run(engine, home, extra):
         select(b,SMALL,"auto")
         b.send("pressure",level="warning")
         b.state(pressure="warning",warm="")
+        ask(b,"balanced","你好",20,SMALL)
+        assert b.done("balanced")["bits"]==4
+        b.send("settings",deep=True)
+        b.state(deep=True)
         ask(b,"smaller","你好",20,SMALL)
         assert b.done("smaller")["bits"]==3
         b.send("pressure",level="normal")
         b.state(pressure="normal")
+        b.send("settings",deep=False)
         ask(b,"larger","你好",20,SMALL)
         assert b.done("larger")["bits"]==4
         select(b,SMALL,3)

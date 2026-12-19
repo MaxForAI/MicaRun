@@ -27,6 +27,7 @@ from pathlib import Path
 import queue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from micarun.language import final_segment
 from micarun.elastic import DENSE, ELASTIC_ID, Dense, switch
 
 requests = queue.Queue()
@@ -108,7 +109,7 @@ def complete(model, tokenizer, adapter, task, context):
     elapsed = time.monotonic() - started
     count = len(committed) + int(stopped)
     duration = time.monotonic() - first if first else elapsed
-    emit("done", tokens=count, promptTokens=len(prompt), tail=detok.last_segment,
+    emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
          finish="stop" if stopped else "length", seconds=round(elapsed, 3),
          precisionLevel=adapter.level if adapter else 0, changes=changes,

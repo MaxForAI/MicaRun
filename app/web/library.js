@@ -227,8 +227,8 @@ function infoDialog(m){
   const note=m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
     m.kind==="generate"?"Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。":
     m.kind==="asr"?"可从内置权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
-    "Auto 会在请求开始时选择已有的精度副本。"+(["qwen3-06-4bit","qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?
-    "使用源权重时，Auto 还可在生成中调整部分前馈层。":"")+"固定精度会保持所选版本。";
+    "Auto 根据内存选用已有版本，均衡模式会尽量保留 4 位或更高精度。"+(["qwen3-06-4bit","qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?
+    "使用源权重时，还可动态调整部分前馈层。":"")+"固定精度会保持所选版本。";
   const attr=`data-id="${m.id}"`;
   const busy=state.tasks.some(t=>t.kind==="quantize"&&t.model===m.id);
   const entries=Object.entries(info.estimates).reverse().map(([bits,size])=>{

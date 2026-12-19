@@ -186,8 +186,13 @@ def profiles(job, model, pressure):
     if mode != "auto":
         return [int(mode)] if mode.isdigit() else [source]
     cached = sorted((b for k,b in job.variants if k == key),reverse=True)
-    candidates=[source,*cached]
-    return candidates[::-1] if pressure == "warning" else candidates
+    if pressure != "warning":
+        return [source,*cached]
+    if job.deep:
+        return [*reversed(cached),source]
+    # Prefer a small step down. The 4 -> 3 re-quantization showed substantial
+    # drift in paired language measurements. Keep it as a last resort.
+    return [*(bits for bits in cached if bits >= 4),source,*(bits for bits in cached if bits < 4)]
 
 
 def variant_cost(job, model, bits):

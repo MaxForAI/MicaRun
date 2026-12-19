@@ -59,6 +59,12 @@ class Layout(unittest.TestCase):
         self.assertEqual(modes(MODELS[VIDEO]),("auto","8","6"))
         self.assertEqual(modes(descriptor()),("auto","source","light","compact"))
 
+    def test_utf8_tail_at_token_limit(self):
+        from micarun.language import final_segment
+        self.assertEqual(final_segment("中文 \ufffd",False),"中文 ")
+        self.assertEqual(final_segment("\ufffd",True),"\ufffd")
+        self.assertEqual(final_segment("好🌇",False),"好🌇")
+
     def test_validate_quantize(self):
         self.assertTrue(validate("quantize",dict(model=NINE,bits=4,useAuto=True))["useAuto"])
         for args in (dict(model=NINE,bits=True),dict(model="../",bits=4),
@@ -175,13 +181,23 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(self.decide().bits,8)
         self.assertEqual(self.decide(available=11*GIB).bits,6)
         self.assertEqual(self.decide(available=9*GIB).bits,4)
-        self.assertEqual(self.decide(pressure="warning").bits,4)
+        self.assertEqual(self.decide(pressure="warning").bits,6)
         self.assertEqual(self.decide("8",available=9*GIB).action,"wait")
         self.assertEqual(self.decide("8",cap=9*GIB).action,"reject")
         self.assertEqual(self.decide("6",pressure="warning").bits,6)
         self.assertEqual(self.decide("4",pressure="critical").action,"wait")
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=8).action,"evict")
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=4).action,"run")
+
+    def test_balanced_keeps_three_bit_last(self):
+        from micarun.planner import profiles
+        job=Task("j","chat",dict(model=DEFAULT_MODEL),variants={(DEFAULT_MODEL,3):270_000_000},
+                 precision_modes={DEFAULT_MODEL:"auto"})
+        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[4,3])
+        job.deep=True
+        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[3,4])
+        job.precision_modes[DEFAULT_MODEL]="3"
+        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"normal"),[3])
 
     def test_35b_fixed_tiers_and_9b_hysteresis(self):
         for mode,level in (("source",0),("light",1),("compact",2)):

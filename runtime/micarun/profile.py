@@ -58,7 +58,8 @@ def rank(models, state, sample, disk):
     provisional_rate = provisional(sample, state["total"])
     if normal and provisional_rate:
         reason = "本次测速偏慢，可能受其他任务影响。建议空闲时重测。"
-    extra = [key for key,ram,minimum in (("qwen3-8b-4bit",16,75),("qwen3-14b-4bit",24,130))
+    extra = [key for key,ram,minimum in (("qwen3-8b-4bit",16,75),("qwen35-9b-8bit",24,100),
+                                                ("qwen3-14b-4bit",24,130))
              if fits(key,ram,minimum)]
     return dict(recommended=pick, reason=reason, provisional=provisional_rate,
                 alternatives=extra, disk=disk,

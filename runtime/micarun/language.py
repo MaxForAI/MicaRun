@@ -1,7 +1,13 @@
-"""Offline script conversion through macOS CoreFoundation."""
+"""Text stream boundaries and offline script conversion."""
 import ctypes as c
 import re
 from functools import lru_cache
+
+
+def final_segment(tail, stopped):
+    # At a hard token limit the detokenizer may be holding the first few
+    # bytes of a Unicode code point. Never change text already streamed.
+    return tail if stopped else tail.rstrip("\ufffd")
 
 
 def has_han(text):
