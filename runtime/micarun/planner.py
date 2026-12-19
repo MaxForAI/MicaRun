@@ -121,6 +121,9 @@ class Task:
     percent: int = 0
     fixed_tail: bool = False
     pressure_since: float = 0
+    on_demand: set = field(default_factory=set)
+    waits_for: str = ""
+    automatic_copy: bool = False
     next_bits: int = 0
     reloads: list = field(default_factory=list)
 

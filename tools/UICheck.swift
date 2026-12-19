@@ -39,7 +39,19 @@ final class UICheck {
     }
 
     func checkNine() async throws {
-        try await perform("let x=$('installMode');x.value='4';x.dispatchEvent(new Event('change'));document.querySelector('[data-action=importModel]').click()")
+        try await perform("document.querySelector('[data-action=importModel]').click()")
+        try await expect("state.installed.includes('qwen35-9b-8bit') && $('precision-qwen35-9b-8bit').value==='auto4' && !state.precisionLibrary['qwen35-9b-8bit'].versions['4'] && !$('toast').classList.contains('show')",tries:1300)
+        try await perform("let x=$('precision-qwen35-9b-8bit');x.value='auto';x.dispatchEvent(new Event('change'))")
+        try await expect("$('precision-qwen35-9b-8bit').value==='auto' && !$('toast').classList.contains('show')")
+        try await perform("let x=$('precision-qwen35-9b-8bit');x.value='auto4';x.dispatchEvent(new Event('change'))")
+        try await expect("$('dialog').open && $('dialog').innerText.includes('最多新增磁盘空间')")
+        try await snap("allow-9b")
+        try await perform("document.querySelector('[data-action=allowDemand]').click()")
+        try await expect("$('precision-qwen35-9b-8bit').value==='auto4' && !$('toast').classList.contains('show')")
+        try await perform("let x=$('precision-qwen35-9b-8bit');x.value='4';x.dispatchEvent(new Event('change'))")
+        try await expect("$('dialog').open && $('dialog').innerText.includes('生成 4 位副本')")
+        try await snap("quantize-9b")
+        try await perform("document.querySelector('[data-action=createPrecision]').click()")
         try await expect("state.installed.includes('qwen35-9b-8bit') && document.querySelector('[data-progress=qwen35-9b-8bit]')",tries:1300)
         try await expect("document.querySelector('[data-progress=qwen35-9b-8bit] .track i')?.style.width !== '0%' && !$('toast').classList.contains('show')")
         try await snap("quantizing-9b")
@@ -155,6 +167,9 @@ final class UICheck {
                         try await perform("let x=$('installMode');x.value='auto';x.dispatchEvent(new Event('change'));$('autoCopy').value='6';$('autoCopy').dispatchEvent(new Event('change'))")
                         try await expect("!$('planExtra').hidden && $('installSizes').innerText.includes('6 位') && installIntent(modelBy('qwen35-9b-8bit')).prepare===6")
                         try await snap("auto-9b")
+                        try await perform("let x=$('installMode');x.value='auto4';x.dispatchEvent(new Event('change'))")
+                        try await expect("$('planExtra').hidden && $('installSizes').innerText.includes('按需生成') && $('beginInstall').innerText==='下载并允许量化' && installIntent(modelBy('qwen35-9b-8bit')).mode==='auto4'")
+                        try await snap("demand-9b")
                         if ProcessInfo.processInfo.environment["MICARUN_TEST_NINE"] != nil {
                             try await checkNine()
                         } else {

@@ -18,6 +18,7 @@ WHISPER = "whisper-base"
 TEXT = {"qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct", "qwen3-8b-4bit",
         "qwen3-14b-4bit", NINE}
 RECIPE = 1
+ON_DEMAND = "auto4"
 SPEECH_FILE = "ggml-base.bin"
 SPEECH_SIZES = {5:55295433, 8:81768585}
 
@@ -35,7 +36,8 @@ def modes(model):
         return ("auto","source","light","compact")
     if model["id"] == VIDEO:
         return ("auto","8","6")
-    return ("auto",str(model["bits"]),*(str(b) for b in targets(model)))
+    optional=(ON_DEMAND,) if 4 in targets(model) else ()
+    return ("auto",*optional,str(model["bits"]),*(str(b) for b in targets(model)))
 
 
 def estimate(model, bits):
@@ -174,6 +176,8 @@ class PrecisionBank:
         model=self.models[name]
         if mode not in modes(model):
             return False
+        if mode == ON_DEMAND:
+            return (name,4) not in self.versions and (name,4) not in self.errors
         return not mode.isdigit() or int(mode) not in targets(model) or (name,int(mode)) in self.versions
 
     def save(self, name, mode):
@@ -187,7 +191,8 @@ class PrecisionBank:
         self.selected=updated
 
     def information(self):
-        return {key:dict(mode=self.selected.get(key),choices=modes(row),
+        return {key:dict(mode=self.selected.get(key),
+                         choices=tuple(m for m in modes(row) if m!=ON_DEMAND or self.selectable(key,m)),
                          estimates={str(n):estimate(row,n) for n in targets(row)},
                          reservations=reservations(row),
                          versions={str(n):self.versions[key,n]["bytes"] for n in targets(row)

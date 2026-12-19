@@ -433,6 +433,7 @@ function receive(e){
   if(!task&&type==="queued"&&e.kind==="quantize"){
     task={id:e.id,kind:e.kind,model:e.model,bits:e.bits,time:new Date().toLocaleTimeString("zh-CN",{hour12:false})};
     jobs.unshift(task);
+    if(e.id.startsWith("auto-"))toast("Auto 已安排 4 位量化，可在模型库取消");
   }
   if(!task){if(type==="failed")toast(e.message);return;}
   if(type==="frame"||type==="videoInfo"){movieEvent(task,e);return;}

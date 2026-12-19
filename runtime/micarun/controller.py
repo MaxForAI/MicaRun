@@ -4,12 +4,13 @@ import os
 import threading
 import time
 import traceback
+import uuid
 
 from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
-from .precision import WHISPER, VIDEO
+from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
 
@@ -156,11 +157,19 @@ class Controller:
         desktop = self.bank is not None and job.sink is None
         if desktop:
             job.variants = self.bank.available()
+            if job.kind=="chat":
+                job.on_demand.update(q.args["model"] for q in [*self.queue,*self.busy.values()]
+                                     if q.automatic_copy and not q.cancel.is_set())
             for name, row in self.engines.models.items():
                 fallback = "auto"
                 if row["kind"] == "chat" and not self.adaptive:
                     fallback = "source" if name == ELASTIC_ID else str(row["bits"])
-                job.precision_modes[name] = self.bank.selected.get(name, fallback)
+                mode = self.bank.selected.get(name, fallback)
+                if mode == ON_DEMAND:
+                    if job.kind=="chat":
+                        job.on_demand.add(name)
+                    mode = "auto"
+                job.precision_modes[name] = mode
         if job.kind == "chat":
             chosen = job.args["model"]
             job.adaptive = desktop or self.adaptive and (chosen in ("auto", ELASTIC_ID)
@@ -200,6 +209,8 @@ class Controller:
                     job.cancel.set()
                     job.discard()
                     self._send(job, "cancelled")
+                    if job.waits_for and not any(q.waits_for==job.waits_for for q in self.queue):
+                        self.cancel(job.waits_for)
                     self.condition.notify_all()
                     return True
             for job in self.busy.values():
@@ -346,6 +357,48 @@ class Controller:
             self._send(job, status, **result)
             self.condition.notify_all()
 
+    def _request_copy(self, job, *, wait):
+        """Convert once on an explicit desktop opt-in. Caller holds condition."""
+        name=job.args.get("model")
+        if (job.kind!="chat" or job.sink is not None or name not in job.on_demand
+                or not self.bank or name not in self.installed or job.cancel.is_set()
+                or job.precision_modes.get(name)!="auto"):
+            return False
+        if (name,4) in self.bank.versions:
+            job.variants[name,4]=self.bank.versions[name,4]["bytes"]
+            job.on_demand.discard(name)
+            return wait
+        pending=next((q for q in [*self.queue,*self.busy.values()]
+                      if q.automatic_copy and q.args["model"]==name and not q.cancel.is_set()),None)
+        if not pending:
+            if (self.bank.selected.get(name)!=ON_DEMAND or self._preparing(name)
+                    or len(self.queue)>=20):
+                return False
+            # Do not produce a file that cannot run even on an idle machine.
+            voice=self.engines.models[WHISPER]["estimateMiB"]*MIB
+            charge=reservations(self.engines.models[name]).get("4")
+            if not charge or charge+voice>self.cap:
+                return False
+            try:
+                pending=self.submit("auto-"+uuid.uuid4().hex, "quantize",
+                                    dict(model=name,bits=4,useAuto=True))
+                pending.automatic_copy=True
+                # Consume consent before the worker can start. Cancelling a
+                # conversion must never schedule a hidden retry next turn.
+                self.bank.save(name,"auto")
+            except RunError as error:
+                if pending:
+                    self.cancel(pending.id)
+                job.on_demand.discard(name)
+                self.emit(dict(event="notice",message="无法自动量化。"+str(error)))
+                return False
+        job.on_demand.discard(name)
+        if wait:
+            job.waits_for=pending.id
+            job.stage="等待本机生成 4 位副本"
+            self._send(job,"stage",label=job.stage)
+        return True
+
     def _tick(self):
         now = time.monotonic()
         engine = self.engines.chat
@@ -392,9 +445,25 @@ class Controller:
                     job.stage = f"正在退出并切换至 {target} 位"
                     job.yield_requested.set()
                 else:
+                    if pressure=="warning" and job.pressure_since and now-job.pressure_since>=3:
+                        # Queue the work now. The scheduler will only pack
+                        # after memory pressure has returned to normal.
+                        self._request_copy(job,wait=False)
                     policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
-            timeout = self.wait_seconds * (10 if task.resumed or task.advancing else 1)
+            if task.waits_for:
+                if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
+                    continue
+                key=(task.args["model"],4)
+                if key not in self.bank.versions:
+                    self.queue.remove(task)
+                    task.discard()
+                    self._send(task,"failed",message="所需的 4 位副本未生成，源模型已保留。")
+                    continue
+                task.variants[key]=self.bank.versions[key]["bytes"]
+                task.waits_for=""
+                task.requeued=now
+            timeout = self.wait_seconds * (10 if task.resumed or task.advancing or task.automatic_copy else 1)
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
                 task.discard()
@@ -404,7 +473,7 @@ class Controller:
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
                 continue
             if task.background and any(not t.background and t.kind not in self.busy
-                                            for t in self.queue):
+                                       and t.waits_for!=task.id for t in self.queue):
                 task.stage = "等待前台任务"
                 continue
             decision = plan(task, models=self.engines.models, installed=self.installed,
@@ -417,6 +486,12 @@ class Controller:
                 engine.unload()
                 self.reason = decision.reason
                 return  # resample, then reconsider the same queue
+            if (task.on_demand and not task.resumed and pressure!="critical"
+                    and (decision.action=="reject" or (decision.action=="wait"
+                         and decision.reason=="等待可用内存" and (not self.busy
+                              or self._preparing(task.args["model"]))))
+                    and self._request_copy(task,wait=True)):
+                continue
             if decision.action == "wait":
                 if not task.background and decision.reason == "等待可用内存":
                     for other in self.busy.values():

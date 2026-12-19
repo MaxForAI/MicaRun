@@ -15,7 +15,7 @@ function modelLabel(id,actual){
   const m=modelBy(id);
   if(!m)return id||"";
   const mode=selectedMode(m);
-  const bits=actual!=null?(actual||m.bits):(mode==="auto"?m.bits:mode);
+  const bits=actual!=null?(actual||m.bits):(["auto","auto4"].includes(mode)?m.bits:mode);
   return m.title+" · "+bitsLabel(m,bits);
 }
 function choiceLabel(m){
@@ -24,7 +24,7 @@ function choiceLabel(m){
   if(m.title==="Qwen3 0.6B" && models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
     prefix+=`（源 ${m.bits} 位）`;
   }
-  return prefix+" · "+(mode==="auto"?"Auto":bitsLabel(m,mode));
+  return prefix+" · "+(["auto","auto4"].includes(mode)?"Auto":bitsLabel(m,mode));
 }
 function autoLabel(){
   const available=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
@@ -73,6 +73,7 @@ function planPicker(m,dialog=false){
 function modeTitle(m,mode){
   const info=packInfo(m.id);
   if(mode==="auto")return "Auto · 自动";
+  if(mode==="auto4")return "Auto · 按需量化";
   const title=bitsLabel(m,mode);
   if(info.damaged.includes(mode))return title+" · 需检查";
   if(mode==="3")return title+(info.versions[mode]?" · 实验":" · 实验…");
@@ -197,6 +198,7 @@ function syncLibraryProgress(){
 function changeMode(m,select){
   const v=select.value,info=packInfo(m.id);
   select.value=selectedMode(m);
+  if(v==="auto4")return demandDialog(m);
   if(info.estimates[v]&&!info.versions[v])return quantDialog(m,v);
   post("setPrecision",{model:m.id,mode:v});
 }
@@ -224,6 +226,14 @@ function riskMessage(m,bits){
   if(Number(bits)!==3)return "再次量化可能影响回答质量。";
   return m.id.startsWith("qwen3-06")?"0.6B 降到 3 位后容易答错或重复，建议保留 4 位或更高精度。":
     "3 位为实验选项，可能出现答非所问、中英混答或重复。";
+}
+function demandDialog(m){
+  modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${esc(m.title)}</small><h3>让 Auto 按需生成 4 位副本？</h3></div></div>
+    <div class="quantSummary"><div>最多新增磁盘空间<span>约 ${mb(packInfo(m.id).estimates["4"])}</span></div>
+      ${reservationRow(m,4,true)}</div>
+    <p>只有原模型放不下或内存持续紧张时，才会在本机安排一次量化。系统压力恢复正常后执行，首次对话可能要等一会儿。原文件会保留，回答可能变化。</p>
+    <p>在开始前选回普通 Auto 可关闭此选项。量化可以取消。</p>
+    ${dialogEnd(button("allowDemand","允许按需生成","","primary",`data-id="${m.id}"`))}`);
 }
 function quantDialog(m,v){
   const info=packInfo(m.id),voice=m.kind==="asr";
@@ -293,22 +303,23 @@ function acceptInstall(b,operation){
 }
 function refreshInstall(m){
   const p=installIntent(m),info=packInfo(m.id);
-  const target=p.prepare || (info.estimates[p.mode]&&!info.versions[p.mode]?Number(p.mode):0);
+  const later=p.mode==="auto4";
+  const target=later?4:p.prepare || (info.estimates[p.mode]&&!info.versions[p.mode]?Number(p.mode):0);
   const size=target?info.estimates[String(target)]:0;
   const sourceLabel=m.localOnly?"导入文件":"源文件";
   const summary=`<div>${sourceLabel}<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>`+
-    (target?`<div>本地副本<span>${esc(bitsLabel(m,target))} · 约 ${mb(size)}</span></div>
-        <div>磁盘合计<span>约 ${mb(size+m.bytes)}</span></div>`:"")+
-    reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),p.mode==="auto");
+    (target?`<div>${later?"按需生成":"本地副本"}<span>${esc(bitsLabel(m,target))} · 约 ${mb(size)}</span></div>
+        <div>${later?"磁盘合计上限":"磁盘合计"}<span>约 ${mb(size+m.bytes)}</span></div>`:"")+
+    reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),later||p.mode==="auto");
   $("installSizes").innerHTML=summary;
   const risk=riskMessage(m,target);
   const format=m.id==="qwen35-9b-8bit"?"当前仅用于文本对话。":"";
-  const note=target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
+  const note=later?"仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。":target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
     m.localOnly?"仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。":
     m.kind==="generate"?"6 位选项只影响最后一步的部分前馈层。":"";
   const from=m.localOnly?"":"从 Hugging Face 下载固定版本。";
   $("installDetails").textContent=from+format+note;
-  $("beginInstall").textContent=m.localOnly?"选择目录":target?"下载并量化":"开始下载";
+  $("beginInstall").textContent=m.localOnly?"选择目录":later?"下载并允许量化":target?"下载并量化":"开始下载";
 }
 function modelDialog(name,remove){
   const m=modelBy(name);
@@ -345,6 +356,10 @@ function modelDialog(name,remove){
   refresh();
 }
 const modelActions={
+  allowDemand:b=>{
+    $("dialog").close();
+    post("setPrecision",{model:b.dataset.id,mode:"auto4"});
+  },
   hardware:hardwareDialog,
   modelInfo:b=>infoDialog(modelBy(b.dataset.id)),
   askQuantize:b=>quantDialog(modelBy(b.dataset.id),b.dataset.bits),

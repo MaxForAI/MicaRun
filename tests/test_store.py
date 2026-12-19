@@ -126,6 +126,16 @@ class ModelLibrary(unittest.TestCase):
         self.s.remove(LARGE)
         self.assertEqual((source/WEIGHT).read_bytes(),b"test")
 
+    def test_deferred_import_does_not_immediately_generate_files(self):
+        self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
+        self.s.start(LARGE,intent={"mode":"auto4"})
+        self.s.thread.join(timeout=3)
+        self.assertTrue(valid(SAMPLE,self.dest))
+        self.assertEqual(PrecisionBank(self.home,self.e.models).selected[LARGE],"auto4")
+        self.assertFalse(self.c.busy or self.c.queue)
+        self.s.remove(LARGE)
+        self.assertEqual(PrecisionBank(self.home,self.e.models).selected[LARGE],"auto")
+
     def test_composite_install_validation_and_preparation(self):
         self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
         for intent in ({"mode":"16"},{"mode":"auto","prepare":2},

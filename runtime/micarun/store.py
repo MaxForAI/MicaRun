@@ -8,7 +8,7 @@ import threading
 from .catalog import Cancelled, expected_files, fetch_files, valid
 from .engines import RunError
 from .machine import MIB
-from .precision import modes, targets, estimate
+from .precision import ON_DEMAND, modes, targets, estimate
 
 
 class Store:
@@ -67,6 +67,8 @@ class Store:
         if mode.isdigit() and int(mode) in targets(model):
             prepare = int(mode)
         bank = self.control.bank
+        if mode == ON_DEMAND and not bank.selectable(name,mode):
+            raise RunError("已有 4 位文件，请直接选择 Auto。")
         if prepare is not None and (name,prepare) in bank.versions:
             prepare = None
         if prepare is not None:
@@ -205,6 +207,8 @@ class Store:
                 raise RunError("请先在精度管理中移除此模型的量化副本。")
             if not self.owned(model, target):
                 raise RunError("目录不属于 MicaRun 或已发生变化，未移除任何文件。")
+            if bank and bank.selected.get(name)==ON_DEMAND:
+                bank.save(name,"auto")
             if c.engines.chat.model == name:
                 c.engines.chat.unload()
             # Only a verified, app-owned directory may enter the disposable tree.

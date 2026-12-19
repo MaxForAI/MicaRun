@@ -145,6 +145,83 @@ class Registry(unittest.TestCase):
                 self.bank.save(DEFAULT_MODEL,mode)
         self.assertTrue(outside.exists())
 
+    def demand_controller(self):
+        backend=Simulation()
+        backend.bank=self.bank
+        events=[]
+        c=SimulatedController(Machine(),backend,events.append)
+        self.addCleanup(c.close)
+        with c.condition:
+            c.installed.append(NINE)
+            c.cap=9*GIB
+        return c,events
+
+    def test_deferred_permission_saved_once_and_cancelled(self):
+        c,events=self.demand_controller()
+        with self.assertRaises(RunError):
+            c.change_precision(DEFAULT_MODEL,"auto4")
+        with c.condition:
+            c.change_precision(NINE,"auto4")
+            self.assertEqual(PrecisionBank(self.data,MODELS).selected[NINE],"auto4")
+            job=c.submit("prompt","chat",dict(PROMPT,model=NINE))
+            self.assertTrue(c.condition.wait_for(lambda: "quantize" in c.busy,2))
+            pack=c.busy["quantize"]
+            self.assertEqual(job.waits_for,pack.id)
+            self.assertTrue(pack.automatic_copy)
+            self.assertEqual(pack.args,dict(model=NINE,bits=4,useAuto=True))
+            self.assertEqual(PrecisionBank(self.data,MODELS).selected[NINE],"auto")
+            c.cancel("prompt")
+            self.assertTrue(pack.cancel.is_set())
+            self.assertTrue(c.condition.wait_for(lambda: not c.busy,2))
+            c.submit("again","chat",dict(PROMPT,model=NINE))
+            self.assertTrue(c.condition.wait_for(lambda: not c.queue,2))
+        self.assertEqual(len([e for e in events if e.get("kind")=="quantize" and e["event"]=="queued"]),1)
+
+    def test_no_background_work_without_usable_budget_or_permission(self):
+        c,events=self.demand_controller()
+        with c.condition:
+            for ident,mode,cap in (("standard","auto",9*GIB),("manual","8",9*GIB),
+                                   ("no-room","auto4",5*GIB)):
+                c.cap=cap
+                c.change_precision(NINE,mode)
+                task=c.submit(ident,"chat",dict(PROMPT,model=NINE))
+                c._tick()
+                self.assertNotIn(task,c.queue)
+            c.cap=9*GIB
+            api=c.submit("client","chat",dict(PROMPT,model=NINE),sink=events.append)
+            self.assertFalse(api.on_demand)
+            c._tick()
+            self.assertNotIn(api,c.queue)
+            self.assertFalse(c.busy or c.queue)
+        self.assertEqual(4,len([e for e in events if e["event"]=="failed"]))
+        self.assertFalse(any(e.get("kind")=="quantize" for e in events))
+
+    def test_same_model_waiters_share_conversion(self):
+        c,events=self.demand_controller()
+        with c.condition:
+            c.change_precision(NINE,"auto4")
+            a=c.submit("first","chat",dict(PROMPT,model=NINE))
+            c._tick()
+            b=c.submit("second","chat",dict(PROMPT,model=NINE))
+            c._tick()
+            self.assertTrue(a.waits_for and b.waits_for==a.waits_for)
+            self.assertTrue(c.condition.wait_for(lambda: "quantize" in c.busy,2))
+            pack=c.busy["quantize"]
+            c.cancel("first")
+            self.assertFalse(pack.cancel.is_set())
+            c.cancel(pack.id)
+            self.assertTrue(c.condition.wait_for(lambda: not c.busy and not c.queue,2))
+        self.assertTrue(any(e.get("id")=="second" and e["event"]=="failed" for e in events))
+
+    def test_revoke_before_admission(self):
+        c,_=self.demand_controller()
+        with c.condition:
+            c.change_precision(NINE,"auto4")
+            c.submit("first","chat",dict(PROMPT,model=NINE))
+            c.change_precision(NINE,"auto")
+            c._tick()
+            self.assertFalse(c.queue or c.busy)
+
     def test_desktop_snapshot_is_independent_of_api(self):
         backend=Simulation()
         backend.bank=self.bank
