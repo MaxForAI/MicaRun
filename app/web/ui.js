@@ -264,7 +264,7 @@ function settingsView(){
   preferences();
 }
 function queue(){
-  panel(detailBar("运行状态","显示本应用管理的推理进程。整机可用量会随其他应用变化。")+
+  panel(detailBar("内存与进程","显示本应用管理的推理进程。整机可用量会随其他应用变化。")+
   '<div id="statistics"></div><h3 class="sectionTitle">本次任务</h3><div id="joblist" class="box controls"></div>');
   updateQueue();
 }
@@ -293,7 +293,7 @@ function updateQueue(){
      ${stat("推理进程",String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+" 项任务":state.warm?"空闲，等待卸载":"按需加载")}
     </div>${workerDetails()}${r?`<div class="receipt">${icon("check",17)}${r.cause==="idle"?"空闲自动释放":r.cause==="pressure"?"内存压力释放":"上次手动释放"} · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
   if(precision?.level && state.warm)$("statistics").innerHTML+='<div class="receipt">动态精度 · '+
-      esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" bit")+'</div>';
+      esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" 位")+'</div>';
   if(state.changes?.length)$("statistics").innerHTML+='<div class="description">'+state.changes.slice(-3).reverse().map(e=>esc(showChange(e))).join("<br>")+'</div>';
   const own = jobs.map(t=>t.id);
   const all = [...state.tasks.filter(t=>!own.includes(t.id)),...jobs];
