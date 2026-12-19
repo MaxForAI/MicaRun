@@ -71,18 +71,21 @@ def queued_switch(c, model):
         tasks = [job for job in event.get("tasks", []) if job["kind"] == "tts" and job["model"] == model]
         return len(tasks) == 2 and sum(job["running"] for job in tasks) == 1
     with ThreadPoolExecutor(max_workers=3) as pool:
-        pending = [pool.submit(c.request, "audio/speech", {"input": CN}, expected=model) for _ in range(2)]
+        durations = [{}, {}]
+        pending = [pool.submit(c.request, "audio/speech", {"input": CN}, expected=model, timing=d)
+                   for d in durations]
         c.b.wait(two_tts, timeout=45)
         c.defaults(tts=SYSTEM)
         third = pool.submit(c.request, "audio/speech", {"input": CN}, expected=SYSTEM)
         for future in pending:
             assert pcm(future.result())["sampleRate"] == (48000 if model == VOX else 44100)
+        assert max(d["queueMs"] for d in durations) > 0
         assert pcm(third.result())["sampleRate"] == 24000
     assert c.request("models")["defaults"]["tts"] == SYSTEM
     print("PASS active and queued speech retained", model, "next request used", SYSTEM, flush=True)
 
 
-def verify(c, home):
+def verify(c, home, wait_memory=0):
     # Never forward the disposable key or test media to a proxy or a cloud endpoint.
     with openai.OpenAI(base_url=f"http://127.0.0.1:{c.port}/v1", api_key=c.key, max_retries=0,
                        http_client=httpx.Client(trust_env=False, follow_redirects=False), timeout=360) as sdk:
@@ -106,9 +109,11 @@ def verify(c, home):
         for name, rate in ((SYSTEM, 24000), (VOX, 48000), (FISH, 44100)):
             if name not in ids:
                 continue
+            c.wait_memory(name, wait_memory)
             with sdk.audio.speech.with_streaming_response.create(
                     model=name, input=CN, voice="auto", response_format="wav") as out:
                 assert out.headers["X-MicaRun-Model"] == name
+                assert out.headers["Server-Timing"].startswith("queue;dur=")
                 wav = out.read()
             assert pcm(wav)["sampleRate"] == rate
             response = sdk.audio.transcriptions.create(model=WHISPER, file=("test.wav",wav,"audio/wav"),
@@ -118,6 +123,7 @@ def verify(c, home):
             validate_output(spec, "audio/transcriptions", response.model_dump(exclude_unset=True))
             print("PASS SDK speech to transcription", name, response.text, flush=True)
             if name == FISH:
+                c.wait_memory(name, wait_memory)
                 with sdk.audio.speech.with_streaming_response.create(
                         model=name, input=CN, voice="auto", speed=1.25, response_format="wav") as out:
                     faster = pcm(out.read())
@@ -125,6 +131,7 @@ def verify(c, home):
                 assert faster["sampleRate"] == rate and abs(ratio-1.25) < .01, ratio
                 print("PASS Fish speed, measured duration ratio", round(ratio,3), flush=True)
             if name != SYSTEM:
+                c.wait_memory(name, wait_memory)
                 queued_switch(c, name)
         movie = (home/"演示 01.mov").read_bytes()
         for audio in ("false", "true"):
@@ -137,6 +144,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, default=ROOT/"dist/full/MicaRun.app")
     parser.add_argument("--pack", type=Path, action="append", default=[])
+    parser.add_argument("--wait-memory", type=int, default=0,
+                        help="Seconds to wait for normal pressure before each MLX speech test")
     args = parser.parse_args()
     validate_selections()
     engine = args.app.resolve()/"Contents/Resources/engine"
@@ -148,7 +157,7 @@ if __name__ == "__main__":
             client = Client(b)
             for pack in args.pack:
                 install(client, pack)
-            verify(client, home)
+            verify(client, home, args.wait_memory)
             for pack in args.pack:
                 remove(client, pack)
             assert not client.snapshot()["workers"]

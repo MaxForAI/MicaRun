@@ -156,6 +156,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "pickVideo": media.filePanel(in:window, id:id, movie:true)
         case "saveText": media.exportText(msg, in:window)
         #if UI_CHECKS
+        case "checkWarning":
+            bridge.send(["op":"pressure","level":"warning"])
         case "checkVideo":
             if let file = ProcessInfo.processInfo.environment["MICARUN_TEST_CLIP"] {
                 media.choose(URL(fileURLWithPath:file), id:id, movie:true)

@@ -159,17 +159,60 @@ final class UICheck {
         print("UI verified import from API settings", model)
     }
 
+    func checkVoiceQueue() async throws {
+        try await perform("post('checkWarning');go('tts')")
+        try await expect("state.pressure==='warning' && usable(voiceFish)")
+        try await choose("ttsModel","fish-s2-pro-8bit")
+        try await perform("document.querySelector('[data-action=example]').click()")
+        try await expect("$('speechStatus').innerText.includes('可切换到系统语音')")
+        try await perform("document.querySelector('[data-action=speak]').click()")
+        try await expect("$('ttsModel').disabled && !state.workers.tts && $('speechStatus').innerText.includes('等待语音模型加载空间') && $('machine').innerText.includes('排队中')")
+        try await snap("speech-queued")
+        try await perform("document.querySelector('#speakActions [data-action=cancel]').click()")
+        try await expect("speech.task.status==='cancelled' && !$('ttsModel').disabled && !state.workers.tts")
+        try await choose("ttsModel","macos-speech")
+        try await expect("$('script').value.includes('MicaRun') && !$('speechStatus').innerText")
+        try await perform("document.querySelector('[data-action=speak]').click()")
+        try await expect("speech.task?.status==='done' && speech.task.model===voiceMac && !state.workers.tts")
+        try await snap("speech-after-cancel")
+        print("UI pressure warning, cancellation, preserved script and manual switch verified")
+    }
+
     func checkPacks() async throws {
+        if ProcessInfo.processInfo.environment["MICARUN_TEST_VOICE_QUEUE"] != nil {
+            try await checkVoiceQueue()
+            return
+        }
         try await expect("!profile.current && profile.sample?.tps>0",tries:200)
         try await perform("go('models')")
         try await snap("models-installed")
+        if try await js("return usable('fastwan-2-1-1-3b')")=="true" {
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await perform("go('generate')")
+            try await choose("generateModel","fastwan-2-1-1-3b")
+            try await choose("motionFormat","quick")
+            try await perform("document.querySelector('[data-action=scene]').click();document.querySelector('[data-action=makeMovie]').click()")
+            try await expect("motion.task?.params.model==='fastwan-2-1-1-3b' && motion.task.params.profile==='quick'",tries:15)
+            try await expect("motion.task && !running(motion.task)",tries:1300)
+            try await expect("motion.task.status==='done' && motion.task.model==='fastwan-2-1-1-3b' && motion.task.finalBits===16 && motion.task.frames===17",tries:15)
+            try await expect("!motion.task.path && document.querySelector('.motionPlay img')?.naturalWidth>0")
+            try await snap("movie-fastwan")
+            try await perform("document.querySelector('[data-action=saveMovie]').click()")
+            let movie = try Data(contentsOf:output.appendingPathComponent("MicaRun.mp4"))
+            guard movie.count>8192 && movie[4..<8]==Data("ftyp".utf8) else {throw CocoaError(.fileReadCorruptFile)}
+            try await perform("go('api')")
+            try await choose("api-generateModel","fastwan-2-1-1-3b")
+            try await expect("apiExample().includes('fastwan-2-1-1-3b') && state.routes['api:generate']==='fastwan-2-1-1-3b'")
+        }
         for id in ["voxcpm2-4bit","fish-s2-pro-8bit"] {
             if try await js("return usable('\(id)')") != "true" { continue }
+            try await expect("state.pressure==='normal'",tries:1500)
             try await perform("go('models');document.querySelector('[data-action=use][data-id=\(id)]').click()")
             try await expect("route==='tts' && $('ttsModel').value==='\(id)' && !$('voice') && $('instructions')")
             try await perform("let a=$('script');a.value='你好，今天天气很好，我们一起去公园散步。';a.dispatchEvent(new Event('input'));let i=$('instructions');i.value='轻松自然，语速适中';i.dispatchEvent(new Event('input'));document.querySelector('[data-action=speak]').click()")
             try await expect("state.tasks.some(t=>t.model==='\(id)' && t.running) && $('ttsModel').disabled",tries:120)
-            try await expect("speech.task.status==='done' && !state.workers.tts && $('ttsModel').disabled===false",tries:1500)
+            try await expect("speech.task && !running(speech.task)",tries:1500)
+            try await expect("speech.task.status==='done' && !state.workers.tts && $('ttsModel').disabled===false",tries:15)
             try await expect("speech.task.duration>1 && speech.task.model==='\(id)' && speech.task.peak>0 && !speech.task.path")
             try await snap("speech-"+id)
             try await perform("document.querySelector('[data-action=export]').click()")
@@ -182,24 +225,27 @@ final class UICheck {
             try await snap("api-"+id)
         }
         if try await js("return usable('whisper-tiny')")=="true" {
+            if try await js("return !speech.task")=="true" {
+                try await perform("go('tts');document.querySelector('[data-action=example]').click();document.querySelector('[data-action=speak]').click()")
+                try await expect("speech.task?.status==='done'")
+            }
             try await perform("go('asr')")
             try await choose("asrModel","whisper-tiny")
             try await perform("mica.receive({event:'file',id:speech.task.id,name:'本地语音.wav'});document.querySelector('[data-action=transcribe]').click()")
             try await expect("recognition.task?.status==='done' && recognition.task.model==='whisper-tiny'",tries:220)
             try await snap("recognition-tiny")
+            try await perform("go('api')")
+            try await choose("api-videoModel","apple-vision-v2")
+            try await choose("api-videoAsrModel","whisper-tiny")
+            try await expect("apiExample().includes('audio_model=whisper-tiny') && current('videoAsr')==='whisper-base' && current('asr',true)==='whisper-base'")
         }
-        if try await js("return usable('fastwan-2-1-1-3b')")=="true" {
-            try await perform("go('generate')")
-            try await choose("generateModel","fastwan-2-1-1-3b")
-            try await choose("motionFormat","quick")
-            try await perform("document.querySelector('[data-action=scene]').click();document.querySelector('[data-action=makeMovie]').click()")
-            try await expect("motion.task?.status==='done' && motion.task.model==='fastwan-2-1-1-3b' && motion.task.finalBits===16 && motion.task.frames===17",tries:1300)
-            try await snap("movie-fastwan")
-        }
+        let apiVoice = try await js("return current('tts',true)")
         try await perform("go('tts')")
         try await choose("ttsModel","macos-speech")
-        try await expect("current('tts',true)!==voiceMac && $('voice') && !$('instructions')")
-        try await perform("go('api');document.querySelector('.scroll').scrollTop=180")
+        try await expect("current('tts',true)==='\(apiVoice)' && $('voice') && !$('instructions')")
+        try await perform("go('api')")
+        try await choose("exampleKind","tts")
+        try await perform("document.querySelector('.scroll').scrollTop=180")
         try await snap("switch-api")
         print("UI optional engines verified")
     }

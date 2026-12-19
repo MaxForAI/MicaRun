@@ -47,11 +47,12 @@ function recent(){
 function shell(){
   const stop=state.paused || state.releasing;
   const n=state.tasks.length;
+  const queued=n>0&&state.tasks.every(t=>!t.running);
   if ($("taskCount")) $("taskCount").textContent=n || "";
   const used=totalUsed();
   $("machine").innerHTML=`<div class="mac">${icon("chip",17)}${esc(state.chip||"Apple Silicon")} <small>${GiB(state.total)}</small></div>
    <div class="track"><i style="width:${Math.min(100,used/(state.cap||1)*100)}%"></i></div>
-   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":state.warm||n?"运行中":"按需加载"}<span>${mb(used)}</span></div>`;
+   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":state.warm||n?"运行中":"按需加载"}<span>${mb(used)}</span></div>`;
   $("toolbar").innerHTML=(route==="chat"?button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
       button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?"恢复接单":"暂停并释放",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':"");
   $("banner").className="banner"+(lastError?" error":"");
@@ -60,6 +61,10 @@ function shell(){
   if(route==="queue") updateQueue();
   if(route==="video") movieStats();
   if(route==="generate") syncMotion();
+  if(route==="tts" && $("speechStatus")) {
+    const hint=speechStatus();
+    if($("speechStatus").textContent!==hint)$("speechStatus").textContent=hint;
+  }
 }
 function go(where) {
   if ((recording||requesting) && route!==where) { toast("请先结束录音");return; }
@@ -268,6 +273,21 @@ function startSpeech(){
   s.task=submit("tts",{model:id,text:s.text,...params});
   syncSpeech();
 }
+function speechStatus(){
+  const t=speech.task,id=current("tts");
+  if(running(t)){
+    const live=state.tasks.find(row=>row.id===t.id);
+    return live&&!live.running?live.stage:t.label;
+  }
+  if(t?.error)return t.error;
+  if(state.paused||!usable(id))return "";
+  if(state.pressure==="critical")return "内存压力过高，任务会先排队。";
+  if(id===voiceMac)return "";
+  const reserve=packInfo(id).reservations?.[modelBy(id)?.bits];
+  if(reserve>state.cap)return "模型超出本机内存预算，请选择较小的模型。";
+  if(state.pressure==="warning")return "内存紧张，当前模型需要排队。可切换到系统语音。";
+  return reserve?"预计需要 "+mb(reserve)+" 内存":"";
+}
 function syncSpeech(){
   if(route!=="tts"||!$("speakActions"))return;
   const t=speech.task,busy=!!running(t),done=t?.status==="done",id=current("tts");
@@ -275,7 +295,7 @@ function syncSpeech(){
   for(const n of ["ttsModel","rate","voice","instructions"])if($(n))$(n).disabled=busy||!ready;
   const output=done?`<span class="done">${icon("check",16)}${esc(t.voice)} · ${t.duration.toFixed(1)} 秒${t.sampleRate?" · "+t.sampleRate/1000+" kHz":""}</span>
     ${button("preview",audioPlaying===t.id?"停止":"试听",audioPlaying===t.id?"stop":"play","control")}
-    ${button("export","保存 WAV","download","control")}`:`<small>${esc(t?.error||(busy?t.label:""))}</small>`;
+    ${button("export","保存 WAV","download","control")}`:`<small id="speechStatus">${esc(speechStatus())}</small>`;
   const action=busy?button("cancel","取消","stop","control",'data-id="'+t.id+'"'):
     button("speak","合成语音","tts","primary",!usable(id)||!speech.text.trim()||!ready||state.paused?"disabled":"");
   $("speakActions").innerHTML=`<div class="row">${output}<div class="spacer"></div>${action}</div>`;

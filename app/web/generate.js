@@ -63,7 +63,8 @@ function syncMotion(){
   const fp=state.footprints.generate;
   const detail=busy?(row&&!row.running?row.stage:t.label)+(fp?" · "+mb(fp):""):
       t?.error||(!/^\d{1,10}$/.test(motion.seed)||Number(motion.seed)>4294967295?"种子范围为 0 至 4294967295":
-      t?.status==="cancelled"?"已取消":state.paused?"已暂停接单":"后台运行 · 内存紧张时自动让出");
+      t?.status==="cancelled"?"已取消":state.paused?"已暂停接单":
+      ["warning","critical"].includes(state.pressure)?"内存紧张，生成任务会先排队。":"后台运行 · 内存紧张时自动让出");
   const action=busy?button("cancel","停止生成","stop","control danger",`data-id="${t.id}"`):
     button("makeMovie","生成短片","generate","primary",!has||!ready||state.paused||!motionParams()?"disabled":"");
   const progress=busy?`<div class="track"><i style="width:${Math.max(1,t.fraction*100)}%"></i></div>`:"";
