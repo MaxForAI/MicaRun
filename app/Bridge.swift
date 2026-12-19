@@ -19,7 +19,17 @@ final class Bridge {
         process.arguments = ["-I", "-B", "-u", engine.appendingPathComponent("launch.py").path,
                              "--temp", cache.path]
         #if UI_CHECKS
-        process.arguments?.append(contentsOf:["--data",cache.appendingPathComponent("QA-data").path])
+        let isolated = cache.appendingPathComponent("QA-data")
+        process.arguments?.append(contentsOf:["--data",isolated.path])
+        if let path = ProcessInfo.processInfo.environment["MICARUN_TEST_MOTION"] {
+            let source = URL(fileURLWithPath:path, isDirectory:true)
+            let target = isolated.appendingPathComponent("models/fastmetal-1-3b-qad")
+            let fm = FileManager.default
+            try fm.createDirectory(at:target, withIntermediateDirectories:true)
+            for url in try fm.contentsOfDirectory(at:source, includingPropertiesForKeys:nil) {
+                try fm.linkItem(at:url, to:target.appendingPathComponent(url.lastPathComponent))
+            }
+        }
         #endif
         process.currentDirectoryURL = cache
         process.environment = [

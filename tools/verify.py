@@ -45,7 +45,7 @@ def verify(app):
             if item.suffix==".js" and shutil.which("node"):
                 subprocess.run(["node","--check",copied],check=True)
     components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/video-worker",
-                  engine / "python/bin/python3.13",
+                  engine / "bin/movie-writer", engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]
     targets = Counter(check_macho(f) for f in components)
     print("Mac targets", info["CFBundleShortVersionString"], "arm64", dict(targets))

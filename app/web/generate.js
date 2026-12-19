@@ -1,0 +1,113 @@
+"use strict";
+const motionModel="fastmetal-1-3b-qad";
+const formats=[
+  ["quick","预览 · 320 × 176 · 17 帧"],
+  ["standard","标准 · 448 × 256 · 33 帧"],
+  ["wide","宽屏 · 640 × 352 · 49 帧"],
+  ["native","长片段 · 832 × 480 · 81 帧"]
+];
+const scenes=[
+  ["海岸","A slow aerial shot glides toward a rugged sea arch on the Oregon coast. White waves curl and crash against dark basalt rocks, clear teal water swirls in the foreground, mist drifts across the cliffs in warm sunrise light. Cinematic nature photography, steady motion."],
+  ["雨夜","A small red tram glides down an empty street in the rain at blue hour. Its headlights glide across the glistening cobblestones. The camera follows the tram from the side, soft city lights in the distance, cinematic night photography."],
+  ["雪山","At dawn the camera gently pushes forward above a still alpine lake. The snow covered peaks of the mountains glow pink. A ribbon of fog rolls over the pines at the shore, delicate ripples move over the reflections in the water."]
+];
+const motion={prompt:"",seed:"42",profile:"standard",task:null,clips:[],selected:0};
+function motionView(){
+  panel(detailBar("从文字生成短片","FastMetal 1.3B QAD · 本地生成无声 MP4，16 帧 / 秒。可同时使用对话和语音。")+
+    `<section class="box motionInput">
+       <div class="row motionHead"><strong>画面描述</strong><span class="spacer"></span><small>试试</small>
+       ${scenes.map(([label],i)=>button("scene",label,"","flat",`data-i="${i}"`)).join("")}</div>
+       <textarea id="motionText" maxlength="1200" rows="4" aria-label="画面描述" placeholder="描述主体、动作和镜头变化，也可以试试上面的示例…"></textarea>
+       <div class="row motionOptions"><label>规格 ${opt("motionFormat",motion.profile,formats)}</label>
+       <label>种子 <input type="text" id="motionSeed" inputmode="numeric" maxlength="10" aria-label="随机种子"></label>
+       <span class="spacer"></span><small id="motionCount"></small></div>
+    </section>
+    <div id="motionAction"></div><div id="motionResult"></div>
+    <p class="description motionNote">${icon("lock",13)} 提示词和视频留在本机。自动让出时保留已完成的步骤，手动停止会清除进度。请在退出应用前保存成片。</p>`);
+  const text=$("motionText"), seed=$("motionSeed"), profile=$("motionFormat");
+  text.value=motion.prompt;
+  seed.value=motion.seed;
+  text.oninput=()=>{motion.prompt=text.value;syncMotion();};
+  seed.oninput=()=>{motion.seed=seed.value;syncMotion();};
+  profile.onchange=()=>{motion.profile=profile.value;syncMotion();};
+  syncMotion();
+  showClip();
+}
+function motionParams(){
+  const seed=Number(motion.seed);
+  if(!/^\d{1,10}$/.test(motion.seed)||seed>4294967295||!motion.prompt.trim())return null;
+  return {seed,prompt:motion.prompt.trim(),profile:motion.profile};
+}
+function syncMotion(){
+  if(!$("motionAction"))return;
+  const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
+  const busy=!!running(t), active=storeState.transfer;
+  for(const id of ["motionSeed","motionFormat","motionText"])$(id).disabled=busy;
+  document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
+  $("motionCount").textContent=motion.prompt.length+" / 1200";
+  if(!has && m){
+    $("motionAction").innerHTML='<div class="box controls">'+modelRow(m)+'</div>'+
+      '<p class="description">首次使用需要下载三组权重和分词器，约 '+mb(m.bytes)+'。安装后可离线运行。</p>';
+    refreshProgress();return;
+  }
+  const row=state.tasks.find(r=>r.id===t?.id);
+  const fp=state.footprints.generate;
+  const detail=busy?(row&&!row.running?row.stage:t.label)+(fp?" · "+mb(fp):""):
+      t?.error||(!/^\d{1,10}$/.test(motion.seed)||Number(motion.seed)>4294967295?"种子范围为 0 至 4294967295":
+      t?.status==="cancelled"?"已取消":state.paused?"已暂停接单":"后台运行 · 内存紧张时自动让出");
+  const action=busy?button("cancel","停止生成","stop","control danger",`data-id="${t.id}"`):
+    button("makeMovie","生成短片","generate","primary",!has||!ready||state.paused||!motionParams()?"disabled":"");
+  const progress=busy?`<div class="track"><i style="width:${Math.max(1,t.fraction*100)}%"></i></div>`:"";
+  $("motionAction").innerHTML=`<div class="row"><div class="motionStatus">${esc(detail)}${progress}</div><span class="spacer"></span>${action}</div>`;
+}
+function showClip(){
+  const t=motion.clips[motion.selected];
+  if(!$("motionResult")||!t)return;
+  $("motionResult").innerHTML=`
+    <div class="box motionClip">
+      <button type="button" data-action="watchMovie" title="播放短片" class="motionPlay">
+        <img src="data:image/jpeg;base64,${t.preview}" alt="短片中间帧"><span>${icon("play",24)}</span>
+      </button>
+      <div class="motionDetails">
+        <strong>${t.width} × ${t.height} · ${t.duration.toFixed(1)} 秒</strong>
+        <p>${t.frames} 帧 · 种子 ${t.seed} · 用时 ${(t.elapsedMs/1000).toFixed(1)} 秒${t.resumed?" · 已恢复 "+t.resumed+" 次":""}</p>
+        <p>MLX 峰值 ${mb(Math.max(...t.peaks))}</p>
+        <div class="row">${button("saveMovie","保存 MP4","download","control")}${button("reuseMovie","复用设置","","flat",running(motion.task)?"disabled":"")}</div>
+      </div>
+    </div>`+
+    (motion.clips.length<2?"":`<div class="motionHistory">${motion.clips.map((c,i)=>
+      button("lastMovie",esc(c.time),"",i===motion.selected?"control":"flat",`data-i="${i}"`)).join("")}</div>`);
+}
+function motionEvent(t,e){
+  if(e.event==="stage" && e.cursor!=null){
+    const offset=[0,.1,.25,.4,.55,.96,1];
+    const pos=e.total?e.current/e.total:0;
+    t.fraction=offset[e.cursor]+(offset[e.cursor+1]-offset[e.cursor])*pos;
+    if(e.current&&e.total)t.label+=" · "+Math.floor(100*pos)+"%";
+  }
+  if(e.event==="done"){
+    motion.clips.unshift(t);
+    motion.selected=0;
+    if(route!=="generate")toast("短片生成完成，可在视频生成中预览和保存");
+  }
+  if(route==="generate"){
+    syncMotion();
+    if(!running(t))showClip();
+  }
+}
+const motionActions={
+  scene:b=>{motion.prompt=scenes[b.dataset.i][1];$("motionText").value=motion.prompt;syncMotion();},
+  makeMovie:()=>{
+    const args=motionParams();
+    if(!args||running(motion.task))return;
+    motion.task=submit("generate",args,{params:args,fraction:0},true);
+    syncMotion();showClip();
+  },
+  watchMovie:()=>post("previewMovie",{id:motion.clips[motion.selected].id}),
+  saveMovie:()=>post("export",{id:motion.clips[motion.selected].id}),
+  lastMovie:b=>{motion.selected=Number(b.dataset.i);showClip();},
+  reuseMovie:()=>{
+    const {prompt,seed,profile}=motion.clips[motion.selected].params;
+    Object.assign(motion,{prompt,seed:String(seed),profile});motionView();
+  }
+};

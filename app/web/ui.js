@@ -5,14 +5,14 @@ const key = () => crypto.randomUUID().replaceAll("-", "");
 const post = (op, fields={}) => window.webkit.messageHandlers.native.postMessage({op,...fields});
 const mb = b => b == null ? "—" : b > 1e9 ? (b/1e9).toFixed(2)+" GB" : Math.round(b/1e6)+" MB";
 const GiB = b => b ? Math.round(b/1073741824)+" GB" : "—";
-const names = {chat:"本地对话",asr:"语音转写",tts:"语音合成",video:"视频分析",models:"模型库",queue:"运行状态",settings:"设置",api:"本地 API"};
+const names = {chat:"本地对话",asr:"语音转写",tts:"语音合成",video:"视频分析",generate:"视频生成",models:"模型库",queue:"运行状态",settings:"设置",api:"本地 API"};
 const prompts = [
   ["note","提炼要点","请总结下面的内容，列出三个要点。\n\n"],
   ["translate","中英互译","请将下面的文字翻译成自然、简洁的英文，只返回译文。\n\n"],
   ["pen","润色文案","请在保留原意的基础上润色下面的文字，使它更清晰易读。\n\n"]
 ];
 const fresh = () => ({id:key(), history:[], draft:"", selected:"auto"});
-const tabs=["chat","asr","tts","video","models","queue","api"];
+const tabs=["chat","asr","tts","video","generate","models","queue","api"];
 let route="chat", chats=[fresh()], chat=chats[0], version="", models=[], ready=false;
 let state={idle:120, preference:"balanced", pressure:"unknown", workers:{}, footprints:{}, tasks:[], installed:[]};
 let jobs=[], audioPlaying="", recording="", requesting="", recordStart=0, recordedFor={}, toastTimer, lastError="";
@@ -34,7 +34,7 @@ const button = (act,label,ico="",style="control",extra="") =>
     `<button type="button" class="${style}" data-action="${act}" ${extra}>${ico?icon(ico,16):""}${label}</button>`;
 const opt = (id,value,pairs) => `<select aria-label="${esc(id)}" id="${id}">${pairs.map(([v,s])=>`<option value="${esc(v)}" ${v==value?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
 function nav() {
-  $("nav").innerHTML=tabs.map((t,i)=>(i===4?'<div class="rule"></div>':"")+`<button class="nav ${route===t?"chosen":""}" data-route="${t}">${icon(t,19)}${names[t]}${t==="queue"?'<span id="taskCount"></span>':""}</button>`).join("");
+  $("nav").innerHTML=tabs.map((t,i)=>(t==="models"?'<div class="rule"></div>':"")+`<button class="nav ${route===t?"chosen":""}" data-route="${t}">${icon(t,19)}${names[t]}${t==="queue"?'<span id="taskCount"></span>':""}</button>`).join("");
   $("settingsLink").innerHTML=icon("settings",19)+names.settings;
   $("settingsLink").classList.toggle("chosen",route==="settings");
   $("title").textContent=names[route];
@@ -59,6 +59,7 @@ function shell(){
   if(route==="chat" && $("send")) syncComposer();
   if(route==="queue") updateQueue();
   if(route==="video") movieStats();
+  if(route==="generate") syncMotion();
 }
 function go(where) {
   if ((recording||requesting) && route!==where) { toast("请先结束录音");return; }
@@ -273,7 +274,7 @@ function updateQueue(){
       return (e.level?layers+"降至 "+e.bits+" 位上限":"已恢复原始权重")+
         " · 张量"+(delta>0?"减少 ":"增加 ")+mb(Math.abs(delta))+" · "+e.elapsedMs+" ms";
     }
-    const unit={video:" 帧",chat:" 个 token",generate:" 个阶段"}[e.kind];
+    const unit={video:" 帧",chat:" 个 token",generate:" 个保存点"}[e.kind];
     return (names[e.kind]||e.kind)+(e.event==="yield"?"已退出让出内存":"已恢复")+
        (unit?" · "+e.cursor+unit:"");
   };
@@ -297,7 +298,7 @@ function updateQueue(){
       live?button("cancel","取消","x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
     }).join(""):'<div class="none">'+icon("queue",26)+'<p>还没有任务</p></div>';
 }
-const views={chat:chatView,asr:transcribe,tts:speechView,video:videoView,models:library,settings:settingsView,api:apiView,queue};
+const views={chat:chatView,asr:transcribe,tts:speechView,video:videoView,generate:motionView,models:library,settings:settingsView,api:apiView,queue};
 function record(origin){
   if(recording){post("stopRecord");return;}
   if(requesting||state.paused)return;
@@ -341,6 +342,7 @@ const actions={
   ...modelActions,
   ...apiActions,
   ...videoActions,
+  ...motionActions,
   licenses:()=>post("licenses")
 };
 document.addEventListener("click",e=>{
@@ -367,6 +369,7 @@ function receive(e){
     if(route==="chat")chatView();
     else if(route==="models")library();
     else if(route==="api")apiView();
+    else if(route==="generate")motionView();
     else if(route==="settings")settingsView();
     post("status");shell();return;
   }
@@ -380,6 +383,7 @@ function receive(e){
     if((changed||modelChanged) && route==="models")library();
     if(changed && route==="api")apiView();
     if(changed && route==="video")videoView();
+    if(changed && route==="generate")motionView();
     if(changed && route==="tts")syncSpeech();
     shell();return;
   }
@@ -432,6 +436,7 @@ function receive(e){
   if(type==="stage")task.label=e.label;
   if(type==="failed"){task.error=e.message;toast(e.message);}
   if(task.kind==="video"||task.fromVideo)movieEvent(task,e);
+  if(task.kind==="generate")motionEvent(task,e);
   if(task.kind==="chat")updateAnswer(task);
   if(route==="tts"&&task===speech.task)syncSpeech();
   if(route==="asr"&&task===recognition.task)transcribe();

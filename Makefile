@@ -7,7 +7,21 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
-.PHONY: elastic-test
+.PHONY: elastic-test video-model generation-test offline-five ui-video
+VIDEO_PACK = $(CURDIR)/.build/video-pack/fastmetal-1-3b-qad
+
+video-model:
+	$(PYTHON) -B runtime/micarun/catalog.py resources/catalog.json .build/video-pack fastmetal-1-3b-qad
+
+generation-test:
+	$(PYTHON) -B -u tools/generation_smoke.py
+
+offline-five:
+	$(PYTHON) -B -u tools/offline_test.py --pack "$(VIDEO_PACK)"
+
+ui-video:
+	MICARUN_TEST_MOTION="$(VIDEO_PACK)" $(MAKE) ui-test FULL=1
+
 elastic-test:
 	$(PYTHON) -B tools/elastic_smoke.py
 

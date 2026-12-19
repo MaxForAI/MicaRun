@@ -7,8 +7,16 @@ MicaRun includes an isolated CPython interpreter and the dependencies pinned in 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/4979e04f5dcaccb36057e059bbaed8a2f5288315), including ggml, see whisper-cpp.txt and accompanying third-party notices.
 - System voices and macOS frameworks are provided by macOS and are not redistributed in this bundle.
 
-Two additional weights are bundled in the full offline edition and available by optional download in the standard edition. They are [Qwen3-0.6B-8bit](https://huggingface.co/mlx-community/Qwen3-0.6B-8bit) and [Qwen3-4B-Instruct-2507-4bit](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit), by the Qwen team and converted by mlx-community. Both model cards identify Apache-2.0. Exact hashes are in catalog.json.
+Two additional text weights are bundled in the multi-model offline build and available by optional download in the full edition. They are [Qwen3-0.6B-8bit](https://huggingface.co/mlx-community/Qwen3-0.6B-8bit) and [Qwen3-4B-Instruct-2507-4bit](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit), by the Qwen team and converted by mlx-community. Both model cards identify Apache-2.0. Exact hashes are in catalog.json.
 
 The bundled wheels for [SentencePiece](https://github.com/google/sentencepiece/blob/master/LICENSE), [Hugging Face Tokenizers](https://github.com/huggingface/tokenizers/blob/main/LICENSE) and [Hugging Face Kernels](https://github.com/huggingface/kernels/blob/main/LICENSE) have no standalone license file. See the linked upstream notices and the copy of the Apache License 2.0 in LICENSE.
 
 The embedded CPython build has been relocated. Its dynamic library identifier and the installation prefix in its sysconfig metadata are adjusted for the application bundle. MicaRun does not distribute the upstream development environment.
+
+## Optional models and implementation credits
+
+The catalog pins the revisions for [Qwen3 8B](https://huggingface.co/mlx-community/Qwen3-8B-4bit) and [Qwen3 14B](https://huggingface.co/mlx-community/Qwen3-14B-4bit), converted by mlx-community. The P14 loader works only with a matching local derivative of the [Qwen3.6 35B A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) model. These optional weights are outside the application.
+
+The optional video pack combines [FastVideo FastMetal 1.3B QAD](https://huggingface.co/FastVideo/FastMetal-1.3B-QAD) and [PandacatAI UMT5 XXL encoder for MLX](https://huggingface.co/PandacatAI/umt5-xxl-enc-mlx-q8). Both repositories identify Apache-2.0. The desktop client downloads only the files in the catalog.
+
+The MLX video implementation follows the model conventions documented by [FastVideo](https://github.com/hao-ai-lab/FastVideo), [Wan2.1](https://github.com/Wan-Video/Wan2.1), [Hugging Face Diffusers](https://github.com/huggingface/diffusers) and [Transformers](https://github.com/huggingface/transformers). See their upstream Apache 2.0 notices and the bundled LICENSE. MicaRun implements its own stage scheduling, checkpointing, layer streaming, frame decoding, and AVFoundation export.

@@ -1,0 +1,4 @@
+{"profile": "quick", "frames": 13, "seconds": 1.6354864579625428, "peak": 790388342, "sampled": 987562896}
+{"profile": "standard", "frames": 13, "seconds": 3.0660533340414986, "peak": 1353047660, "sampled": 1470972864}
+{"profile": "wide", "frames": 13, "seconds": 5.691389083047397, "peak": 2489933420, "sampled": 2547876776}
+{"profile": "native", "frames": 13, "seconds": 9.839450458995998, "peak": 4071415404, "sampled": 4196795328}

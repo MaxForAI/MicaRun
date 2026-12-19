@@ -106,6 +106,8 @@ def main():
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
             if not model["bundled"] and (not args.offline or model.get("optional")):

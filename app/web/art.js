@@ -1,5 +1,6 @@
 "use strict";
 const glyphs = {
+ generate:'M3 9h18v10a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M3 9l-1-4 18-3 1 4-18 3M7 4l4 3M14 3l4 3M10 12l5 3-5 3z',
  video:'M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z M10 9l5 3-5 3z M7 4v16 M17 4v16 M3 9h4M3 15h4M17 9h4M17 15h4',
  chat:'M7 4h10a4 4 0 014 4v7a4 4 0 01-4 4H9l-6 3V8a4 4 0 014-4z M8 10h8M8 14h5',
  mic:'M9 5a3 3 0 016 0v7a3 3 0 01-6 0z M5 10v2a7 7 0 0014 0v-2 M12 19v3',

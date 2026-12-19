@@ -21,7 +21,24 @@ class RunError(Exception):
 
 
 class Yielded(Exception):
-    """The background engine exited after saving its last acknowledged frame."""
+    """The worker has surrendered memory and can resume with its committed prefix."""
+
+
+class Advance(Exception):
+    """A successful stage ended and the next needs a new reservation."""
+
+
+class TaskInterrupt:
+    """Allow long model verification to notice both cancellation and preemption."""
+    def __init__(self, task):
+        self.task = task
+
+    def is_set(self):
+        if self.task.cancel.is_set():
+            return True
+        if self.task.yield_requested.is_set():
+            raise Yielded
+        return False
 
 
 class IntegrityError(RunError):
@@ -127,7 +144,7 @@ class Chat:
         if cold:
             self.unload()
             emit("stage", label="校验并加载模型")
-            if not valid(model, path, cancel=task.cancel):
+            if not valid(model, path, cancel=TaskInterrupt(task)):
                 raise IntegrityError(model["id"])
             remaining(task.cancel, started + 90)
             self.p = subprocess.Popen(
@@ -202,6 +219,9 @@ class Engines:
         self.chat = Chat(python, root / "worker.py", lambda: self.changed())
         self.whisper = root / "bin" / "whisper-cli"
         self.video = root / "bin" / "video-worker"
+        self.motion = root / "motion.py"
+        self.writer = root / "bin" / "movie-writer"
+        self.motion_verified = None
         self._children = {}
         self._lock = threading.Lock()
 
@@ -257,7 +277,7 @@ class Engines:
         duration = self._convert(task, src, wav, 16000)
         if duration > 1800:
             raise RunError("单次最多转写 30 分钟，请分段处理。")
-        if not valid(self.models["whisper-base"], self.paths["whisper-base"], cancel=task.cancel):
+        if not valid(self.models["whisper-base"], self.paths["whisper-base"], cancel=TaskInterrupt(task)):
             raise IntegrityError("whisper-base")
         emit("stage", label="离线转写中")
         model = self.paths["whisper-base"] / "ggml-base.bin"
@@ -296,6 +316,9 @@ class Engines:
             except Exception:
                 self.chat.unload()
                 raise
+        if task.kind == "generate":
+            from .generation import run_motion
+            return run_motion(self, task, emit)
         with tempfile.TemporaryDirectory(dir=self.temp) as path:
             if task.kind == "video":
                 from .video import run_video

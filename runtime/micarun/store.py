@@ -81,6 +81,9 @@ class Store:
         name = model["id"]
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
 
+        if model["kind"] == "generate":
+            message = "视频生成模型已就绪，可在「视频生成」中试用。"
+
         def progress(n, total):
             with c.condition:
                 if cancel.is_set():

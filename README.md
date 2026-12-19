@@ -1,28 +1,22 @@
 # MicaRun
 
-MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。装一个软件，就能对话、转写、合成语音、分析视频。四类任务共用内存预算，空闲后自动卸载模型。
+MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软件即可对话、转写、合成语音、分析视频，也可按需下载本地视频生成模型。五类任务共用内存预算，内存紧张时后台任务可主动退出并恢复。支持部分文本模型在生成中逐层调节权重精度。
 
-![MicaRun 本地对话界面](docs/images/home.png)
+![首次使用的实测推荐](docs/images/first-use-06.png)
 
 ## 安装与试用
 
-选择一个版本即可。推荐在可用空间充足的 Mac 上安装完整离线版。标准版体积更小，可按需扩充模型。两者使用同一应用标识和设置，不必同时安装。
+1. 打开 `dist/MicaRun-0.6.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
+2. 完整版内置 Qwen3 0.6B 4 位和 Whisper Base。首次启动默认实测 40 个 token，自动模式首轮直接用内置模型对话。可以跳过测速，稍后到模型库重测。推荐会结合实际吞吐、内存余量、当前压力和磁盘空间。模型库的下载都需要确认。
+3. 在「语音合成」中输入中英文，生成、试听或保存 WAV。语音使用系统已安装的嗓音。在「语音转写」中导入音频或主动录音，复制文本或导出 SRT。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。
+4. 「视频分析」支持 MOV、MP4、M4V，限制为 4 GiB、30 分钟、120 个采样点。可搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
+5. 「视频生成」提供 [FastMetal 1.3B QAD](docs/video-generation.md)，下载约 8.07 GB 后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。
+6. 在「运行状态」查看模型、压力、内存、降档和恢复事件。空闲默认 120 秒卸载，设置中可调整。系统压力导致的自动让出可以恢复。手动「暂停并释放」会取消所有在途和排队任务，并核验进程退出。恢复接单后，已取消的任务需重新提交。
+7. 需要客户端接入时可手动开启[本地 API](docs/api.md)，仅提供对话、语音转写和语音合成。视频工作流在桌面端操作。
 
-| 构建 | 本地镜像 | 打开即可用的文本模型 |
-|---|---|---|
-| 完整离线版 | `dist/MicaRun-0.3.0-full-arm64.dmg` | Qwen3 4B Instruct 2507 4-bit、Qwen3 0.6B 8-bit 和 4-bit |
-| 标准版 | `dist/MicaRun-0.3.0-arm64.dmg` | Qwen3 0.6B 4-bit，其他两档在模型库里可选下载 |
+![本地生成和导出短片](docs/images/generated.png)
 
-1. 打开镜像，将 MicaRun 拖进「应用程序」，然后打开。本地也可以直接运行 `dist/full/MicaRun.app` 或 `dist/MicaRun.app`。目标系统为 macOS 14+，仅支持 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。
-2. 在「本地对话」中提问。首个请求触发模型加载，后续复用已加载模型。自动模式按内存余量和偏好选档，也可以在输入框中锁定具体模型。对话模型可能答错或偏离格式要求。
-3. 在「语音合成」中输入中英文，生成 WAV，试听或保存。在「语音转写」中导入文件或主动录音，复制文本或导出 SRT。内置 Whisper Base 在 CPU 运行。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。朗读使用系统本地声音，缺少对应声音时需在系统设置中选择或安装。
-4. 在「视频分析」中选择 MOV、MP4 或 M4V，设置采样间隔并开始。可搜索画面文字、标签或语音字幕，导出报告、SRT 或发送到本地对话草稿。支持 4 GiB、30 分钟内的视频，最多 120 个采样点。使用 Vision 分析抽样画面，不能生成视频。
-5. 在「运行状态」查看任务、进程和内存。「暂停并释放」会取消在途和排队任务，等待本应用的推理进程退出。恢复接单后下个请求才重新加载模型，已取消的任务需要重新提交。
-6. 需要其他客户端接入时可手动开启[本地 API](docs/api.md)。该功能只监听本机，退出应用后不会保持运行。
-
-![从带声音的样片中提取画面文字和时间点](docs/images/video.png)
-
-内置功能不要求安装 Python、包管理器、oMLX、LocalAI 或服务器，不要求账号或外部密钥。默认不监听网络，无遥测或自动模型下载。对话仅在当前窗口保留，正常退出时移除临时音频，用户自行导出的文件保留。设置和可选模型位于 `~/Library/Application Support/MicaRun/`。
+内置功能无需另装 Python、包管理器、oMLX、LocalAI 或服务器。默认不监听网络，无遥测或自动下载。对话只在本次会话中保留。正常退出时清理临时音视频和任务进度。设置、测量结果和可选模型位于 `~/Library/Application Support/MicaRun/`。
 
 ## 本地构建
 
@@ -38,12 +32,20 @@ make ui-test     # 测试专用窗口，不录音、不外放
 make dmg         # 创建只读镜像和对应的 SHA-256 文件
 make check-image # 只读挂载，复验签名、依赖、模型、推理和退出
 
-# 完整离线版
-make full             # 含所有目录权重，输出 dist/full/MicaRun.app
-make ui-test FULL=1   # 在三种模型间实际切换
+# 完整版
+make full             # 一个小型对话模型和 Whisper，输出 dist/full/MicaRun.app
+make ui-test FULL=1   # 独立目录验证首次使用和桌面操作
 make launch-test FULL=1 # 正式构建启动后正常退出
 make offline-test     # 子进程树禁止对外建立 IP 连接，检查四类请求和 30 秒释放
 make full-dmg check-full-image
+
+# 独立可选测试
+make offline          # 将 0.6B 8 位和 4B 也预装至 dist/offline/MicaRun.app
+make elastic-test     # 真实 4B 进程内换层、压力让出、恢复及取消
+make video-model      # 仅开发复验需要，下载并校验 8.07 GB 视频权重
+make generation-test  # 完整版运行直跑、让出、恢复和逐帧检查
+make offline-five     # 对测试进程断网，重新测量五类任务与闲置释放
+make ui-video         # 在独立窗口生成并保存 MP4
 ```
 
 修改桌面或调度代码后可用 `make test app` 复用已下载的构建依赖。开发机如缺少麦克风授权仍可运行上述测试。权重下载自固定的 Hugging Face 提交，打包前逐项比对长度和摘要。Python 与 MLX 版本分别锁定在 `tools/python_runtime.py`、`requirements.lock` 和 `tools/mlx_wheels.json`。
@@ -53,6 +55,10 @@ make full-dmg check-full-image
 - [首版技术设计](docs/architecture.md)
 - [参与开发](CONTRIBUTING.md)
 - [版本计划与发布门槛](docs/plan.md)
+- [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
+- [v0.6.0 视频生成和恢复](docs/video-generation.md)
+- [v0.5.0 硬件检测与逐层校准](docs/v0.5.0.md)
+- [v0.4.0 精度切换与 35B 实测](docs/v0.4.0.md)
 - [视频处理和后台让出机制](docs/video-design.md)
 - [v0.3.0 验收和限制](docs/v0.3.0.md)
 - [v0.2.0 模型选择、内存策略与验收](docs/v0.2.0.md)

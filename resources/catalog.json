@@ -333,5 +333,67 @@
       }
     ],
     "bytes": 8323868085
+  },
+  {
+    "id": "fastmetal-1-3b-qad",
+    "title": "FastMetal 1.3B QAD",
+    "kind": "generate",
+    "bits": 8,
+    "repository": "FastVideo/FastMetal-1.3B-QAD",
+    "revision": "2dac0154b217adabf8895d6cde7d6d93e68b7bec",
+    "license": "apache-2.0",
+    "bundled": false,
+    "optional": true,
+    "estimateMiB": 4800,
+    "files": [
+      {
+        "name": "dit.json",
+        "bytes": 31908,
+        "remote": "mlx_dit.json",
+        "gitBlob": "7c7e43b2b3286c5be4749eb16d144a41d9dab467"
+      },
+      {
+        "name": "vae.json",
+        "bytes": 724,
+        "remote": "vae/config.json",
+        "gitBlob": "fe988ee53511225fb2fd0a01004d6e19524df75f"
+      },
+      {
+        "name": "umt5.json",
+        "bytes": 274,
+        "remote": "config.json",
+        "repository": "PandacatAI/umt5-xxl-enc-mlx-q8",
+        "revision": "bffbdff244d3a91ac605640c7c72d695147b9901",
+        "gitBlob": "6262e777d6345f9562e997f1223dae67c31f42b0"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 16837417,
+        "remote": "tokenizer/tokenizer.json",
+        "repository": "PandacatAI/umt5-xxl-enc-mlx-q8",
+        "revision": "bffbdff244d3a91ac605640c7c72d695147b9901",
+        "sha256": "6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b"
+      },
+      {
+        "name": "vae.safetensors",
+        "bytes": 507591892,
+        "remote": "vae/diffusion_pytorch_model.safetensors",
+        "sha256": "d6e524b3fffede1787a74e81b30976dce5400c4439ba64222168e607ed19e793"
+      },
+      {
+        "name": "dit.safetensors",
+        "bytes": 1509010656,
+        "remote": "mlx_dit.safetensors",
+        "sha256": "a48f7370cab9664ebc71afefa6cbc2ea2ab1970b06aa9ad77712179cf52213ff"
+      },
+      {
+        "name": "umt5.safetensors",
+        "bytes": 6036260482,
+        "remote": "weights.safetensors",
+        "repository": "PandacatAI/umt5-xxl-enc-mlx-q8",
+        "revision": "bffbdff244d3a91ac605640c7c72d695147b9901",
+        "sha256": "15c85f2f863ee42c2d36fce9c7a15d9d25814e2b4a5d14e809698b55b9deefb4"
+      }
+    ]
   }
 ]

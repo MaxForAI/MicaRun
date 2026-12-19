@@ -7,6 +7,7 @@ import time
 from .machine import MIB, GIB
 from .engines import RunError
 from .elastic import ELASTIC_ID
+from .motion_spec import charges, label, stage, validate_motion
 
 DEFAULT_MODEL = "qwen3-06-4bit"
 PRESETS = {"balanced", "quality", "compact"}
@@ -54,6 +55,8 @@ def validate(kind, args):
         if type(rate) is not int or not 100 <= rate <= 310:
             raise RunError("朗读语速超出范围。")
         return dict(text=text.strip(), voice=voice, rate=rate)
+    if kind == "generate":
+        return validate_motion(args)
     if kind == "video":
         path = args.get("path")
         step = args.get("step", 5)
@@ -101,10 +104,19 @@ class Task:
     first: float = 0
     work_started: float = 0
     checkpoint: object = None
+    advancing: bool = False
+
+    def discard(self):
+        if self.checkpoint is not None:
+            try:
+                self.checkpoint.cleanup()
+            except OSError:
+                pass  # App-level temporary directory remains the final owner.
+            self.checkpoint = None
 
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
-        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3}[self.kind]
+        tier = 3 if self.background else {"asr": 0, "tts": 0, "chat": 1, "video": 3, "generate": 3}[self.kind]
         return (max(0, tier - int((now-self.created) // 10)), self.created)
 
     def view(self):
@@ -143,6 +155,24 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
+
+    if job.kind == "generate":
+        model = job.args["model"]
+        if model not in installed:
+            return Decision("reject", "请先在模型库下载完整的视频生成模型。")
+        if pressure == "warning":
+            return Decision("wait", "内存紧张，等待恢复")
+        amounts = charges(job.args["profile"])
+        reserve = models["whisper-base"]["estimateMiB"]*MIB
+        if max(amounts) + reserve > cap:
+            return Decision("reject", "预算不足以完成该规格的视频，请选择更小的画面。")
+        amount = amounts[stage(job.cursor)]
+        desired = amount + (0 if "asr" in busy else reserve)
+        if desired <= room:
+            return Decision("run", label(job.cursor), amount, model)
+        if warm and "chat" not in busy and not job.resumed:
+            return Decision("evict", "为视频生成释放闲置文本模型")
+        return Decision("wait", "等待视频生成空间")
 
     if job.kind == "video":
         if pressure == "warning":

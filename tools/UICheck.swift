@@ -106,6 +106,24 @@ final class UICheck {
                     try await snap("download")
                     try await perform("document.querySelector('[data-action=close]').click()")
                 }
+                try await perform("document.querySelector('[data-route=generate]').click();document.querySelector('[data-action=scene]').click()")
+                try await expect("$('motionText').value.includes('oast') && $('motionFormat').value==='standard'")
+                try await snap("generate")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_MOTION"] != nil {
+                    try await perform("document.querySelector('[data-action=makeMovie]').click()")
+                    try await expect("motion.task?.status==='stage' && !!state.workers.generate",tries:200)
+                    try await snap("generate-running")
+                    try await expect("motion.task?.status==='done' && document.querySelector('.motionPlay img')?.naturalWidth>0",tries:600)
+                    try await expect("!motion.task.path && motion.task.frames===33 && motion.task.peaks.length===3")
+                    try await snap("generated")
+                    try await perform("document.querySelector('[data-action=saveMovie]').click()")
+                    guard try Data(contentsOf:output.appendingPathComponent("MicaRun.mp4")).count > 8192
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                } else {
+                    try await perform("document.querySelector('#motionAction [data-action=download]').click()")
+                    try await expect("$('dialog').open && $('dialog').innerText.includes('FastMetal') && $('dialog').innerText.includes('umt5-xxl')")
+                    try await perform("document.querySelector('[data-action=close]').click()")
+                }
                 try await perform("document.querySelector('[data-route=api]').click()")
                 try await expect("apiState.enabled===false")
                 try await snap("api-off")
@@ -146,6 +164,9 @@ final class UICheck {
                 try await perform("film.tab='frames';go('video')")
                 try await snap("compact-video")
                 try await expect("document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth")
+                try await perform("go('generate')")
+                try await snap("compact-generate")
+                try await expect("document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth && $('settingsLink').getBoundingClientRect().bottom<=window.innerHeight")
                 try await perform("go('chat')")
                 try await snap("light")
                 try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

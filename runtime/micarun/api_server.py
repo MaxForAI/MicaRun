@@ -260,7 +260,7 @@ class Handler(BaseRequestHandler):
 
     def list_models(self):
         state = self.control.snapshot()
-        names = state["installed"]
+        names = [i for i in state["installed"] if self.control.engines.models[i]["kind"] != "generate"]
         rows = []
         if any(self.control.engines.models[x]["kind"] == "chat" for x in names):
             names = ["auto"] + names

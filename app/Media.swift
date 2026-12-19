@@ -1,14 +1,17 @@
 import AppKit
 import AVFoundation
+import AVKit
 import UniformTypeIdentifiers
 
-final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
+final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSWindowDelegate {
     private var recorder: AVAudioRecorder?
     private var recordingID = ""
     private var wantsRecording = false
     private var player: AVAudioPlayer?
     private var files: [String: URL] = [:]
     private var movies = Set<String>()
+    private var generated: [String:URL] = [:]
+    private var preview: NSWindow?
     private let cache: URL
     var send: ((Message) -> Void)?
     var push: ((Message) -> Void)?
@@ -18,7 +21,10 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     func register(_ item: Message) {
         guard let id = item["id"] as? String, let path = item["path"] as? String else { return }
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        if url.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/") { files[id] = url }
+        guard url.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/") else { return }
+        if item["kind"] as? String == "generate", url.lastPathComponent == id + ".mp4" {
+            generated[id] = url
+        } else { files[id] = url }
     }
 
     func choose(_ url: URL, id: String, movie: Bool) {
@@ -159,13 +165,41 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
         }
     }
 
+    func previewMovie(_ id: String) {
+        guard let url = generated[id], FileManager.default.fileExists(atPath:url.path)
+        else { failure("短片已不可用。"); return }
+        preview?.close()
+        let player = AVPlayerView(frame:NSRect(x:0, y:0, width:768, height:432))
+        player.controlsStyle = .inline
+        player.player = AVPlayer(url:url)
+        let panel = NSWindow(contentRect:player.frame, styleMask:[.titled,.closable,.resizable],
+                             backing:.buffered, defer:false)
+        panel.title = "MicaRun · 短片预览"
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        panel.contentView = player
+        panel.center()
+        preview = panel
+        panel.makeKeyAndOrderFront(nil)
+        player.player?.play()
+    }
+
+    func windowWillClose(_ note: Notification) {
+        guard let window = note.object as? NSWindow, window === preview else { return }
+        (window.contentView as? AVPlayerView)?.player?.pause()
+        preview = nil
+    }
+
     func export(_ id: String, in window: NSWindow) {
-        guard let url = files[id], url.pathExtension == "wav" else { failure("没有可以保存的音频。"); return }
-        destination(in:window, ext:"wav") { [weak self] target in
+        let isVideo = generated[id] != nil
+        guard let url = generated[id] ?? files[id], isVideo || url.pathExtension == "wav"
+        else { failure("没有可以保存的文件。"); return }
+        let title = isVideo ? "视频" : "音频"
+        destination(in:window, ext:isVideo ? "mp4" : "wav") { [weak self] target in
             do {
                 try Data(contentsOf: url, options: .mappedIfSafe).write(to: target, options: .atomic)
-                self?.send?(["event":"notice","message":"音频已保存"])
-            } catch { self?.failure("无法保存音频。") }
+                self?.send?(["event":"notice","message":title + "已保存"])
+            } catch { self?.failure("无法保存" + title + "。") }
         }
     }
 }

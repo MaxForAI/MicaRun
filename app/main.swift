@@ -37,7 +37,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         bridge.receive = { [weak self] item in
             guard let self else { return }
             var safe = item
-            if let kind = item["kind"] as? String, ["tts","video"].contains(kind),
+            if let kind = item["kind"] as? String, ["tts","video","generate"].contains(kind),
                item["event"] as? String == "done" {
                 self.media.register(item)
                 safe.removeValue(forKey:"path")
@@ -158,6 +158,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "record": media.startRecording(id)
         case "stopRecord": media.stopRecording()
         case "play": media.play(id)
+        case "previewMovie": media.previewMovie(id)
         case "stop": media.stopPlaying()
         case "export": media.export(id, in:window)
         case "copyKey":

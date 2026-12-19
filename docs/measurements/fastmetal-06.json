@@ -1,0 +1,85 @@
+{
+  "chip": "Apple M3 Pro",
+  "prompt": "A cinematic aerial view of the Oregon coast at sunrise. White ocean waves crash against a rugged black sea arch and wash onto a sandy beach. Soft golden sunlight shines through the mist, turquoise water swirls in the foreground. The camera glides slowly forward, realistic nature documentary footage, steady motion.",
+  "baseline": {
+    "model": "fastmetal-1-3b-qad",
+    "width": 448,
+    "height": 256,
+    "frames": 33,
+    "fps": 16,
+    "seed": 42,
+    "resumed": 0,
+    "duration": 2.0625,
+    "elapsedMs": 24360,
+    "stageMs": [
+      2046,
+      11074,
+      7923,
+      327
+    ],
+    "peaks": [
+      218717198,
+      2619893938,
+      1353916012
+    ],
+    "latentDigest": "3f0e7cc4bdf5a1bdc3bc55a699d656af23dbd1b1d4e83e8951dfc5c66e4d4933",
+    "fileBytes": 445531,
+    "mp4SHA256": "842f8870f707fe832a3ba6fbd086c9c16d962df158e642641c9212d1ce36420d",
+    "profile": "standard",
+    "decoded": {
+      "decoded": 33,
+      "distinct": 33,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 2.0625,
+      "meanAbsFrameDelta": 6.713,
+      "rgbSHA256": "313e142447d37cc4ccb8f20269bf74a4f947c7603e14ee1f82f95b115d6ed821"
+    }
+  },
+  "resumed": {
+    "model": "fastmetal-1-3b-qad",
+    "width": 448,
+    "height": 256,
+    "frames": 33,
+    "fps": 16,
+    "seed": 42,
+    "resumed": 1,
+    "duration": 2.0625,
+    "elapsedMs": 22369,
+    "stageMs": [
+      1549,
+      10789,
+      7860,
+      339
+    ],
+    "peaks": [
+      218717198,
+      2619893938,
+      1353916012
+    ],
+    "latentDigest": "3f0e7cc4bdf5a1bdc3bc55a699d656af23dbd1b1d4e83e8951dfc5c66e4d4933",
+    "fileBytes": 445531,
+    "mp4SHA256": "d96f9fe186d5a78b9fed5f950912d37b720b814b7f7ecf0a7ead723eed6aacbf",
+    "profile": "standard",
+    "decoded": {
+      "decoded": 33,
+      "distinct": 33,
+      "rate": 16,
+      "codec": "h264",
+      "duration": 2.0625,
+      "meanAbsFrameDelta": 6.713,
+      "rgbSHA256": "313e142447d37cc4ccb8f20269bf74a4f947c7603e14ee1f82f95b115d6ed821"
+    }
+  },
+  "recovery": {
+    "trigger": "injected warning after denoising 1/3",
+    "yieldMs": 117,
+    "oldPIDExited": true,
+    "foregroundCompleted": [
+      "tts",
+      "asr"
+    ],
+    "newPID": true,
+    "cancelledCheckpointRemoved": true
+  }
+}

@@ -7,7 +7,8 @@ import traceback
 
 from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
-from .engines import IntegrityError, RunError, Yielded
+from .engines import Advance, IntegrityError, RunError, Yielded
+from .motion_spec import label
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
 
 
@@ -95,7 +96,7 @@ class Controller:
     def submit(self, task_id, kind, args, background=False, sink=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
-        job = Task(task_id, kind, validate(kind, args), kind == "video" or bool(background), sink)
+        job = Task(task_id, kind, validate(kind, args), kind in ("video","generate") or bool(background), sink)
         with self.condition:
             job.adaptive = kind=="chat" and self.adaptive and job.args.get("model") in ("auto",ELASTIC_ID)
             job.deep = self.deep
@@ -117,6 +118,7 @@ class Controller:
                 if job.id == task_id:
                     self.queue.remove(job)
                     job.cancel.set()
+                    job.discard()
                     self._send(job, "cancelled")
                     self.condition.notify_all()
                     return True
@@ -180,6 +182,8 @@ class Controller:
             result = self.engines.run(job, progress)
         except Cancelled:
             status = "cancelled"
+        except Advance:
+            status = "advance"
         except Yielded:
             status = "deferred"
         except IntegrityError as exc:
@@ -195,14 +199,23 @@ class Controller:
             status, result = "failed", {"message": "执行失败，请检查本地资源后重试。"}
         with self.condition:
             if job.cancel.is_set():
-                if job.kind in ("tts","video") and "path" in result:
+                if job.kind in ("tts","video","generate") and "path" in result:
                     try:
-                        extension = ".wav" if job.kind == "tts" else ".m4a"
+                        extension = {"tts":".wav","video":".m4a","generate":".mp4"}[job.kind]
                         (self.engines.temp / (job.id + extension)).unlink(missing_ok=True)
                     except OSError:
                         pass
                 status, result = "cancelled", {}
             self.busy.pop(job.kind)
+            if status == "advance":
+                job.started = job.charge = 0
+                job.requeued = time.monotonic()
+                job.stage = "等待" + label(job.cursor)
+                job.advancing = True
+                job.yield_requested.clear()
+                self.queue.append(job)
+                self.condition.notify_all()
+                return
             if status == "deferred":
                 job.started = job.charge = 0
                 job.resumed += 1
@@ -210,13 +223,14 @@ class Controller:
                 job.yield_requested.clear()
                 job.stage = (f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
                              else f"已完成 {job.cursor} 帧，等待资源" if job.kind=="video"
-                             else f"进度 {job.cursor}，等待资源" if job.kind=="generate"
+                             else f"已让出内存，等待{label(job.cursor)}" if job.kind=="generate"
                              else "已释放内存，等待重试")
                 self.history.append(dict(kind=job.kind, event="yield", cursor=job.cursor))
                 self.queue.append(job)
-                self._send(job,"stage", label=job.stage, deferred=True)
+                self._send(job,"stage", label=job.stage, deferred=True, cursor=job.cursor)
                 self.condition.notify_all()
                 return
+            job.discard()
             self._send(job, status, **result)
             self.condition.notify_all()
 
@@ -253,8 +267,10 @@ class Controller:
                 free = min(available,cap_room) if available is not None else None
                 policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
-            if now-(task.requeued or task.created) > self.wait_seconds:
+            timeout = self.wait_seconds * (10 if task.resumed or task.advancing else 1)
+            if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
+                task.discard()
                 self._send(task, "failed", message="排队超时 · " + task.stage)
                 continue
             if task.resumed and (pressure in ("warning","critical") or
@@ -282,6 +298,7 @@ class Controller:
                 continue
             self.queue.remove(task)
             if decision.action == "reject":
+                task.discard()
                 self._send(task, "failed", message=decision.reason)
                 continue
             if task.kind == "chat":
@@ -296,9 +313,11 @@ class Controller:
             task.started, task.stage = now, "正在启动"
             self.busy[task.kind] = task
             self.condition.notify_all()
-            if task.resumed:
+            if task.advancing:
+                task.advancing = False
+            elif task.resumed:
                 self.history.append(dict(kind=task.kind, event="resume", cursor=task.cursor))
-                self._send(task, "stage", label="资源已恢复，正在继续", resumed=task.resumed)
+                self._send(task, "stage", label="资源已恢复，正在继续", resumed=task.resumed, cursor=task.cursor)
             else:
                 self._send(task, "started", choice=decision.reason, model=decision.model,
                            waitMs=round((now-task.created)*1000))
