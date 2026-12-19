@@ -52,6 +52,12 @@ def validate(kind, args):
         voice, rate = args.get("voice", "auto"), args.get("rate", 190)
         model = args.get("model", SYSTEM)
         instructions = args.get("instructions", "")
+        stream = args.get("stream", False)
+        lightweight = args.get("lightweight", False)
+        if type(stream) is not bool:
+            raise RunError("流式语音选项无效。")
+        if type(lightweight) is not bool or (lightweight and model == SYSTEM):
+            raise RunError("轻量推理仅适用于 VoxCPM2 和 Fish。")
         if model not in (SYSTEM, VOX, FISH):
             raise RunError("该模型不支持语音合成。")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000 or "\0" in text:
@@ -69,7 +75,7 @@ def validate(kind, args):
         if model == VOX and rate != 190:
             raise RunError("VoxCPM2 请使用默认速度，在声音描述中指明语速。")
         return dict(model=model, text=text.strip(), voice=voice, rate=rate,
-                    instructions=instructions.strip())
+                    instructions=instructions.strip(), stream=stream, lightweight=lightweight)
     if kind == "quantize":
         if (type(args.get("bits")) is not int or type(args.get("model")) is not str
                 or not ID_PATTERN.fullmatch(args["model"])):
@@ -162,12 +168,16 @@ class Task:
         return (max(0, tier - int((now-self.created) // 10)), self.created)
 
     def view(self):
-        return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
+        info = {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
                 "running": bool(self.started), "charge": self.charge, "choice": self.choice,
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
                 "adaptive": self.adaptive, "finalBits": self.final_bits,
                 "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent,
                 "nextBits": self.next_bits}
+        if self.kind == "tts":
+            info.update(lightweight=self.args.get("lightweight",False),
+                        audioSeconds=getattr(self.checkpoint,"seconds",0))
+        return info
 
 
 @dataclass(frozen=True)

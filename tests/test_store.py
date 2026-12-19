@@ -7,7 +7,8 @@ import unittest
 from test_core import Simulation, Machine, MODELS, DEFAULT_MODEL, PROMPT
 from micarun.catalog import valid, Cancelled
 from micarun.controller import Controller
-from micarun.engines import IntegrityError, RunError
+from micarun.engines import IntegrityError, RunError, signature
+from micarun.speech import VoiceProcess
 from micarun.store import Store
 from micarun.routing import FASTMETAL, FASTWAN, FISH, VOX
 from micarun.precision import PrecisionBank
@@ -57,6 +58,24 @@ class ModelLibrary(unittest.TestCase):
         self.s.remove(LARGE)
         self.assertFalse(self.dest.exists())
         self.assertNotIn(LARGE, self.c.installed)
+
+    def test_parallel_voice_check_still_requires_all_files_and_honors_cancellation(self):
+        self.dest.mkdir(parents=True)
+        specs = [dict(SAMPLE["files"][0],name=name) for name in ("language","codec","config")]
+        row = dict(SAMPLE,files=specs)
+        for f in specs:
+            (self.dest / f["name"]).write_bytes(b"test")
+        self.assertTrue(valid(row,self.dest,parallel=True))
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            valid(row,self.dest,parallel=True,cancel=cancel)
+        for f in specs:
+            (self.dest / f["name"]).write_bytes(b"oops")
+            self.assertFalse(valid(row,self.dest,parallel=True))
+            (self.dest / f["name"]).write_bytes(b"test")
+        (self.dest / "extra").write_bytes(b"x")
+        self.assertFalse(valid(row,self.dest,parallel=True))
 
     def test_cancel_does_not_publish(self):
         entered = threading.Event()
@@ -147,6 +166,31 @@ class ModelLibrary(unittest.TestCase):
                 self.s.remove(name)
                 self.assertFalse(dest.exists())
                 self.assertEqual((source / WEIGHT).read_bytes(), b"test")
+
+    def test_voice_reuses_published_checks_only_for_unchanged_files(self):
+        voice = self.e.voice = VoiceProcess(self.e)
+        for key in (VOX, FISH):
+            row = self.e.models[key] = dict(MODELS[key], bytes=4, files=SAMPLE["files"])
+            folder = self.e.paths[key]
+            self.s.start(key)
+            self.s.thread.join(timeout=3)
+            stamp = signature(row, folder)
+            self.assertEqual(voice.verified[key], stamp)
+            self.assertIsNone(voice.pid)
+            self.s.remove(key)
+            self.assertNotIn(key, voice.verified)
+            folder.mkdir()
+            (folder / WEIGHT).write_bytes(b"oops")
+            voice.installed(row, folder, stamp)
+            self.assertNotIn(key, voice.verified)
+            changed = signature(row, folder)
+            (folder / WEIGHT).write_bytes(b"test")
+            voice.installed(row, folder, changed)
+            self.assertNotIn(key, voice.verified)
+            checked = signature(row, folder)
+            (folder / "unexpected").write_bytes(b"file")
+            voice.installed(row, folder, checked)
+            self.assertNotIn(key, voice.verified)
 
     def test_reuse_only_matching_video_components(self):
         for name in (FASTMETAL, FASTWAN):

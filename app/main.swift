@@ -36,6 +36,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         media.push = { [weak self] msg in self?.bridge.send(msg) }
         bridge.receive = { [weak self] item in
             guard let self else { return }
+            if item["kind"] as? String == "tts" || item["event"] as? String == "failed" {
+                self.media.live?.receive(item)
+            }
+            if item["event"] as? String == "audio" { return }
             var safe = item
             if let kind = item["kind"] as? String, ["tts","video","generate"].contains(kind),
                item["event"] as? String == "done" {
@@ -50,6 +54,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         bridge.exited = { [weak self] _ in
             self?.apiKey = nil
+            self?.media.stopPlaying()
             self?.deliver(["event":"fatal","message":"本地引擎意外退出。请重新打开 MicaRun。"])
         }
         let config = WKWebViewConfiguration()
@@ -83,9 +88,18 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         if let dir = ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"] {
             check = UICheck(view:web, output:URL(fileURLWithPath:dir))
         }
-        #endif
+        // Long neural speech checks run muted and should not take focus
+        // from a real desktop session.
+        if check != nil && ProcessInfo.processInfo.environment["MICARUN_TEST_STREAM"] == "1" {
+            window.orderBack(nil)
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        #else
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        #endif
         let folder = resources.appendingPathComponent("web", isDirectory:true)
         web.loadFileURL(folder.appendingPathComponent("index.html"), allowingReadAccessTo: folder)
     }
@@ -119,6 +133,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        media.stopPlaying()
         bridge.send(["op":"pause"])
         let alert = NSAlert()
         alert.messageText = "界面意外关闭，任务已暂停。请重新打开 MicaRun。"
@@ -138,9 +153,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         let id = msg["id"] as? String ?? ""
         switch op {
         case "submit":
+            if msg["kind"] as? String == "tts", let args = msg["args"] as? Message,
+               args["stream"] as? Bool == true, let text = args["text"] as? String {
+                media.beginSpeech(id, text:text, smooth:msg["smooth"] as? Bool == true,
+                                  speed:Double(args["rate"] as? Int ?? 190)/190)
+            }
             if let kind = msg["kind"] as? String, ["asr","video"].contains(kind) { media.submit(msg) }
             else { bridge.send(msg) }
-        case "status","cancel","resume","settings","profile","refreshProfile","greeted","download","stopDownload","removeModel","setPrecision","removePrecision","api","rotateKey":
+        case "cancel":
+            media.live?.cancel(id)
+            bridge.send(msg)
+        case "status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","removeModel","setPrecision","removePrecision","api","rotateKey":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)

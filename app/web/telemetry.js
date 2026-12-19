@@ -14,8 +14,15 @@ function workerDetails(){
       }
       if(!job)note="空闲 · 约 "+Math.max(0,state.idle-state.idleFor)+" 秒后卸载";
     }
+    if(kind==="tts"&&state.warmVoice&&!job){
+      label=modelBy(state.warmVoice)?.title||state.warmVoice;
+      if(state.voiceLightweight&&state.warmVoice===voiceFish)label+=" · 混合 4 位";
+      note="可复用 · 约 "+Math.max(0,state.voiceIdle-state.voiceIdleFor)+" 秒后卸载";
+    }
     if(job?.model&&kind!=="chat"){
       label=systemModel(job.model)?.title||modelLabel(job.model,job.finalBits||job.bits);
+      if(kind==="tts"&&job.lightweight)label=job.model===voiceFish?
+        (modelBy(job.model)?.title||job.model)+" · 混合 4 位":label+" · 6 步";
       if(kind==="asr")label+=" · CPU";
     }
     if(kind==="quantize"&&job?.model)label="本地量化 · "+modelLabel(job.model,job.bits);

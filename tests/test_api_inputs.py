@@ -34,8 +34,19 @@ class Requests(unittest.TestCase):
     def test_speech_format_voice_and_speed(self):
         ok = speech_request(b'{"input":" --help ","response_format":"wav","speed":1.1}')
         self.assertEqual(ok, {"text":"--help","rate":209,"voice":"auto",
-                              "model":"macos-speech","instructions":""})
+                              "model":"macos-speech","instructions":"","stream":False,"lightweight":False})
+        for name in ("fish-s2-pro-8bit","voxcpm2-4bit"):
+            req = dict(input="hi",model=name,lightweight=True,response_format="pcm")
+            args = speech_request(json.dumps(req).encode())
+            self.assertTrue(args["lightweight"] and args["stream"])
+            with self.assertRaises(Problem):
+                speech_request(json.dumps(dict(req,lightweight=1)).encode())
+        for extra in ({"response_format":"pcm"}, {"stream":True}, {"stream":True,"response_format":"pcm"}):
+            self.assertTrue(speech_request(json.dumps(dict(input="hi",**extra)).encode())["stream"])
         for args in ({"input":""}, {"model":"missing"}, {"voice":"-h"}, {"response_format":"mp3"},
+                     {"lightweight":True}, {"lightweight":"false"},
+                     {"stream":1}, {"stream":"true"}, {"stream":True, "response_format":"wav"},
+                     {"stream":False, "response_format":"pcm"},
                      {"speed":False}, {"speed":100}, {"speed":float("inf")}):
             with self.assertRaises(Problem):
                 speech_request(json.dumps(dict({"input":"hello"}, **args)).encode())

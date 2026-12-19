@@ -5,8 +5,10 @@
 """Development-only SDK and OpenAPI checks against an isolated instance."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import io
 from pathlib import Path
 import tempfile
+import wave
 
 import httpx
 from jsonschema import Draft202012Validator
@@ -44,7 +46,14 @@ def validate_selections():
                 if model:
                     fields["model"] = model
                 options = [(dict(speed=1.3), active != VOX), (dict(voice="Daniel"), active == SYSTEM),
-                           (dict(instructions="calm"), active != SYSTEM), (dict(voice="auto"), True)]
+                           (dict(instructions="calm"), active != SYSTEM), (dict(voice="auto"), True),
+                           (dict(lightweight=True), active != SYSTEM), (dict(lightweight=1), False),
+                           (dict(response_format="pcm"), True), (dict(stream=True), True),
+                           (dict(stream=False,response_format="wav"), True),
+                           (dict(stream=True,response_format="pcm"), True),
+                           (dict(stream=True,response_format="wav"), False),
+                           (dict(stream=False,response_format="pcm"), False),
+                           (dict(stream=1), False), (dict(response_format="mp3"), False)]
                 for params, valid in options:
                     assert accepts("audio/speech", **fields, **params) == (valid and active in ids["tts"])
                     count += 1
@@ -116,6 +125,27 @@ def verify(c, home, wait_memory=0):
                 assert out.headers["Server-Timing"].startswith("queue;dur=")
                 wav = out.read()
             assert pcm(wav)["sampleRate"] == rate
+            c.wait_memory(name, wait_memory)
+            with sdk.audio.speech.with_streaming_response.create(
+                    model=name, input=CN, voice="auto", response_format="pcm") as out:
+                assert out.headers["X-MicaRun-Model"] == name
+                assert out.headers["X-MicaRun-Sample-Rate"] == str(rate)
+                assert out.headers["Content-Type"] == "audio/pcm"
+                chunks = list(out.iter_bytes())
+                raw = b"".join(chunks)
+                assert len(chunks)>1 and raw[:4] != b"RIFF" and len(raw)%2 == 0 and len(raw)>rate
+                print("PASS SDK streaming PCM", name, rate, len(chunks), flush=True)
+            if name != SYSTEM:
+                with wave.open(io.BytesIO(wav),"rb") as file:
+                    assert raw == file.readframes(file.getnframes())
+                c.wait_memory(name, wait_memory)
+                with sdk.audio.speech.with_streaming_response.create(
+                        model=name, input=CN, voice="auto", response_format="pcm",
+                        extra_body={"lightweight":True}) as out:
+                    assert out.headers["X-MicaRun-Sample-Rate"] == str(rate)
+                    light = b"".join(out.iter_bytes())
+                    assert len(light)>rate and len(light)%2==0 and raw!=light
+                print("PASS matching WAV and live samples, optional lightweight PCM", name, flush=True)
             response = sdk.audio.transcriptions.create(model=WHISPER, file=("test.wav",wav,"audio/wav"),
                                                         language="zh", response_format="json")
             assert response.text and response.model == WHISPER

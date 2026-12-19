@@ -94,6 +94,7 @@ final class UICheck {
         try await perform("go('tts');document.querySelector('[data-action=example]').click()")
         try await expect("$('ttsModel').options.length===3 && $('ttsModel').value===voiceMac")
         try await choose("ttsModel","voxcpm2-4bit")
+        try await expect("$('playback').value==='live' && $('playback').options.length===3")
         try await expect("$('instructions') && !$('voice') && !$('rate') && $('script').value.includes('MicaRun') && document.querySelector('[data-action=speak]').disabled")
         try await perform("let i=$('instructions');i.value='声音自然，语速稍慢';i.dispatchEvent(new Event('input'))")
         try await snap("switch-vox")
@@ -161,12 +162,14 @@ final class UICheck {
 
     func checkVoiceQueue() async throws {
         try await perform("post('checkWarning');go('tts')")
-        try await expect("state.pressure==='warning' && usable(voiceFish)")
-        try await choose("ttsModel","fish-s2-pro-8bit")
+        try await expect("state.pressure==='warning' && (usable(voiceFish) || usable(voiceVox))")
+        let model = try await js("return usable(voiceFish) ? voiceFish : voiceVox")
+        try await choose("ttsModel",model)
         try await perform("document.querySelector('[data-action=example]').click()")
         try await expect("$('speechStatus').innerText.includes('可切换到系统语音')")
         try await perform("document.querySelector('[data-action=speak]').click()")
         try await expect("$('ttsModel').disabled && !state.workers.tts && $('speechStatus').innerText.includes('等待语音模型加载空间') && $('machine').innerText.includes('排队中')")
+        try await expect("$('speechStatus').innerText.includes('已排队') && $('speechStatus').innerText.includes('等待语音模型加载空间')")
         try await snap("speech-queued")
         try await perform("document.querySelector('#speakActions [data-action=cancel]').click()")
         try await expect("speech.task.status==='cancelled' && !$('ttsModel').disabled && !state.workers.tts")
@@ -178,13 +181,129 @@ final class UICheck {
         print("UI pressure warning, cancellation, preserved script and manual switch verified")
     }
 
+    func checkLiveSpeech() async throws {
+        try await expect("!profile.current && profile.sample?.tps>0",tries:250)
+        try await perform("post('settings',{idle:30});go('tts')")
+        try await expect("state.idle===30")
+        var checked = 0
+        func record(_ name:String) async throws {
+            let data = try await js("return JSON.stringify({id:speech.task.model,live:speech.task.live,timing:speech.task.timing,duration:speech.task.duration,totalMs:speech.task.elapsedMs,resumed:speech.task.resumed,pressure:state.pressure,resident:state.warmVoice===speech.task.model})")
+            print("UI speech measured", name, data)
+            try data.write(to:output.appendingPathComponent(name+".json"), atomically:true, encoding:.utf8)
+        }
+        for id in ["voxcpm2-4bit","fish-s2-pro-8bit"] {
+            if try await js("return usable('\(id)')") != "true" { continue }
+            checked += 1
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await choose("ttsModel",id)
+            try await expect("current('tts')==='\(id)' && $('playback') && $('instructions') && !$('voiceLite').checked")
+            try await choose("playback","live")
+            try await expect("""
+                speechWaiting({requeuedAt:performance.now()-5000},
+                    {stage:'等待内存稳定',audioSeconds:3.25,resumed:2}).includes('已保留 3.3 秒音频 · 已等 5 秒 · 内存稳定后自动继续') &&
+                speechTiming({resumed:2,timing:{queueMs:5000,preparationMs:2000,generationMs:9000},duration:8})
+                    .includes('累计启动与加载 2.00 秒')
+                """)
+            try await perform("""
+                let a=$('script');a.value='你好，今天天气很好，我们一起去公园散步。';a.dispatchEvent(new Event('input'));
+                let i=$('instructions');i.value='自然、清晰的普通话';i.dispatchEvent(new Event('input'));
+                document.querySelector('[data-action=speak]').click()
+                """)
+            try await expect("speech.task.stream && running(speech.task) && $('playback').disabled && $('voiceLite').disabled && $('ttsModel').disabled")
+            try await expect("speech.task?.live?.firstRenderMs>0 && running(speech.task) && document.querySelector('[data-action=stopLive]')",tries:400)
+            try await expect("$('speechStatus')?.innerText.includes('秒音频')",tries:20)
+            try await snap("speech-playing-"+id)
+            try await expect("!running(speech.task)",tries:1500)
+            try await expect("speech.task.status==='done' && !speech.task.path && speech.task.live.firstRenderMs<speech.task.elapsedMs",tries:20)
+            try await expect("speech.task.live.phase==='drained' && speech.task.live.firstSignalMs>0 && speech.task.live.firstSignalMs<speech.task.elapsedMs",tries:180)
+            try await expect("Math.abs(speech.task.live.received/speech.task.sampleRate-speech.task.duration)<0.001 && document.querySelector('.speechTimes') && $('speechDetail')")
+            try await record("play-"+id)
+            try await snap("speech-complete-"+id)
+            try await perform("$('speechDetail').open=true;$('speechDetail').scrollIntoView({block:'nearest'})")
+            try await expect("""
+                state.warmVoice==='\(id)' ? $('speechResidency').innerText.includes('模型可复用') :
+                (!state.workers.tts && state.receipt?.cause==='pressure' &&
+                /释放|未驻留/.test($('speechResidency').innerText))
+                """)
+            try await snap("speech-timing-"+id)
+            try await perform("document.querySelector('[data-action=export]').click()")
+            let wav = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+            guard wav.count>4000 && wav.prefix(4)==Data("RIFF".utf8) else { throw CocoaError(.fileReadCorruptFile) }
+
+            // Stopping playback alone must not lose the final export.
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await perform("document.querySelector('[data-action=speak]').click()")
+            try await expect("speech.task?.live?.firstRenderMs>0 && running(speech.task)",tries:400)
+            try await perform("document.querySelector('[data-action=stopLive]').click()")
+            try await expect("speech.task.live.phase==='stopped' && !document.querySelector('[data-action=stopLive]')")
+            try await expect("speech.task.status==='done' && speech.task.timing.verifiedCache && (speech.task.timing.warm || state.receipt?.cause==='pressure') && speech.task.live.phase==='stopped'",tries:900)
+            try await perform("document.querySelector('[data-action=export]').click()")
+            let second = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+            guard second == wav else { throw CocoaError(.fileReadCorruptFile) }
+
+            // Smooth mode can wait longer before starting. Capture that trade-off.
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await choose("playback","smooth")
+            try await perform("document.querySelector('[data-action=speak]').click()")
+            try await expect("speech.task.status==='done' && speech.task.timing.verifiedCache && (speech.task.timing.warm || state.receipt?.cause==='pressure') && speech.task.live.phase==='drained' && speech.task.live.firstSignalMs>0",tries:1500)
+            try await expect("Math.abs(speech.task.live.received/speech.task.sampleRate-speech.task.duration)<0.001")
+            try await record("smooth-"+id)
+            try await perform("document.querySelector('[data-action=export]').click()")
+            let smooth = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+            guard smooth == wav else { throw CocoaError(.fileReadCorruptFile) }
+
+            // Starting another task and cancelling must also release the worker.
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await perform("document.querySelector('[data-action=speak]').click()")
+            try await expect("running(speech.task) && speech.task.live?.phase==='buffering'",tries:250)
+            try await perform("document.querySelector('#speakActions [data-action=cancel]').click()")
+            try await expect("speech.task.status==='cancelled' && speech.task.live.phase==='stopped' && !state.workers.tts && !$('playback').disabled",tries:90)
+            try await choose("playback","wav")
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await perform("document.querySelector('[data-action=speak]').click()")
+            try await expect("speech.task.status==='done' && !speech.task.stream && !speech.task.live && !state.workers.tts",tries:1500)
+            // This must affect actual inference and preserve the full output.
+            try await expect("state.pressure==='normal'",tries:1500)
+            try await choose("playback","live")
+            try await perform("$('voiceLite').click()")
+            try await expect("speech.lightweight['\(id)'] && $('voiceHint').textContent.includes('音色')")
+            try await perform("document.querySelector('[data-action=speak]').click()")
+            try await expect("speech.task.status==='done' && speech.task.timing.lightweight && speech.task.live?.phase==='drained' && speech.task.live.firstSignalMs>0",tries:1500)
+            try await expect("document.querySelector('.speechTimes').innerText.includes('轻量') && Math.abs(speech.task.live.received/speech.task.sampleRate-speech.task.duration)<0.001")
+            if id == "fish-s2-pro-8bit" { try await expect("speech.task.timing.conversionMs>0") }
+            try await record("light-"+id)
+            try await perform("$('speechDetail').open=true;$('speechDetail').scrollIntoView({block:'nearest'})")
+            try await snap("speech-light-"+id)
+            try await perform("document.querySelector('[data-action=export]').click()")
+            let light = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
+            guard light.count>4000 && light.prefix(4)==Data("RIFF".utf8) && light != wav else { throw CocoaError(.fileReadCorruptFile) }
+            try await perform("go('api')")
+            try await choose("api-ttsModel",id)
+            try await choose("speechFormat","pcm")
+            try await expect("apiExample().includes('\(id)') && apiExample().includes('pcm') && apiExample().includes('--no-buffer')")
+            try await expect("$('apiLite') && !$('apiLite').checked && !apiExample().includes('lightweight')")
+            try await perform("$('apiLite').click()")
+            try await expect("apiExample().includes('lightweight') && apiExample().includes('true')")
+            try await perform("document.querySelector('.scroll').scrollTop=200")
+            try await snap("speech-api-"+id)
+            try await perform("$('apiLite').click()")
+            try await perform("go('tts')")
+        }
+        guard checked>0 else { throw CocoaError(.fileNoSuchFile) }
+        print("UI live speech, export, model reuse, stop, cancel, lightweight inference, WAV-only and PCM API verified")
+    }
+
     func checkPacks() async throws {
+        if ProcessInfo.processInfo.environment["MICARUN_TEST_STREAM"] != nil {
+            try await checkLiveSpeech()
+            return
+        }
         if ProcessInfo.processInfo.environment["MICARUN_TEST_VOICE_QUEUE"] != nil {
             try await checkVoiceQueue()
             return
         }
         try await expect("!profile.current && profile.sample?.tps>0",tries:200)
-        try await perform("go('models')")
+        try await perform("post('settings',{idle:0});go('models')")
         try await snap("models-installed")
         if try await js("return usable('fastwan-2-1-1-3b')")=="true" {
             try await expect("state.pressure==='normal'",tries:1500)
@@ -268,7 +387,7 @@ final class UICheck {
                     return
                 }
                 if CommandLine.arguments.contains("--tts") {
-                    try await expect("route==='tts' && $('ttsModel').value==='macos-speech'")
+                    try await expect("route==='tts' && $('ttsModel').value==='macos-speech' && document.body.innerText.includes('选择 VoxCPM2 或 Fish 可边生成边播放')")
                     try await snap("launch-speech")
                     try await perform("go('chat')")
                 }

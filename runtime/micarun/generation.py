@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from .catalog import Cancelled, valid
-from .engines import messages, Advance, IntegrityError, RunError, Yielded, stop_child, TaskInterrupt
+from .engines import messages, Advance, IntegrityError, RunError, Yielded, signature, stop_child, TaskInterrupt
 from .motion_spec import FPS, PROFILES, label, stage
 
 
@@ -23,17 +23,6 @@ class Checkpoint:
 
     def cleanup(self):
         self.owner.cleanup()
-
-
-def signature(model, folder):
-    files = [folder, *(folder / item["name"] for item in model["files"])]
-    try:
-        if folder.parent.is_symlink() or any(f.is_symlink() for f in files):
-            raise IntegrityError(model["id"])
-        return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
-                     for s in (f.stat() for f in files))
-    except OSError as ex:
-        raise IntegrityError(model["id"]) from ex
 
 
 def verify(engines, task, emit):

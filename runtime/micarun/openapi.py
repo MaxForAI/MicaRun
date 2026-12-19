@@ -12,6 +12,7 @@ def selection_rules(body, kind, available, defaults):
         if kind == "tts":
             if model == SYSTEM:
                 limits["instructions"] = {"pattern": r"^\s*$"}
+                limits["lightweight"] = {"const":False}
             else:
                 limits["voice"] = {"const":"auto"}
             if model == VOX:
@@ -66,9 +67,12 @@ def schema(available, defaults, port):
         "tts": {"input":text(5000), "voice":dict(enum(VOICES), default="auto",
                          description="本地神经语音请用 auto。其他选项仅适用于 macOS 系统声音。"),
                 "instructions":{"type":"string","maxLength":200,"description":"仅 VoxCPM2 和 Fish 支持声音描述。"},
+                "lightweight":dict(boolean, default=False, description="轻量推理。VoxCPM2 用 6 步，Fish 在内存中使用混合 4 位。音色可能变化。"),
                 "speed":{"type":"number","minimum":.55,"maximum":1.63,"default":1,
                          "description":"VoxCPM2 仅支持 1，可在声音描述中指定语速。"},
-                "response_format":enum(["wav"])},
+                "response_format":dict(enum(["wav","pcm"]),
+                    description="默认返回完整 WAV。pcm 为流式单声道有符号 16 位小端音频，采样率见响应头。"),
+                "stream":dict(boolean, description="设为 true 时使用 pcm。只指定 pcm 也会开启流式输出。")},
         "video": {"file":file, "step":{"type":"integer","enum":[1,2,5,10,30],"default":5},
                   "audio":{"type":"boolean","default":True},
                   "audio_model":selector("asr","videoAsr")},
@@ -121,6 +125,11 @@ def schema(available, defaults, port):
         content = {binary.get(kind, json_type): {"schema": response}}
         if kind == "chat":
             content["text/event-stream"] = {"schema":{"type":"string"}}
+        if kind == "tts":
+            body["not"] = {"required":["stream","response_format"],
+                           "anyOf":[{"properties":{"stream":{"const":value}, "response_format":{"const":fmt}}}
+                                    for value,fmt in ((False,"pcm"),(True,"wav"))]}
+            content["audio/pcm"] = {"schema":response}
         paths[path.decode()] = {"post":{"operationId":kind, "summary":names[kind],
             "x-micarun-ready":bool(available[kind]),
             "requestBody":{"required":True,"content":{mime:{"schema":body}}},
@@ -131,6 +140,12 @@ def schema(available, defaults, port):
                          "404":{"description":"模型未就绪或与接口不匹配。"},
                          "503":{"description":"暂停、排队超时或服务暂时不可用。"},
                          "default":error}}}
+        if kind == "tts":
+            ok = paths[path.decode()]["post"]["responses"]["200"]
+            ok["description"] = "完整 WAV 或流式 PCM。系统声音在文件生成后分块返回。"
+            ok["headers"]["X-MicaRun-Sample-Rate"] = {
+                "description":"仅流式 PCM 返回，单位为 Hz。",
+                "schema":{"type":"integer","enum":[24000,44100,48000]}}
     return {"openapi":"3.1.0", "info":{"title":"MicaRun","version":VERSION},
             "servers":[{"url":f"http://127.0.0.1:{port}"}],
             "components":{"securitySchemes":{"session":{"type":"http","scheme":"bearer"}}},

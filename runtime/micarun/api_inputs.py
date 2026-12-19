@@ -74,16 +74,22 @@ def chat_request(raw, default="auto"):
 
 
 def speech_request(raw, default=SYSTEM):
-    p = object_from(raw, {"model", "input", "voice", "speed", "response_format", "instructions"})
+    p = object_from(raw, {"model", "input", "voice", "speed", "response_format", "instructions",
+                          "stream", "lightweight"})
     model = p.get("model", default)
     need(model in (SYSTEM, VOX, FISH), "该模型不支持语音合成。", 404)
-    need(p.get("response_format", "wav") == "wav", "仅支持 WAV。")
+    stream = p.get("stream", p.get("response_format") == "pcm")
+    need(type(stream) is bool, "stream 须为布尔值。")
+    fmt = p.get("response_format", "pcm" if stream else "wav")
+    need(fmt in ("wav", "pcm"), "语音格式仅支持 wav 或 pcm。")
+    need(stream == (fmt == "pcm"), "流式输出请用 pcm，完整文件请用 wav。")
     speed = p.get("speed", 1)
     need(type(speed) in (float, int) and .55 <= speed <= 1.63 and math.isfinite(speed),
          "speed 范围为 0.55 至 1.63。")
     need(model != VOX or speed == 1, "VoxCPM2 请通过声音描述调整语速。")
     return safe_data("tts", model=model, text=p.get("input"), voice=p.get("voice", "auto"),
-                     instructions=p.get("instructions", ""), rate=round(190*speed))
+                     instructions=p.get("instructions", ""), rate=round(190*speed), stream=stream,
+                     lightweight=p.get("lightweight", False))
 
 
 def audio_ext(data):

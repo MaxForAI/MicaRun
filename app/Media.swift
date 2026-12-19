@@ -8,6 +8,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     private var recordingID = ""
     private var wantsRecording = false
     private var player: AVAudioPlayer?
+    private(set) var live: LiveSpeech?
     private var files: [String: URL] = [:]
     private var movies = Set<String>()
     private var generated: [String:URL] = [:]
@@ -112,6 +113,16 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         send?(["event":"file", "id":id, "name":"麦克风录音.m4a", "recorded":true])
     }
 
+    func beginSpeech(_ id: String, text: String, smooth: Bool, speed: Double) {
+        stopPlaying()
+        live = LiveSpeech(id:id, cache:cache, text:text, smooth:smooth, speed:speed) { [weak self] item in
+            if let phase = item["phase"] as? String, ["drained","stopped","unavailable"].contains(phase) {
+                self?.live = nil
+            }
+            self?.send?(item)
+        }
+    }
+
     func play(_ id: String) {
         stopPlaying()
         guard let url = files[id] else { failure("音频已失效，请重新合成。"); return }
@@ -130,6 +141,8 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     }
 
     func stopPlaying() {
+        live?.stop()
+        live = nil
         player?.stop()
         player = nil
         send?(["event":"playing","id":""])

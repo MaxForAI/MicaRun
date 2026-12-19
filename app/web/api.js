@@ -1,5 +1,5 @@
 "use strict";
-let apiState={enabled:false}, apiPort="11439", apiTab="chat";
+let apiState={enabled:false}, apiPort="11439", apiTab="chat", apiStream=false, apiLite=false;
 const endpoints={
   chat:["对话","chat/completions"],tts:["语音合成","audio/speech"],asr:["语音转写","audio/transcriptions"],
   video:["视频分析","videos/analysis"],generate:["视频生成","videos/generations"]
@@ -15,8 +15,8 @@ function apiExample(){
   const json=data=>args.push("  -H 'Content-Type: application/json'",`  -d '${JSON.stringify({model,...data})}'`);
   if(apiTab==="chat")json({messages:[{role:"user",content:"你好"}]});
   if(apiTab==="tts"){
-    json({input:"你好，欢迎使用本地语音。",...(model===voiceMac?{voice:"auto"}:{instructions:"自然、轻松的语气"}),response_format:"wav"});
-    args.push("  -o speech.wav");
+    json({input:"你好，欢迎使用本地语音。",...(model===voiceMac?{voice:"auto"}:{instructions:"自然、轻松的语气",...(apiLite?{lightweight:true}:{})}),response_format:apiStream?"pcm":"wav"});
+    args.push(apiStream?"  --no-buffer -D - -o speech.pcm":"  -o speech.wav");
   }
   if(apiTab==="asr")args.push("  -F model="+model,"  -F file=@speech.wav");
   if(apiTab==="video")args.push("  -F model="+model,"  -F audio_model="+current("videoAsr",true),"  -F file=@clip.mp4");
@@ -30,13 +30,16 @@ function examplePanel(){
   const selected=current(apiTab,true), extra=apiTab==="video"?current("videoAsr",true):"";
   const valid=usable(selected)&&(!extra||usable(extra));
   const pick=opt("exampleKind",apiTab,Object.entries(endpoints).map(([k,v])=>[k,v[0]]));
+  const format=apiTab==="tts"?opt("speechFormat",apiStream?"pcm":"wav",[["wav","完整 WAV"],["pcm","流式 PCM"]]):"";
+  const lite=apiTab==="tts"&&selected!==voiceMac?`<label class="liveChoice"><input id="apiLite" type="checkbox" ${apiLite?"checked":""}>轻量推理</label>`:"";
   const copyId=(model)=>button("copyModel","复制 ID","copy","flat",`data-model="${esc(model)}"`);
   const ids=`<div class="row apiExampleRow"><code>${esc(selected)}</code>${copyId(selected)}
       ${extra?`<code>${esc(extra)}</code>${copyId(extra)}`:""}</div>`;
-  return `<div class="row sectionTitle apiHeading"><label><strong>调用示例</strong>${pick}</label>
+  return `<div class="row sectionTitle apiHeading"><label><strong>调用示例</strong>${pick}${format}</label>${lite}
      ${valid?button("copyExample","复制命令","copy","flat",apiState.enabled?"":"disabled"):""}</div>${ids}`+
      (valid?`<pre class="command">${esc(apiExample())}</pre>
         <p class="description apiHint">${apiState.enabled?"将访问密钥设置为环境变量 MICARUN_API_KEY。命令中不含实际密钥。":"开启接口后可复制命令。"}
+        ${apiTab==="tts"&&apiStream?"流式 PCM 为单声道 16 位小端音频，采样率见 X-MicaRun-Sample-Rate。"+(selected===voiceMac?"系统声音需先完成合成。":""):""}
         ${apiTab==="video"||apiTab==="asr"?"请替换示例中的文件名，含表单最大 25 MiB。":""}</p>`:
       `<div class="box controls">${field("模型未安装","请先在模型库中下载，或选择已安装的版本。",button("openModels","模型库","models"))}</div>`);
 }
@@ -69,6 +72,8 @@ function apiView(){
   refreshProgress();
   $("page").querySelector(".scroll").scrollTop=scroll;
   if($("port"))$("port").oninput=e=>{apiPort=e.target.value.trim();if(document.querySelector(".command"))document.querySelector(".command").textContent=apiExample();};
+  if($("apiLite"))$("apiLite").onchange=e=>{apiLite=e.target.checked;apiView();};
+  if($("speechFormat"))$("speechFormat").onchange=e=>{apiStream=e.target.value==="pcm";apiView();};
   $("exampleKind").onchange=e=>{apiTab=e.target.value;apiView();};
   document.querySelectorAll("select[data-slot]").forEach(select=>{
     select.onchange=()=>{

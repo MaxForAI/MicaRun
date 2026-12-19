@@ -1,4 +1,5 @@
 """Optional, authenticated loopback API. It never exposes administrative actions."""
+import base64
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -251,6 +252,8 @@ class Handler(BaseRequestHandler):
         if code == 200 and getattr(self, "output_model", ""):
             headers.append((b"x-micarun-model", self.output_model.encode("ascii")))
             headers.append((b"server-timing", f"queue;dur={self.queue_ms}".encode("ascii")))
+        if content == b"audio/pcm":
+            headers.append((b"x-micarun-sample-rate", str(self.sample_rate).encode()))
         if size is not None:
             headers.append((b"content-length", str(size).encode()))
         self.write(self.h.Response(status_code=code, headers=headers))
@@ -287,11 +290,18 @@ class Handler(BaseRequestHandler):
         """A request borrows one normal scheduler job and never owns a worker."""
         need(args["model"] in self.available[kind], "指定模型未安装或不支持此接口。", 404)
         inbox = queue.SimpleQueue()
+        def enqueue(event):
+            # Don't block the scheduler or accumulate the whole recording for
+            # clients that stopped reading. Terminal events always get through.
+            if event["event"] == "audio" and inbox.qsize() >= 128:
+                raise RunError("客户端读取语音过慢。")
+            inbox.put(event)
+
         s = self.server
         with s.lock:
             need(not s.closing.is_set(), "接口已关闭。", 503)
             try:
-                self.control.submit(self.task_id, kind, args, sink=inbox.put)
+                self.control.submit(self.task_id, kind, args, sink=enqueue)
             except RunError as exc:
                 raise Problem(429 if "队列" in str(exc) else 503, str(exc)) from None
             s.jobs.add(self.task_id)
@@ -368,10 +378,33 @@ class Handler(BaseRequestHandler):
 
     def media(self, kind, args, extension, media_type):
         output = self.control.engines.temp / (self.task_id + extension)
+        pcm = kind == "tts" and args.get("stream")
+        offset = 0
         try:
             with self.events(kind, args) as events:
                 for ev in events:
+                    if pcm and ev["event"] == "audio":
+                        raw = base64.b64decode(ev["pcm"], validate=True)
+                        need(raw and not len(raw) % 2 and ev["offset"] == offset,
+                             "语音数据不连续。", 500)
+                        if not self.started:
+                            need(ev["rate"] in (24000,44100,48000), "不支持的采样率。", 500)
+                            self.output_model = args["model"]
+                            self.sample_rate = ev["rate"]
+                            self.begin(b"audio/pcm")
+                        need(ev["rate"] == self.sample_rate, "采样率发生变化。", 500)
+                        self.send(raw)
+                        offset += len(raw)//2
                     if ev["event"] == "done":
+                        if pcm:
+                            # Only successful streams get a final HTTP chunk.
+                            # Never mix an SSE or JSON error into binary audio.
+                            need(offset > 0, "没有生成可播放的音频。", 500)
+                            if "duration" in ev:
+                                need(abs(offset/self.sample_rate-ev["duration"]) <= .001,
+                                     "语音数据不完整。", 500)
+                            self.end()
+                            return
                         with output.open("rb") as file:
                             self.output_model = ev["model"]
                             self.begin(media_type, output.stat().st_size)

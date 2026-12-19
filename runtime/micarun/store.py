@@ -7,9 +7,10 @@ import uuid
 import threading
 
 from .catalog import Cancelled, expected_files, fetch_files, valid, matches
-from .engines import RunError
+from .engines import IntegrityError, RunError, signature
 from .machine import MIB
 from .precision import ON_DEMAND, modes, targets, estimate
+from .routing import FISH
 
 
 class Store:
@@ -166,7 +167,12 @@ class Store:
                     if model["kind"] == "generate":
                         self._reuse_video(model, stage, cancel)
                     self.fetch(model, stage, progress, cancel)
-                if not valid(model, stage, cancel=cancel):
+                voice = getattr(c.engines, "voice", None) if model["kind"]=="tts" else None
+                try:
+                    checked = signature(model, stage) if voice else None
+                except IntegrityError:
+                    raise RuntimeError("文件校验失败，安装未完成，源文件未改变。") from None
+                if not valid(model, stage, cancel=cancel, parallel=name==FISH):
                     raise RuntimeError("文件校验失败，安装未完成，源文件未改变。")
                 (stage / ".micarun").write_text(name + "\n" + model["revision"])
                 with c.condition:
@@ -185,6 +191,8 @@ class Store:
                         if previous.exists():
                             previous.rename(target)
                         raise
+                    if voice:
+                        voice.installed(model, target, checked)
                     c.installed.append(name)
                     # A preparation failure must not misreport a valid source as a
                     # failed download. Only a published copy can become the default.
@@ -237,9 +245,14 @@ class Store:
                 bank.save(name,"auto")
             if c.engines.chat.model == name:
                 c.engines.chat.unload()
+            voice = getattr(c.engines, "voice", None)
+            if voice and voice.model == name:
+                voice.unload()
             # Only a verified, app-owned directory may enter the disposable tree.
             with tempfile.TemporaryDirectory(dir=target.parent, prefix=".remove-") as temp:
                 target.rename(Path(temp) / "removed")
+                if voice:
+                    voice.verified.pop(name, None)
                 if name in c.installed:
                     c.installed.remove(name)
             c.emit(dict(self.describe(), result="removed", name=name, message="已从本机移除该版本。"))

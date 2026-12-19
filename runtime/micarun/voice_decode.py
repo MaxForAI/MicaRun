@@ -64,3 +64,67 @@ class VoxDecoder:
             mx.eval(keep)
             audio.append(keep)
         return mx.concatenate(audio, axis=1)
+
+    def incremental(self, patches, first=4, following=5):
+        """Decode causal patches while the text model is still running.
+
+        Four patches cover 0.64 s, including typical leading silence. Two
+        can deliver an empty-sounding packet before the next decode.
+        Each item is (B x patch_frames x features, final). Bound the history
+        even for very long sentences. Do not emit convolution padding twice.
+        """
+        import mlx.core as mx
+
+        pending, left = [], None
+        target = first
+        for patch, final in patches:
+            pending.append(patch)
+            if not final and len(pending) < target:
+                continue
+            n = left.shape[1] if left is not None else 0
+            joined = mx.concatenate(([left] if n else []) + pending, axis=1)
+            stop = None if final else joined.shape[1]*self.decode_chunk_size
+            audio = self.vae.decode(joined)[:, n*self.decode_chunk_size:stop].reshape(-1)
+            left = joined[:, -self.history:, :]
+            mx.eval(audio, left)
+            pending.clear()
+            target = following
+            yield audio
+
+
+def vox_patches(model, text, style, limit, *, steps=10):
+    """Text-only VoxCPM2 generation using the bundled MLX Audio model layers.
+
+    Keep both autoregressive caches across chunks. With no audio prompt every
+    prefill position is text, so the reference feature and FSQ masks are zero.
+    """
+    import mlx.core as mx
+    import mlx.nn as nn
+
+    encoded = model._tokenize(f"({style}){text}" if style else text)
+    tokens = mx.array([encoded + [model.audio_start_token]], dtype=mx.int32)
+    cfg = model.args.lm_config
+    text_embed = model.base_lm.embed_tokens(tokens) * (cfg.scale_emb if cfg.use_mup else 1.0)
+    hidden, primary = model.base_lm(inputs_embeds=text_embed)
+    fusion = model.fusion_concat_proj(mx.concatenate([hidden, mx.zeros_like(hidden)], axis=-1))
+    extra, secondary = model.residual_lm(inputs_embeds=fusion)
+    context = mx.zeros((1, model.audio_vae.latent_dim, model.patch_size))
+    for index in range(limit):
+        last = hidden[:, -1]
+        control = mx.concatenate([model.lm_to_dit_proj(last),
+                                  model.res_to_dit_proj(extra[:, -1])], axis=-1)
+        stop = mx.argmax(model.stop_head(nn.silu(model.stop_proj(last))), axis=-1)
+        context = model.feat_decoder.sample(mu=control, n_timesteps=steps, patch_size=model.patch_size,
+                                            cond=context, cfg_value=2.0)
+        frames = context.transpose(0, 2, 1)
+        mx.async_eval(stop, frames)
+        final = index+1 == limit or (index>2 and stop.item()==1)
+        yield frames, final
+        if final:
+            return
+        feature = model.feat_encoder(frames[:, None].astype(text_embed.dtype))
+        features = model.enc_to_lm_proj(feature)
+        hidden, primary = model.base_lm(inputs_embeds=features, cache=primary)
+        hidden = model.fsq_layer(hidden)
+        fusion = model.fusion_concat_proj(mx.concatenate([hidden, features], axis=-1))
+        extra, secondary = model.residual_lm(inputs_embeds=fusion, cache=secondary)

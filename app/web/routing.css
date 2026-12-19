@@ -9,7 +9,22 @@
 .pendingModel .downloadRow>small{line-height:1.5;min-width:0}
 .apiTransfer{margin-top:11px}
 .model-source .flat{font-size:12px;padding:0 3px;min-height:20px}
-.voiceStyle{display:block;padding:13px 0 16px;border-top:1px solid var(--line)}
+.voiceStyle{display:block;padding:13px 0 15px}
+.voiceStyle+.field{border-top:1px solid var(--line)}
+.neural #script{height:clamp(86px,16vh,180px)}
+.liveChoice{display:flex;align-items:center;gap:9px;color:var(--sub);font-size:12px}
+.liveChoice select{color:var(--text);font-size:13px}
+.script .liveChoice+small{border-left:1px solid var(--line);padding-left:13px}
+.speechTimes{display:flex;flex-wrap:wrap;gap:5px 0;margin-top:13px;font-size:12px;line-height:1.5;color:var(--sub);font-variant-numeric:tabular-nums}
+.speechDetail summary{display:flex;align-items:baseline;gap:10px;cursor:pointer}
+.speechDetail summary::-webkit-details-marker{display:none}
+.speechDetail .timingLink{display:inline-flex;gap:2px;align-items:center;font-size:12px;color:var(--accent);white-space:nowrap}
+.speechDetail[open] svg{transform:rotate(90deg)}
+.speechDetail p{font-size:12px;margin:8px 0 3px;color:var(--sub)}
+.speechDetail small{font-size:12px}
+.speechTimes span+span:before{content:"·";margin:0 9px;color:var(--muted)}
+#speakActions .row{flex-wrap:wrap}
+#speechStatus{min-width:0}
 .voiceStyle input{display:block;border:1px solid var(--edge);border-radius:7px;background:var(--canvas);padding:8px 10px;width:100%;margin-top:9px;user-select:text;-webkit-user-select:text;font-size:13px}
 .voiceStyle small{margin-left:5px}
 .voiceStyle input::placeholder{color:var(--muted)}

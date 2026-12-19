@@ -67,9 +67,15 @@ class Controller:
                     or preference not in PRESETS):
                 raise RunError("设置无效。")
             try:
-                self.routes = updated_routes(self.engines.models, self.routes, config.get("routes", {}))
+                routes = updated_routes(self.engines.models, self.routes, config.get("routes", {}))
             except ValueError as exc:
                 raise RunError("模型选择与任务类型不匹配。") from exc
+            voice = getattr(self.engines, "voice", None)
+            if (voice and voice.model and "tts" not in self.busy and
+                    any(self.routes.get(k) != routes.get(k) and routes.get(k) != voice.model
+                        for k in ("tts","api:tts"))):
+                voice.unload()
+            self.routes = routes
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.adjust_pinned = adjust
             self.condition.notify_all()
@@ -104,7 +110,12 @@ class Controller:
     def _snapshot(self):
         pids, footprints, available, pressure = self._read()
         chat = self.engines.chat
+        voice = getattr(self.engines, "voice", None)
+        cached = voice and voice.pid and "tts" not in self.busy
         return dict(total=self.machine.total, available=available, cap=self.cap, chip=self.machine.chip,
+                    warmVoice=voice.model if cached else "", voiceIdle=min(30,self.idle),
+                    voiceLightweight=voice.lightweight if cached else False,
+                    voiceIdleFor=round(time.monotonic()-voice.last) if cached else 0,
                     pressure=pressure, workers=pids, footprints=footprints,
                     activeBytes=chat.active_bytes if chat.pid else 0,
                     warmBits=getattr(chat, "bits", 0) if chat.pid else 0,
@@ -345,6 +356,9 @@ class Controller:
                 # No partially packed tensors survive cancellation or a yield.
                 job.discard()
                 job.percent = 0
+            voice = getattr(self.engines, "voice", None)
+            if job.kind=="tts" and voice and (status!="done" or not self.idle):
+                voice.unload()
             self.busy.pop(job.kind)
             if status == "advance":
                 job.started = job.charge = 0
@@ -358,6 +372,8 @@ class Controller:
             if status == "deferred":
                 job.started = job.charge = 0
                 job.resumed += 1
+                if job.kind == "tts" and job.checkpoint is not None:
+                    job.checkpoint.deferred(job.cursor)
                 job.requeued = time.monotonic()
                 job.yield_requested.clear()
                 job.stage = (f"保留 {job.cursor} 个 token，切换至 {job.next_bits} 位" if job.next_bits
@@ -421,6 +437,18 @@ class Controller:
         now = time.monotonic()
         engine = self.engines.chat
         pids, footprints, available, pressure = self._read()
+        voice = getattr(self.engines, "voice", None)
+        if voice and voice.model and "tts" not in self.busy:
+            pressured = pressure in ("warning","critical")
+            if self.paused or not voice.pid or pressured or now-voice.last >= min(self.idle,30):
+                previous_pid, previous_size, previous_free = voice.pid, footprints.get("tts"), available
+                voice.unload()
+                pids, footprints, available, pressure = self._read()
+                if previous_pid and not self.paused and previous_pid not in pids.values():
+                    self.last_release = dict(exited=1, before={"tts":previous_size},
+                        cause="pressure" if pressured else "idle", availableBefore=previous_free,
+                        availableAfter=available, elapsedMs=round((time.monotonic()-now)*1000))
+                self.condition.notify_all()
         idle = "chat" not in self.busy and (engine.model or engine.pid)
         if idle and (self.paused or not engine.pid or pressure in ("warning", "critical")
                      or now-engine.last >= self.idle):
@@ -487,20 +515,42 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", reason="queue_timeout", message="排队超时 · " + task.stage)
                 continue
+            speech = task.checkpoint if task.kind == "tts" and task.resumed else None
             if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
+                if speech is not None:
+                    speech.may_resume(now, False)
+                    task.stage = "等待内存恢复"
                 continue
             if task.background and any(not t.background and t.kind not in self.busy
                                        and t.waits_for!=task.id for t in self.queue):
+                if speech is not None:
+                    speech.may_resume(now, False)
                 task.stage = "等待前台任务"
                 continue
+            room = available
+            if voice and voice.model and "tts" not in self.busy:
+                if task.kind!="tts" or task.args["model"]!=voice.model:
+                    # Other models get priority over optional reuse. Re-sample
+                    # after the process exits, before making another reservation.
+                    voice.unload()
+                    return
+                if room is not None:
+                    # This same worker already occupies physical memory. The
+                    # scheduler still reserves its full cost against the app cap.
+                    room += min(voice.charge, footprints.get("tts") or 0)
             decision = plan(task, models=self.engines.models, installed=self.installed,
                             asr_reserve=self._asr_budget(),
-                            preference=self.preference, cap=self.cap, available=available,
+                            preference=self.preference, cap=self.cap, available=room,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
                             warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),
                             warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
                             footprints={k: v or 0 for k, v in footprints.items()})
+            if speech is not None:
+                ready = speech.may_resume(now, decision.action == "run")
+                if not ready and decision.action == "run":
+                    task.stage = "等待内存稳定"
+                    continue
             if decision.action == "evict":
                 engine.unload()
                 self.reason = decision.reason
@@ -570,9 +620,10 @@ class Controller:
                     self._tick()
                     now = time.monotonic()
                     state = self._snapshot()
-                    key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
+                    key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"], state["warmVoice"],
                            state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"])
-                    interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
+                    interval = .35 if self.busy.keys() - {"chat"} else (
+                        1 if self.busy or state["warm"] or state["warmVoice"] else 3)
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})
                         previous, sent = key, now

@@ -48,6 +48,18 @@ class IntegrityError(RunError):
         self.model = model
 
 
+def signature(model, folder):
+    """Identify every allowed file so verified local weights can be reused safely."""
+    files = [folder, *(folder / item["name"] for item in model["files"])]
+    try:
+        if folder.parent.is_symlink() or any(f.is_symlink() for f in files):
+            raise IntegrityError(model["id"])
+        return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+                     for s in (f.stat() for f in files))
+    except OSError as ex:
+        raise IntegrityError(model["id"]) from ex
+
+
 def stop_child(p):
     """Reap before reporting a stop. Never kill by name or reuse a numeric pid."""
     if p is None:
@@ -92,7 +104,10 @@ def messages(proc, task):
                 raise RunError("本地引擎返回的数据包过大。")
             continue
         line, buffer = buffer.split(b"\n",1)
-        yield json.loads(line)
+        item = json.loads(line)
+        if task.kind == "tts" and item.get("event") == "saved":
+            deadline = time.monotonic()+1800
+        yield item
 
 
 def pcm_duration(audio):
@@ -261,6 +276,8 @@ class Engines:
         self.motion_verified = None
         self._children = {}
         self._lock = threading.Lock()
+        from .speech import VoiceProcess
+        self.voice = VoiceProcess(self)
 
     def pids(self):
         pid = self.chat.pid
@@ -359,6 +376,16 @@ class Engines:
                    "系统语音不可用，请在 macOS 辅助功能中检查对应的本地声音。")
         wav = work / "speech.wav"
         duration = self._convert(task, aiff, wav, 24000)
+        if task.args.get("stream"):
+            # The system synthesizer produces a complete AIFF. Provide the
+            # same binary API framing without claiming incremental inference.
+            from .speech import audio_packets
+            offset = 0
+            with wave.open(str(wav),"rb") as src:
+                if (src.getnchannels(),src.getsampwidth(),src.getframerate()) != (1,2,24000):
+                    raise RunError("系统音频格式异常。")
+                while raw := src.readframes(12000):
+                    offset = audio_packets(emit,raw,24000,offset)
         output = self.temp / (task.id + ".wav")
         wav.replace(output)
         return {"path": str(output), "duration": duration, "voice": voice, "model": SYSTEM,

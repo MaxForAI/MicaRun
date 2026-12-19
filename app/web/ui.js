@@ -17,7 +17,7 @@ let route="chat", chats=[fresh()], chat=chats[0], version="", models=[], ready=f
 let state={idle:120, preference:"balanced", pressure:"unknown", workers:{}, footprints:{}, tasks:[], installed:[]};
 let jobs=[], audioPlaying="", recording="", requesting="", recordStart=0, recordedFor={}, toastTimer, lastError="";
 let recognition={file:null,language:"auto",simplified:true,task:null};
-let speech={text:"",voice:"auto",rate:190,fishRate:190,task:null,styles:{},last:{}};
+let speech={text:"",voice:"auto",rate:190,fishRate:190,playback:"live",lightweight:{},task:null,styles:{},last:{}};
 let running = t => t && ["pending","queued","started","stage"].includes(t.status);
 let jobBy = id=>jobs.find(j=>j.id===id);
 let activeChat = () => [...chat.history].reverse().find(m=>m.role==="assistant" && running(m.task))?.task;
@@ -52,8 +52,9 @@ function shell(){
   const used=totalUsed();
   $("machine").innerHTML=`<div class="mac">${icon("chip",17)}${esc(state.chip||"Apple Silicon")} <small>${GiB(state.total)}</small></div>
    <div class="track"><i style="width:${Math.min(100,used/(state.cap||1)*100)}%"></i></div>
-   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":state.warm||n?"运行中":"按需加载"}<span>${mb(used)}</span></div>`;
+   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":n?"运行中":state.warmVoice?"语音已就绪":state.warm?"模型已就绪":"按需加载"}<span>${mb(used)}</span></div>`;
   $("toolbar").innerHTML=(route==="chat"?button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
+      (route!=="tts"&&livePlaying(speech.task)?button("stopLive","停止播放","stop","flat")+'<span class="divider"></span>':"")+
       button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?"恢复接单":"暂停并释放",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':"");
   $("banner").className="banner"+(lastError?" error":"");
   $("banner").textContent=lastError || (stop? (state.releasing?"正在结束受管任务并核验进程状态…":"已暂停接单，推理进程已退出。恢复后会按需加载。"):"");
@@ -65,6 +66,7 @@ function shell(){
     const hint=speechStatus();
     if($("speechStatus").textContent!==hint)$("speechStatus").textContent=hint;
   }
+  if(route==="tts" && $("speechResidency"))$("speechResidency").textContent=speechResidency(speech.task);
 }
 function go(where) {
   if ((recording||requesting) && route!==where) { toast("请先结束录音");return; }
@@ -192,7 +194,7 @@ function submit(kind,args,ext={},background=false) {
   const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString("zh-CN",{hour12:false}),...ext};
   jobs.unshift(job);
   if(jobs.length>150) jobs=jobs.filter((j,i)=>i<100||running(j));
-  post("submit",{id:job.id,kind,args,background});
+  post("submit",{id:job.id,kind,args,background,...(kind==="tts"&&args.stream?{smooth:speech.playback==="smooth"}:{})});
   return job;
 }
 function panel(body) { $("page").innerHTML='<div class="scroll"><div class="inner panels">'+body+'</div></div>'; }
@@ -243,16 +245,27 @@ function speechView(){
   const rate=mac?s.rate:s.fishRate;
   const speed=id===voiceVox?"":field("朗读速度",mac?"建议先使用默认语速试听。":"调整速度会同时改变音高。",
     `<label class="row"><input id="rate" aria-label="朗读速度" type="range" min="${mac?100:105}" max="310" step="5" value="${rate}"><small id="rateLabel"></small></label>`);
-  panel(detailBar("让文字读出声","选择本机声音或下载语音模型。合成后可试听或保存为 WAV。")+`
+  const playback=mac?"":`<label class="liveChoice">播放方式${opt("playback",s.playback,[["live","边生成边播放"],["smooth","先缓冲再播放"],["wav","仅生成 WAV"]])}</label>`;
+  const liteHint=fish?"在内存中将主要计算层转成 4 位，不改动文件。首次转换要稍等，音色可能变化。":
+    "将扩散采样从 10 步降至 6 步，节省计算。音色和停顿可能变化。";
+  const lite=mac?"":`<label class="liveChoice" title="${esc(liteHint)}"><input id="voiceLite" type="checkbox" ${s.lightweight[id]?"checked":""}>轻量推理</label>`;
+  const hint=mac?"系统声音合成后可试听或保存 WAV。选择 VoxCPM2 或 Fish 可边生成边播放。":"流式播放时也会保留完整 WAV。如果声音断续，可选「先缓冲再播放」。";
+  panel(detailBar("让文字读出声",`<span id="voiceHint">${!mac&&s.lightweight[id]?liteHint:hint}</span>`)+`
     <section class="box controls modelPanel">${modelField("tts",busy)}${modelInstall("tts")}</section>
-    <div class="box script"><textarea id="script" placeholder="输入要朗读的文字…" aria-label="朗读内容" maxlength="5000"></textarea>
-      <div class="row">${button("example","填入示例","pen","flat")}<div class="spacer"></div><small id="count"></small></div></div>
+    <div class="box script ${mac?"":"neural"}"><textarea id="script" placeholder="输入要朗读的文字…" aria-label="朗读内容" maxlength="5000"></textarea>
+      <div class="row">${button("example","填入示例","pen","flat")}<div class="spacer"></div>${lite}${playback}<small id="count"></small></div></div>
     <div class="box controls" id="speechSettings">${voice}${speed}</div>
     <div id="speakActions" role="status"></div>`);
   bindModels(speechView);
   $("script").value=s.text;
   $("script").oninput=e=>{s.text=e.target.value;syncSpeech();};
   if($("voice"))$("voice").onchange=e=>s.voice=e.target.value;
+  if($("voiceLite"))$("voiceLite").onchange=e=>{
+    s.lightweight[id]=e.target.checked;
+    $("voiceHint").textContent=s.lightweight[id]?liteHint:hint;
+    syncSpeech();
+  };
+  if($("playback"))$("playback").onchange=e=>s.playback=e.target.value;
   if($("instructions"))$("instructions").oninput=e=>s.styles[id]=e.target.value;
   if($("rate")){
     const setRate=()=>{
@@ -268,37 +281,119 @@ function startSpeech(){
   const id=current("tts"),s=speech;
   if(running(s.task)||!usable(id)||!s.text.trim()||state.paused)return;
   const params=id===voiceMac?{voice:s.voice,rate:s.rate}:
-    {instructions:s.styles[id]||"",rate:id===voiceFish?s.fishRate:190};
+    {instructions:s.styles[id]||"",lightweight:!!s.lightweight[id],rate:id===voiceFish?s.fishRate:190};
   post("stop");
-  s.task=submit("tts",{model:id,text:s.text,...params});
+  const stream=id!==voiceMac&&s.playback!=="wav";
+  s.task=submit("tts",{model:id,text:s.text,stream,...params},{stream,requestedAt:performance.now()});
   syncSpeech();
+}
+function speechWaiting(t,live){
+  const seconds=Math.floor((performance.now()-(t.requeuedAt??t.requestedAt))/1000);
+  const elapsed=seconds>0?"已等 "+seconds+" 秒 · ":"";
+  const memory=live.stage.includes("内存")||state.pressure==="critical";
+  if(live.resumed){
+    const saved=live.audioSeconds>0?"已保留 "+live.audioSeconds.toFixed(1)+" 秒音频 · ":"";
+    return saved+elapsed+(live.stage==="等待内存稳定"?"内存稳定后自动继续":
+      memory?"内存充足后自动继续":live.stage+"，稍后自动继续");
+  }
+  const reserve=memory&&t.model!==voiceMac?packInfo(t.model).reservations?.[modelBy(t.model)?.bits]:0;
+  const detail=reserve&&state.available!=null&&state.available<reserve?
+    " · 预计需要 "+mb(reserve)+"，整机可用约 "+mb(state.available):"";
+  return elapsed+live.stage+detail;
 }
 function speechStatus(){
   const t=speech.task,id=current("tts");
   if(running(t)){
     const live=state.tasks.find(row=>row.id===t.id);
-    return live&&!live.running?live.stage:t.label;
+    if(live&&!live.running)return speechWaiting(t,live);
+    const phase=t.live?.phase;
+    const label=({playing:"正在播放",buffering:"正在缓冲",stopped:"已停止播放",
+      unavailable:"无法播放，正在生成 WAV"})[phase]||t.label;
+    const seconds=live?.audioSeconds||0;
+    if(seconds>0)return label+" · 已生成 "+seconds.toFixed(1)+" 秒音频";
+    const elapsed=performance.now()-t.requestedAt;
+    if(t.setup&&!t.resumed){
+      const generating=Math.floor((elapsed-t.setup.beforeGenerateMs)/1000);
+      if(generating>0)return label+" · 已推理 "+generating+" 秒";
+    }
+    return elapsed>=1000?label+" · 已用 "+Math.floor(elapsed/1000)+" 秒":label;
   }
   if(t?.error)return t.error;
   if(state.paused||!usable(id))return "";
   if(state.pressure==="critical")return "内存压力过高，任务会先排队。";
   if(id===voiceMac)return "";
+  if(state.warmVoice===voiceFish&&id===voiceFish&&!!speech.lightweight[id]!==state.voiceLightweight)
+    return "更改推理模式后，下次合成将重新加载模型";
+  if(state.warmVoice===id)return "模型已就绪，可直接合成下一句";
   const reserve=packInfo(id).reservations?.[modelBy(id)?.bits];
   if(reserve>state.cap)return "模型超出本机内存预算，请选择较小的模型。";
   if(state.pressure==="warning")return "内存紧张，当前模型需要排队。可切换到系统语音。";
   return reserve?"预计需要 "+mb(reserve)+" 内存":"";
 }
+function speechResidency(t){
+  if(!t?.stream||t.status!=="done")return "";
+  if(state.warmVoice===t.model){
+    if(t.model===voiceFish&&!!speech.lightweight[t.model]!==state.voiceLightweight)
+      return "更改推理模式后，下次合成将重新加载模型。";
+    const left=Math.max(0,state.voiceIdle-state.voiceIdleFor);
+    return left?"模型可复用，继续闲置约 "+left+" 秒后释放。":"正在释放模型。";
+  }
+  if(state.workers.tts)return "";
+  if(!state.idle)return "已按设置释放模型。";
+  if(["warning","critical"].includes(state.pressure))return "当前内存紧张，模型未驻留。";
+  return "模型已释放，下次合成需要重新加载。";
+}
+function speechTiming(t){
+  const timing=t?.timing||t?.setup, live=t?.live;
+  if(!timing&&!live?.firstPacketMs)return "";
+  const sec=ms=>(ms/1000).toFixed(2)+" 秒", stats=[];
+  if(timing){
+    if(timing.lightweight)stats.push(t.model===voiceFish?"轻量 · 混合 4 位":"轻量 · 6 步");
+    if(timing.queueMs>=50)stats.push((t.resumed?"累计排队 ":"排队 ")+sec(timing.queueMs));
+    if(t.resumed)stats.push("恢复 "+t.resumed+" 次");
+    else if(timing.warm)stats.push("已复用模型");
+    else stats.push("启动与加载 "+sec(timing.setupMs));
+  }
+  if(live?.firstPacketMs||timing?.firstAudioMs)stats.push("首段 "+sec(live?.firstPacketMs||timing.firstAudioMs));
+  if(live?.firstRenderMs)stats.push("开始播放 "+sec(live.firstRenderMs));
+  if(timing?.generationMs)stats.push((t.resumed?"累计推理 ":"推理 ")+sec(timing.generationMs));
+  if(timing?.totalMs)stats.push("总耗时 "+sec(timing.totalMs));
+  if(live?.stalls)stats.push("等待缓冲 "+live.stalls+" 次");
+  const summary=stats.map(s=>'<span>'+esc(s)+'</span>').join("");
+  if(!timing)return '<div class="speechTimes">'+summary+'</div>';
+  const detail=[];
+  if(t.resumed){
+    if(timing.preparationMs!=null)detail.push("累计启动与加载 "+sec(timing.preparationMs));
+    detail.push("恢复时只重算未完成的段落，已发送的音频不会重复播放");
+  }else if(!timing.warm){
+    detail.push(timing.verifiedCache?"沿用校验结果":"校验 "+sec(timing.verifyMs));
+    detail.push("启动进程 "+sec(timing.processMs),"导入组件 "+sec(timing.importsMs),"加载权重 "+sec(timing.weightsMs));
+    if(timing.conversionMs)detail.push("内存量化 "+sec(timing.conversionMs));
+  }else detail.push("本轮使用已加载的模型");
+  if(timing.generationMs){
+    const speed=t.duration*1000/timing.generationMs;
+    detail.push("每秒生成 "+speed.toFixed(2)+" 秒音频");
+  }
+  const info=timing.warm||timing.verifiedCache||t.resumed?"":"校验和启动同时进行，耗时有重叠。";
+  return `<details class="speechDetail" id="speechDetail" ${$("speechDetail")?.open?"open":""}>
+    <summary><span class="speechTimes">${summary}</span><span class="timingLink">详情${icon("right",12)}</span></summary>
+    <p>${esc(detail.join(" · "))}</p><small>${info}${t.stream?"首段与开始播放从点击合成起算。":""}<span id="speechResidency" aria-live="off">${esc(speechResidency(t))}</span></small>
+    </details>`;
+}
+function livePlaying(t){return ["starting","playing","buffering"].includes(t?.live?.phase);}
 function syncSpeech(){
   if(route!=="tts"||!$("speakActions"))return;
   const t=speech.task,busy=!!running(t),done=t?.status==="done",id=current("tts");
   $("count").textContent=speech.text.length+" / 5000";
-  for(const n of ["ttsModel","rate","voice","instructions"])if($(n))$(n).disabled=busy||!ready;
+  for(const n of ["ttsModel","rate","voice","instructions","playback","voiceLite"])if($(n))$(n).disabled=busy||!ready;
+  const previewing=livePlaying(t)||audioPlaying===t?.id;
   const output=done?`<span class="done">${icon("check",16)}${esc(t.voice)} · ${t.duration.toFixed(1)} 秒${t.sampleRate?" · "+t.sampleRate/1000+" kHz":""}</span>
-    ${button("preview",audioPlaying===t.id?"停止":"试听",audioPlaying===t.id?"stop":"play","control")}
+    ${button("preview",previewing?"停止播放":"试听",previewing?"stop":"play","control")}
     ${button("export","保存 WAV","download","control")}`:`<small id="speechStatus">${esc(speechStatus())}</small>`;
-  const action=busy?button("cancel","取消","stop","control",'data-id="'+t.id+'"'):
+  const action=busy?(livePlaying(t)?button("stopLive","停止播放","stop","control"):"")+
+    button("cancel","取消生成","","control",'data-id="'+t.id+'"'):
     button("speak","合成语音","tts","primary",!usable(id)||!speech.text.trim()||!ready||state.paused?"disabled":"");
-  $("speakActions").innerHTML=`<div class="row">${output}<div class="spacer"></div>${action}</div>`;
+  $("speakActions").innerHTML=`<div class="row">${output}<div class="spacer"></div>${action}</div>${speechTiming(t)}`;
 }
 const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先复用"],["compact","节省内存"],["quality","优先较大版本"]]);
 function preferences(){
@@ -309,7 +404,7 @@ function preferences(){
 }
 function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
-    field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
+    field("模型闲置释放","文本模型按此时间卸载。流式语音最多保留 30 秒，内存紧张时提前卸载。选择「每次用完」可关闭复用。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
     field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
     field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
@@ -346,7 +441,7 @@ function updateQueue(){
   $("statistics").innerHTML=`<div class="grid">
      ${stat("工作进程占用",mb(totalUsed()),"预算 "+mb(state.cap))}
      ${stat("整机可用估算",mb(state.available),pressure)}
-     ${stat("推理进程",String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+" 项任务":state.warm?"空闲，等待卸载":"按需加载")}
+     ${stat("推理进程",String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+" 项任务":(state.warm||state.warmVoice)?"空闲，等待卸载":"按需加载")}
     </div>${workerDetails()}${r?`<div class="receipt">${icon("check",17)}${r.cause==="idle"?"空闲自动释放":r.cause==="pressure"?"内存压力释放":"上次手动释放"} · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
   if(precision?.level && state.warm)$("statistics").innerHTML+='<div class="receipt">动态精度 · '+
       esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" 位")+'</div>';
@@ -402,7 +497,8 @@ const actions={
   askAsr:()=>{chat.draft=recognition.task.text.slice(0,16000);go("chat");},
   example:()=>{speech.text="你好，我是 MicaRun。今天的语音和文字，都由这台 Mac 在本地处理。";$("script").value=speech.text;syncSpeech();$("script").focus();},
   speak:startSpeech,
-  preview:()=>audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id}),
+  stopLive:()=>post("stop"),
+  preview:()=>livePlaying(speech.task)||audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id}),
   export:()=>post("export",{id:speech.task.id}),goTts:()=>selectModel("tts",voiceMac),
   use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   ...profileActions,
@@ -479,6 +575,15 @@ function receive(e){
   if(type==="showSpeech")return go("tts");
   if(type==="newChat")return newChat();
   if(type==="playing"){audioPlaying=e.id;syncSpeech();return;}
+  if(type==="liveSpeech"){
+    const job=jobBy(e.id);
+    if(job){
+      job.live=e;
+      if(job===speech.task){syncSpeech();if(route!=="tts")shell();}
+      if(e.phase==="unavailable")toast("无法流式播放，合成完成后仍可试听或保存 WAV");
+    }
+    return;
+  }
   if(type==="file"){
     const target=recordedFor[e.id]; delete recordedFor[e.id];
     if(target){
@@ -527,6 +632,9 @@ function receive(e){
   if(type==="started"){task.choice=e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
   if(type==="stage"){
     task.label=e.label;
+    if(task.kind==="tts"&&e.deferred)task.requeuedAt=performance.now();
+    if(task.kind==="tts"&&e.timing)task.setup=e.timing;
+    if(e.resumed)task.resumed=e.resumed;
     if(e.bits)task.bits=e.bits;
   }
   if(task.kind==="quantize"){

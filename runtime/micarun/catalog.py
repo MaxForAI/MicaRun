@@ -78,9 +78,21 @@ def expected_files(model, folder):
         return False
 
 
-def valid(model, folder, **kwargs):
-    return expected_files(model, folder) and all(
-        matches(folder / f["name"], f, **kwargs) for f in model["files"])
+def valid(model, folder, *, parallel=False, **kwargs):
+    if not expected_files(model, folder):
+        return False
+
+    def check(spec):
+        return matches(folder / spec["name"], spec, **kwargs)
+
+    if parallel and len(model["files"]) > 1:
+        # Fish has separate language and codec weights. Each file keeps its
+        # original digest, cancellation checks and bounded read buffer.
+        from concurrent.futures import ThreadPoolExecutor
+        files = sorted(model["files"], key=lambda spec: -spec["bytes"])
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="verify") as pool:
+            return all(pool.map(check, files))
+    return all(map(check, model["files"]))
 
 
 def fetch_files(model, folder, progress, cancel):

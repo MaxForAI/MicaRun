@@ -7,7 +7,7 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
-.PHONY: routing-test speech-test vox-decoder-test
+.PHONY: routing-test speech-test speech-stream-test speech-latency vox-decoder-test fish-decoder-test playback-test
 .PHONY: elastic-test video-model generation-test offline-five ui-video ui-nine precision-test precision-kernel
 
 precision-kernel:
@@ -23,11 +23,23 @@ video-model:
 routing-test:
 	$(PYTHON) -B -u tools/routing_smoke.py $(foreach pack,$(PACKS),--pack "$(pack)")
 
-vox-decoder-test:
-	dist/full/MicaRun.app/Contents/Resources/engine/python/bin/python3.13 -I -B -u tools/vox_decoder_check.py --pack "$(PACK)"
+SPEECH_FLAGS = $(if $(filter 1,$(LIGHTWEIGHT)),--lightweight) $(if $(OUTPUT),--output "$(OUTPUT)")
+
+vox-decoder-test fish-decoder-test:
+	dist/full/MicaRun.app/Contents/Resources/engine/python/bin/python3.13 -I -B -u tools/$(patsubst %-decoder-test,%,$@)_decoder_check.py --pack "$(PACK)" $(if $(OUTPUT),--output "$(OUTPUT)")
 
 speech-test:
-	$(PYTHON) -B -u tools/speech_smoke.py --pack "$(PACK)"
+	$(PYTHON) -B -u tools/speech_smoke.py --pack "$(PACK)" $(SPEECH_FLAGS) $(if $(filter 1,$(STREAM)),--stream)
+
+speech-stream-test:
+	$(PYTHON) -B -u tools/speech_stream_smoke.py --pack "$(PACK)" $(SPEECH_FLAGS)
+
+speech-latency:
+	$(PYTHON) -B -u tools/speech_latency.py --pack "$(PACK)" $(if $(BASELINE),--baseline "$(BASELINE)") $(SPEECH_FLAGS)
+
+playback-test:
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -parse-as-library -D UI_CHECKS -module-cache-path .build/swift-cache app/Bridge.swift app/LiveSpeech.swift tools/LiveSpeechCheck.swift -o .build/live-speech-check
+	.build/live-speech-check
 
 generation-test:
 	$(PYTHON) -B -u tools/generation_smoke.py

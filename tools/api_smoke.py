@@ -74,11 +74,15 @@ def test(root, home):
             headers={"Content-Type":"multipart/form-data; boundary=local-check"})
         req("/v1/audio/speech", {"input":"test", "response_format":"mp3"}, status=400)
         req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
+        req("/v1/audio/speech", {"input":"test", "stream":True, "response_format":"wav"}, status=400)
         present = b.state()["installed"]
         selected = "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit"
         assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech","apple-vision","apple-vision-v2"}
         spec = req("/v1/openapi.json")
         assert "/v1/audio/speech" in spec["paths"] and "/v1/videos/generations" in spec["paths"]
+        speech = spec["paths"]["/v1/audio/speech"]["post"]["responses"]["200"]
+        assert set(speech["content"]) == {"audio/wav","audio/pcm"}
+        assert "X-MicaRun-Sample-Rate" in speech["headers"]
         assert b.state()["workers"] == {}
         print("PASS off by default, loopback, auth, bad format, no file paths or admin routes", flush=True)
         b.send("rotateKey")
@@ -110,6 +114,16 @@ def test(root, home):
                          headers={"Content-Type":'multipart/form-data; boundary="local-check"'})
         assert "公园" in transcript["text"]
         print("PASS WAV synthesis, multipart upload and ASR", len(wav), transcript["text"], flush=True)
+        res = req("/v1/audio/speech", {"input":"你好，今天天气很好，我们一起去公园散步。",
+                                      "response_format":"pcm"}, raw=True)
+        assert res.status == 200 and res.chunked and res.getheader("Content-Type")=="audio/pcm"
+        assert res.getheader("X-MicaRun-Model") == "macos-speech"
+        assert res.getheader("X-MicaRun-Sample-Rate") == "24000"
+        first = res.read1()
+        rest = res.read()
+        assert first and first[:4] != b"RIFF" and len(rest)>24000
+        assert len(first+rest)%2 == 0 and any(first+rest)
+        print("PASS native-rate PCM transfer", len(first), len(rest), flush=True)
         long = dict(chat, stream=True, max_tokens=1800,
                     messages=[{"role":"user","content":"Count from 1 to 1000 one number per line."}])
         res = req(CHAT,long,raw=True)
