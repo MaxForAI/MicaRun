@@ -9,7 +9,7 @@ function deviceCard(compact=false){
   const measured=!!sample.tps;
   const label=esc(profile.chip)+" · "+GiB(profile.total);
   const action=busy?button("skipProbe","跳过","","control"):
-    !measured?button("measure","重新检测","chip","control",state.paused?"disabled":""):
+    !measured||(compact&&profile.provisional)?button("measure","重新检测","chip","control",state.paused?"disabled":""):
     !here&&model?button("download","下载 "+mb(model.bytes),"download","primary compact",
                          'data-id="'+name+'" '+(storeState.transfer||state.paused?"disabled":"")):
     name!==starter?button("use","用于对话","right","control",'data-id="'+name+'"'):

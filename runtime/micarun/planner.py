@@ -105,6 +105,7 @@ class Task:
     work_started: float = 0
     checkpoint: object = None
     advancing: bool = False
+    final_bits: int = 0
 
     def discard(self):
         if self.checkpoint is not None:
@@ -123,7 +124,7 @@ class Task:
         return {"id": self.id, "kind": self.kind, "stage": self.stage, "background": self.background,
                 "running": bool(self.started), "charge": self.charge, "choice": self.choice,
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
-                "adaptive": self.adaptive}
+                "adaptive": self.adaptive, "finalBits": self.final_bits}
 
 
 @dataclass(frozen=True)
@@ -142,15 +143,31 @@ def budget(total):
     return max(1 * GIB, min(total*2//3, total-max(3*GIB, total//4)))
 
 
+# Conservative savings per tier for these *exact* signed-off weight layouts.
+# Rounded down from the MLX byte deltas. A resident process can still cost
+# more, so arbitration always takes the greater of its charge and footprint.
+SAVINGS_MIB = {
+    ELASTIC_ID: (0, 650, 1300),
+    "qwen3-4b-instruct": (0, 53, 160),
+    "qwen3-06-4bit": (0, 4, 9),
+    "qwen3-06-8bit": (0, 36, 63),
+}
+
+
+def chat_charge(models, key, level):
+    saving = SAVINGS_MIB.get(key, (0, 0, 0))[level]
+    return (models[key]["estimateMiB"] - saving) * MIB
+
+
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints):
+         busy, warm, footprints, warm_level=0):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
         return Decision("wait", "内存压力过高")
     resident = {k: max(footprints.get(k, 0), j.charge) for k, j in busy.items()}
     if warm and "chat" not in busy:
-        resident["chat"] = max(footprints.get("chat", 0), models[warm]["estimateMiB"] * MIB)
+        resident["chat"] = max(footprints.get("chat", 0), chat_charge(models, warm, warm_level))
     # Available excludes allocations already materialized. Subtract only pending reservations.
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
@@ -219,31 +236,38 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     reserve = 0 if "asr" in busy else models["whisper-base"]["estimateMiB"] * MIB
     if pressure == "warning":
         reserve += 384 * MIB
+    after_idle = headroom + resident.get("chat", 0)
+    occupied = footprints.get("chat", 0) if warm else 0
+    physical = None if available is None else available - pending - 384*MIB - reserve
     for model in choices:
-        cost = models[model]["estimateMiB"] * MIB
-        level = 0
-        after_idle = headroom + resident.get("chat", 0)
-        if model==ELASTIC_ID and job.adaptive and not warm:
-            # Same P14 shards, two partial refinement profiles. Do not first
-            # load a full model just to discover that it needs downsizing.
-            room_for_text = min(after_idle, max(0,room)) - reserve
-            for tier, saved in enumerate((0, 650*MIB, 1300*MIB)):
-                if cost-saved <= room_for_text:
-                    level, cost = tier, cost-saved
-                    break
-        if cost + reserve > after_idle:
-            continue
-        if warm and model != warm:
-            if available is not None and cost + reserve > room + footprints.get("chat", 0):
+        # A new prompt must not silently reload the upper planes of a warm
+        # worker. Only the sustained headroom policy may raise its precision.
+        reuse = warm == model
+        level = warm_level if reuse and job.adaptive else 0
+        if model == DEFAULT_MODEL and not job.deep:
+            level = 0
+        elif model != ELASTIC_ID and not job.deep:
+            level = min(level, 1)
+        # P14 can choose partial shards *before* a cold load. Dense models
+        # need their original projections before reducing them in memory.
+        last = 2 if model == ELASTIC_ID and job.adaptive else level
+        for tier in range(level, last+1):
+            cost = chat_charge(models, model, tier)
+            if cost + reserve > after_idle:
                 continue
-            return Decision("evict", "切换文本模型")
-        extra = max(128*MIB, cost-footprints.get("chat", 0)) if warm else cost
-        physical = available is None or extra + reserve <= available-pending-384*MIB
-        if physical:
-            reason = ("手动指定" if selected != "auto" else
+            extra = max(128*MIB if reuse else 0, cost - occupied)
+            if physical is not None and extra > physical:
+                continue
+            if warm and not reuse:
+                return Decision("evict", "切换文本模型")
+            reason = ("沿用已降档权重" if tier and reuse and tier == warm_level else
+                      "按预算加载部分专家补偿位" if tier and model == ELASTIC_ID else
+                      "手动指定" if selected != "auto" else
                       "内存紧张，优先轻量版" if pressure == "warning" else
                       "复用热模型" if warm else "节省内存" if preference == "compact" else "按可用内存选择")
-            return Decision("run", "按预算加载部分专家补偿位" if level else reason, cost, model, level)
-    if all(models[i]["estimateMiB"]*MIB + reserve > cap for i in choices):
+            return Decision("run", reason, cost, model, tier)
+    def minimum(key):
+        return chat_charge(models, key, 2 if key == ELASTIC_ID and job.adaptive else 0)
+    if all(minimum(i) + reserve > cap for i in choices):
         return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
     return Decision("wait", "等待可用内存")

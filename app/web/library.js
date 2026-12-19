@@ -79,14 +79,15 @@ function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const available=models.filter(m=>m.bundled||state.installed.includes(m.id));
   const extra=models.filter(m=>!m.bundled&&!state.installed.includes(m.id));
-  const note=models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"已内置三个对话版本和语音识别。":
+  const note=models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?
+      (models.some(m=>m.kind==="generate"&&m.bundled)?"已内置三个对话版本、语音识别和视频生成。":"已内置三个对话版本和语音识别。"):
       "可选模型从 Hugging Face 下载，校验后保存在本机。";
   panel(detailBar("本机模型","选择对话精度，管理语音和视频模型。")+
     deviceCard()+'<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
     '</div><h3 class="sectionTitle">本机可用</h3><div class="box controls">'+
     available.map(modelRow).join("")+
     field('<span class="modelicon">'+icon("tts")+'</span>macOS 系统语音',"语音合成 · 使用本机声音",button("goTts","开始朗读","right","control"))+
-    '</div>'+(extra.length?'<h3 class="sectionTitle">可选下载</h3><div class="box controls">'+extra.map(modelRow).join("")+'</div>':"")+
+    '</div>'+(extra.length?'<h3 class="sectionTitle">可选下载与导入</h3><div class="box controls">'+extra.map(modelRow).join("")+'</div>':"")+
     '<p class="description">'+note+'切换版本会重新加载模型，并重新处理当前对话的历史内容。</p>');
   preferences();
   refreshProgress();
@@ -96,7 +97,7 @@ function modelDialog(name,remove){
   const m=modelBy(name);
   if(!m||m.bundled)return;
   const message=remove?
-    "从本机删除此版本的 "+mb(m.bytes)+" 模型文件。需要时可以重新下载，已有对话仍会保留。":
+    (m.localOnly?"移除本应用管理的 "+mb(m.bytes)+" 副本。原始目录不会改变。需要时可再次导入。":"从本机删除此版本的 "+mb(m.bytes)+" 模型文件。需要时可以重新下载，已有对话仍会保留。"):
     "将从 Hugging Face 下载约 "+mb(m.bytes)+" 的文件至本机。仅下载目录中固定的版本，不发送对话。取消后再次下载会重新开始。";
   $("dialog").innerHTML='<h3>'+esc(modelLabel(name))+'</h3><p>'+message+
     '</p><div class="model-source">'+esc(m.repository)+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"")+" · "+esc(m.license.toUpperCase())+

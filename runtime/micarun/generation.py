@@ -83,9 +83,18 @@ def calculate(engines, task, emit, phase):
         request = dict(args=task.args, folder=str(engines.paths[MODEL]),
                        checkpoint=str(task.checkpoint.path), cursor=task.cursor)
         proc.stdin.write((json.dumps(request,ensure_ascii=False)+"\n").encode())
-        proc.stdin.close()
+        selected = False
         for data in messages(proc, task):
-            packet(task, phase, data, emit)
+            if data["event"] == "select" and phase == 1 and task.cursor == 3 and not selected:
+                bits = emit("selectMotion")
+                proc.stdin.write((json.dumps({"bits":bits})+"\n").encode())
+                selected = True
+            elif data["event"] == "precision" and selected and task.final_bits == 6:
+                change = data["change"]
+                task.transitions.append(change)
+                emit("stage",label="最后一步 · 16 层前馈权重降至 6 位",cursor=3,precision=change)
+            else:
+                packet(task, phase, data, emit)
         if proc.wait(timeout=5) or stage(task.cursor) != phase+1:
             raise RunError("视频生成引擎提前结束，请检查内存和磁盘空间。")
     finally:
@@ -133,4 +142,5 @@ def run_motion(engines, task, emit):
     return dict(model=MODEL, path=str(output), preview=cover, width=width, height=height,
                 frames=frames, fps=FPS, seed=task.args["seed"], resumed=task.resumed,
                 duration=frames/FPS, elapsedMs=round((time.monotonic()-task.work_started)*1000),
-                stageMs=cp.times, peaks=cp.peaks, latentDigest=cp.hashes[4])
+                stageMs=cp.times, peaks=cp.peaks, latentDigest=cp.hashes[4],
+                finalBits=task.final_bits, transitions=task.transitions)

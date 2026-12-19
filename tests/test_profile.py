@@ -2,6 +2,7 @@ import tempfile
 from pathlib import Path
 import unittest
 import json
+from unittest.mock import patch
 
 from test_core import MODELS, Machine, Simulation, SimulatedController
 from micarun.machine import GIB
@@ -53,6 +54,38 @@ class Hardware(unittest.TestCase):
                 self.assertFalse(Profile(c,folder).sample)
                 Path(p.path).write_text("[]")
                 self.assertFalse(Profile(c,folder).sample)
+            finally:
+                c.close()
+
+    def test_slow_launch_measurement_is_temporary(self):
+        self.assertTrue(self.decide(rate=20)["provisional"])
+        self.assertTrue(self.decide(rate=47)["provisional"])
+        self.assertFalse(self.decide(rate=48)["provisional"])
+        self.assertFalse(self.decide(rate=38,ram=8)["provisional"])
+        notes = []
+        with tempfile.TemporaryDirectory() as folder:
+            c=SimulatedController(Machine(),Simulation(),notes.append)
+            try:
+                p=Profile(c,folder)
+                p.sample=dict(tps=19.89,tokens=40,ms=2729,peak=538739084,time=1000)
+                p.first=False
+                p.save()
+                with patch.object(c, "submit") as submit:
+                    with patch("micarun.profile.time.time", return_value=1599):
+                        Profile(c,folder).start()
+                        submit.assert_not_called()
+                        self.assertTrue(notes[-1]["provisional"])
+                    with patch("micarun.profile.time.time", return_value=1600):
+                        previous=Profile(c,folder)
+                        previous.start()
+                        previous.start()
+                        submit.assert_called_once()
+                        self.assertFalse(previous.first)
+                        self.assertEqual(submit.call_args.args[2]["maxTokens"],40)
+                    submit.reset_mock()
+                    c.machine.reading="warning"
+                    Profile(c,folder).start()
+                    submit.assert_not_called()
             finally:
                 c.close()
 

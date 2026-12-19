@@ -64,6 +64,13 @@ def main():
         seed = config["seed"]
         z = noise(seed,0,shape) if cursor == 1 else restore(cursor, shape)
         while cursor <= 3:
+            if cursor == 3:
+                report("select", cursor=cursor)
+                bits = json.loads(sys.stdin.buffer.readline(128))["bits"]
+                if bits == 6:
+                    report("precision", change=model.reduce_tail())
+                elif bits != 8:
+                    raise ValueError("unsupported denoiser precision")
             z = model.step(z,seed,cursor-1,progress)
             save(z)
             cursor += 1

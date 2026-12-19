@@ -7,6 +7,7 @@ See docs/video-generation.md for formats, equations, sources and limitations.
 import json
 import math
 import os
+import time
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -134,6 +135,7 @@ def norm(x, scale, shift):
 
 class Denoiser:
     def __init__(self, folder, text, shape):
+        self.reduced = set()
         self.w = mx.load(str(folder / "dit.safetensors"))
         self.shape = shape
         self.grid = (shape[2], shape[3]//2, shape[4]//2)
@@ -142,10 +144,34 @@ class Denoiser:
         self.text = self.linear(nn.gelu_approx(h), "condition_embedder.text_embedder.linear_2")
         mx.eval(self.text)
 
+    def reduce_tail(self):
+        """One-way change for the last step. This worker exits after the step."""
+        if self.reduced:
+            raise ValueError("Repeated low-bit conversion")
+        mx.eval(*self.w.values())
+        mx.synchronize()
+        mx.clear_cache()
+        before = mx.get_active_memory()
+        start = time.monotonic()
+        for i in range(7,23):
+            for projection in ("in","out"):
+                key = f"blocks.{i}.ffn.fc_{projection}"
+                names = [key+".weight"+ext for ext in ("",".scales",".biases")]
+                values = mx.quantize(mx.dequantize(*(self.w[k] for k in names),
+                                     bits=8,group_size=64), bits=6,group_size=64)
+                mx.eval(*values)
+                self.w.update(zip(names,values))
+                self.reduced.add(key)
+        mx.synchronize()
+        mx.clear_cache()
+        return dict(level=1, bits=6, baseBits=8, scope="video", layers=list(range(7,23)),
+                    layerCount=30, at=3, before=before, after=mx.get_active_memory(),
+                    elapsedMs=round((time.monotonic()-start)*1000))
+
     def linear(self, x, key):
         prefix = key + ".weight"
         y = mx.quantized_matmul(x, self.w[prefix], self.w[prefix+".scales"],
-                               self.w[prefix+".biases"], group_size=64, bits=8)
+                               self.w[prefix+".biases"], group_size=64, bits=6 if key in self.reduced else 8)
         return y + self.w[key+".bias"]
 
     def condition(self, t):

@@ -14,6 +14,13 @@ from .planner import DEFAULT_MODEL
 
 PROBE = "从一数到一百，按顺序写出每个整数和对应的中文大写，每行写一组。"
 SCHEMA = 1
+RECHECK_SECONDS = 600
+
+
+def provisional(sample, total):
+    """A busy GPU can depress a short cold-launch probe for a capable Mac."""
+    rate = sample.get("tps", 0)
+    return 0 < rate < (48 if total >= 12*GIB else 25)
 
 
 def rank(models, state, sample, disk):
@@ -48,9 +55,13 @@ def rank(models, state, sample, disk):
         reason = "保留快速响应，使用更高位宽的同尺寸权重。"
     else:
         reason = "适合日常写作和多轮问答，并为系统与语音识别留出空间。"
+    provisional_rate = provisional(sample, state["total"])
+    if normal and provisional_rate:
+        reason = "本次测速偏慢，可能受其他任务影响。建议空闲时重测。"
     extra = [key for key,ram,minimum in (("qwen3-8b-4bit",16,75),("qwen3-14b-4bit",24,130))
              if fits(key,ram,minimum)]
-    return dict(recommended=pick, reason=reason, alternatives=extra, disk=disk,
+    return dict(recommended=pick, reason=reason, provisional=provisional_rate,
+                alternatives=extra, disk=disk,
                 available=available, reserve=reserve, pressure=state["pressure"])
 
 
@@ -72,7 +83,7 @@ class Profile:
                 self.first = d.get("first") is not False
                 sample = d["sample"]
                 if all(type(sample[k]) in (int,float) and math.isfinite(sample[k]) and sample[k] > 0
-                       for k in ("tps","tokens","ms","peak")):
+                       for k in ("tps","tokens","ms","peak","time")):
                     self.sample = {k:sample[k] for k in ("tps","tokens","ms","peak","time")}
         except (OSError,ValueError,TypeError,KeyError,AttributeError):
             pass
@@ -104,7 +115,12 @@ class Profile:
     def start(self, force=False):
         c=self.control
         with c.condition:
-            if self.current or (self.sample and not force):
+            # Only recheck on the next startup. An idle app must not
+            # spontaneously load a model after the user has released it.
+            age = time.time() - self.sample.get("time", 0)
+            stale = (provisional(self.sample, c.machine.total) and
+                     (age < 0 or age >= RECHECK_SECONDS))
+            if self.current or (self.sample and not force and not stale):
                 self.show()
                 return
             state=c.snapshot()

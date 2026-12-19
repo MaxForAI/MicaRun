@@ -11,7 +11,7 @@ const scenes=[
   ["雨夜","A small red tram glides down an empty street in the rain at blue hour. Its headlights glide across the glistening cobblestones. The camera follows the tram from the side, soft city lights in the distance, cinematic night photography."],
   ["雪山","At dawn the camera gently pushes forward above a still alpine lake. The snow covered peaks of the mountains glow pink. A ribbon of fog rolls over the pines at the shore, delicate ripples move over the reflections in the water."]
 ];
-const motion={prompt:"",seed:"42",profile:"standard",task:null,clips:[],selected:0};
+const motion={prompt:"",seed:"42",profile:"standard",adaptive:true,task:null,clips:[],selected:0};
 function motionView(){
   panel(detailBar("从文字生成短片","FastMetal 1.3B QAD · 本地生成无声 MP4，16 帧 / 秒。可同时使用对话和语音。")+
     `<section class="box motionInput">
@@ -22,11 +22,14 @@ function motionView(){
        <label>种子 <input type="text" id="motionSeed" inputmode="numeric" maxlength="10" aria-label="随机种子"></label>
        <span class="spacer"></span><small id="motionCount"></small></div>
     </section>
+    <label class="tailSetting"><input type="checkbox" id="motionAdaptive">内存紧张时允许最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。</label>
     <div id="motionAction"></div><div id="motionResult"></div>
     <p class="description motionNote">${icon("lock",13)} 提示词和视频留在本机。自动让出时保留已完成的步骤，手动停止会清除进度。请在退出应用前保存成片。</p>`);
   const text=$("motionText"), seed=$("motionSeed"), profile=$("motionFormat");
   text.value=motion.prompt;
   seed.value=motion.seed;
+  $("motionAdaptive").checked=motion.adaptive;
+  $("motionAdaptive").onchange=e=>{motion.adaptive=e.target.checked;};
   text.oninput=()=>{motion.prompt=text.value;syncMotion();};
   seed.oninput=()=>{motion.seed=seed.value;syncMotion();};
   profile.onchange=()=>{motion.profile=profile.value;syncMotion();};
@@ -36,13 +39,13 @@ function motionView(){
 function motionParams(){
   const seed=Number(motion.seed);
   if(!/^\d{1,10}$/.test(motion.seed)||seed>4294967295||!motion.prompt.trim())return null;
-  return {seed,prompt:motion.prompt.trim(),profile:motion.profile};
+  return {seed,prompt:motion.prompt.trim(),profile:motion.profile,adaptive:motion.adaptive};
 }
 function syncMotion(){
   if(!$("motionAction"))return;
   const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
-  const busy=!!running(t), active=storeState.transfer;
-  for(const id of ["motionSeed","motionFormat","motionText"])$(id).disabled=busy;
+  const busy=!!running(t);
+  for(const id of ["motionSeed","motionFormat","motionText","motionAdaptive"])$(id).disabled=busy;
   document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
   $("motionCount").textContent=motion.prompt.length+" / 1200";
   if(!has && m){
@@ -71,7 +74,7 @@ function showClip(){
       <div class="motionDetails">
         <strong>${t.width} × ${t.height} · ${t.duration.toFixed(1)} 秒</strong>
         <p>${t.frames} 帧 · 种子 ${t.seed} · 用时 ${(t.elapsedMs/1000).toFixed(1)} 秒${t.resumed?" · 已恢复 "+t.resumed+" 次":""}</p>
-        <p>MLX 峰值 ${mb(Math.max(...t.peaks))}</p>
+        <p>MLX 峰值 ${mb(Math.max(...t.peaks))} · ${t.finalBits===6?"末步局部 6 位":"去噪 8 位"}</p>
         <div class="row">${button("saveMovie","保存 MP4","download","control")}${button("reuseMovie","复用设置","","flat",running(motion.task)?"disabled":"")}</div>
       </div>
     </div>`+
@@ -83,7 +86,8 @@ function motionEvent(t,e){
     const offset=[0,.1,.25,.4,.55,.96,1];
     const pos=e.total?e.current/e.total:0;
     t.fraction=offset[e.cursor]+(offset[e.cursor+1]-offset[e.cursor])*pos;
-    if(e.current&&e.total)t.label+=" · "+Math.floor(100*pos)+"%";
+    if(e.precision)t.tailBits=e.precision.bits;
+    if(e.current&&e.total)t.label+=(t.tailBits===6&&e.cursor===3?" · 局部 6 位":"")+" · "+Math.floor(100*pos)+"%";
   }
   if(e.event==="done"){
     motion.clips.unshift(t);
@@ -107,7 +111,7 @@ const motionActions={
   saveMovie:()=>post("export",{id:motion.clips[motion.selected].id}),
   lastMovie:b=>{motion.selected=Number(b.dataset.i);showClip();},
   reuseMovie:()=>{
-    const {prompt,seed,profile}=motion.clips[motion.selected].params;
-    Object.assign(motion,{prompt,seed:String(seed),profile});motionView();
+    const {prompt,seed,profile,adaptive}=motion.clips[motion.selected].params;
+    Object.assign(motion,{prompt,seed:String(seed),profile,adaptive});motionView();
   }
 };

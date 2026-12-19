@@ -24,6 +24,7 @@ COAST = ("A cinematic aerial view of the Oregon coast at sunrise. White ocean wa
 
 def sample(bridge, name, profile, prompt, seed, interrupt=False):
     b = bridge
+    mark=len(b.events)
     b.submit(name,"generate",prompt=prompt,profile=profile,seed=seed)
     old = None
     if interrupt:
@@ -48,7 +49,13 @@ def sample(bridge, name, profile, prompt, seed, interrupt=False):
         new = b.wait(lambda e:"generate" in e.get("workers",{}))["workers"]["generate"]
         assert old != new
         print("PASS resumed in a new worker",old,new,flush=True)
-    result = b.wait(lambda e:e.get("id")==name and e["event"]=="done",timeout=1200)
+    def finished(e):
+        if e.get("id")==name:
+            if e.get("saved") or e.get("current",1)%10==0:
+                print("stage",name,e.get("label"),e.get("current",""),e.get("total",""),flush=True)
+            return e["event"]=="done"
+        return False
+    result = b.wait(finished,timeout=1200)
     rows = [e for e in b.events if e.get("id")==name]
     assert sum(e["event"]=="started" for e in rows)==1
     assert [e["cursor"] for e in rows if e.get("saved")]==[1,2,3,4,5]
@@ -60,6 +67,8 @@ def sample(bridge, name, profile, prompt, seed, interrupt=False):
     assert data[4:8]==b"ftyp" and len(data)>8192
     assert not list(path.parent.glob("motion-*"))
     details={k:v for k,v in result.items() if k not in {"event","path","preview","id","kind"}}
+    observed=[e.get("footprints",{}).get("generate") or 0 for e in b.events[mark:] if e["event"]=="state"]
+    details["largestReportedFootprint"]=max(observed,default=0)
     details["fileBytes"]=len(data)
     details["mp4SHA256"]=hashlib.sha256(data).hexdigest()
     details["profile"]=profile
@@ -82,12 +91,15 @@ def main():
     args=parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         home=Path(tmp)
-        folder=home/"support/models"/MODEL
-        folder.mkdir(parents=True)
-        for f in args.pack.iterdir():
-            if f.is_file() and not f.is_symlink():
-                os.link(f,folder/f.name)
         root=args.engine.resolve()
+        if not (root/"models"/MODEL).is_dir():
+            folder=home/"support/models"/MODEL
+            folder.mkdir(parents=True)
+            for f in args.pack.iterdir():
+                if f.is_file() and not f.is_symlink():
+                    os.link(f,folder/f.name)
+        else:
+            print("Using verified bundled video model",flush=True)
         b=Bridge(root/"python/bin/python3.13",root,home)
         try:
             initial=b.state()

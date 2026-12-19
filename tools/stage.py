@@ -29,6 +29,8 @@ def copy(src, dest):
 
 def weights(model):
     name = model["id"]
+    if model["kind"]=="generate":
+        return BUILD/"video-pack"/name
     default = BUILD / "models" / name
     if not model["bundled"]:
         # A successful developer smoke download can be reused without fetching twice.
@@ -65,8 +67,11 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--full",action="store_true",help="Full product with one small LLM")
     variant.add_argument("--offline",action="store_true",help="Preload three local text variants")
+    parser.add_argument("--with-video", action="store_true", help="Include the verified developer video cache")
     parser.add_argument("--fetch-extras", action="store_true", help="Cache the offline text variants and stop")
     args = parser.parse_args()
+    if args.with_video and not args.offline:
+        parser.error("--with-video requires --offline")
     registry = read_catalog(ROOT / "resources/catalog.json")
     if args.fetch_extras:
         from micarun.catalog import fetch_files
@@ -110,13 +115,23 @@ def main():
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
-            if not model["bundled"] and (not args.offline or model.get("optional")):
+            video = args.with_video and model["kind"]=="generate"
+            if not model["bundled"] and not video and (not args.offline or model.get("optional")):
                 continue
             src = weights(model)
             model["bundled"] = True
             dst = engine / "models" / model["id"]
             for f in model["files"]:
-                copy(src / f["name"], dst / f["name"])
+                source, target_file = src / f["name"], dst / f["name"]
+                if source.is_symlink() or not source.is_file():
+                    raise ValueError("Missing verified weight " + str(source))
+                target_file.parent.mkdir(exist_ok=True, parents=True)
+                # APFS copy-on-write clones preserve independent file identities.
+                if subprocess.run(["/bin/cp","-c",source,target_file],
+                                  stderr=subprocess.DEVNULL).returncode==0:
+                    target_file.chmod(0o644)
+                else:
+                    copy(source, target_file)
             if not valid(model, dst):
                 raise ValueError("Re-fetch invalid model " + model["id"])
         catalog = engine / "catalog.json"

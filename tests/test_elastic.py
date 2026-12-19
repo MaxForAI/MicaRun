@@ -68,6 +68,46 @@ class Precision(unittest.TestCase):
         args["available"]=6*GIB
         self.assertEqual(plan(Task("x","chat",{"model":ELASTIC_ID}),**args).action,"wait")
 
+    def test_second_turn_keeps_partial_planes_until_safe_to_restore(self):
+        models = {**MODELS, ELASTIC_ID:descriptor()}
+        p = dict(models=models, installed=list(models), preference="balanced",
+                 cap=14600*MIB, available=4000*MIB, pressure="normal", busy={},
+                 warm=ELASTIC_ID, warm_level=2, footprints={"chat":12600*MIB})
+        turn = Task("a", "chat", {"model":ELASTIC_ID}, adaptive=True)
+        d = plan(turn, **p)
+        self.assertEqual((d.action,d.level,d.amount), ("run",2,13800*MIB))
+        p["cap"]=24*GIB
+        self.assertEqual(plan(turn, **p).level, 2)
+        turn.adaptive=False
+        p["available"]=2800*MIB
+        self.assertEqual(plan(turn, **p).action, "wait")
+        p["available"]=5000*MIB
+        self.assertEqual(plan(turn, **p).level, 0)
+        self.assertEqual(plan(turn, **p).amount, 15100*MIB)
+
+    def test_p14_can_switch_from_a_smaller_worker_to_partial_shards(self):
+        models = {**MODELS, ELASTIC_ID:descriptor()}
+        opts=dict(models=models,installed=list(models),preference="balanced",
+                  cap=14600*MIB,available=14300*MIB,pressure="normal",busy={},
+                  warm="qwen3-06-4bit",footprints={"chat":840*MIB})
+        a=Task("a","chat",{"model":ELASTIC_ID},adaptive=True)
+        self.assertEqual(plan(a,**opts).action,"evict")
+        opts.update(available=15140*MIB,warm="",footprints={})
+        self.assertEqual(plan(a,**opts).level,2)
+
+    def test_warm_dense_accounts_for_precision_exactly_once(self):
+        key = "qwen3-4b-instruct"
+        opts = dict(models=MODELS,installed=list(MODELS),preference="balanced",
+                    cap=8*GIB,available=4*GIB,pressure="normal",busy={},
+                    warm=key, warm_level=2, footprints={"chat":2460*MIB})
+        a=Task("a","chat",{"model":"auto"},adaptive=True,deep=True)
+        start = MODELS[key]["estimateMiB"]*MIB
+        self.assertEqual(plan(a,**opts).amount, start-160*MIB)
+        a.deep=False
+        self.assertEqual(plan(a,**opts).amount, start-53*MIB)
+        a.adaptive=False
+        self.assertEqual(plan(a,**opts).amount, start)
+
 
 class Lifecycle(unittest.TestCase):
     def setUp(self):
@@ -113,6 +153,18 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(self.c.queue or self.c.busy)
         self.assertEqual(sum(e["event"]=="cancelled" for e in self.events),1)
         self.assertFalse(any(e["event"]=="done" for e in self.events))
+
+    def test_opt_in_pinned_models_only_on_desktop(self):
+        with self.assertRaises(RunError):
+            self.c.settings({"adjustPinned":"on"})
+        with self.c.condition:
+            self.c.installed.append("qwen3-4b-instruct")
+            self.c.settings({"adjustPinned":True})
+            params=dict(PROMPT,model="qwen3-4b-instruct")
+            self.assertTrue(self.c.submit("desktop","chat",params).adaptive)
+            self.assertFalse(self.c.submit("api","chat",params,sink=self.events.append).adaptive)
+            self.c.cancel("desktop")
+            self.c.cancel("api")
 
     def test_lock_and_preference(self):
         with self.assertRaises(RunError):

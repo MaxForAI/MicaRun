@@ -31,7 +31,20 @@ build: deps test app
 
 full: deps test full-app
 
-.PHONY: offline offline-app
+.PHONY: offline offline-app ready-app budget-test reclaim-test warm-p14
+reclaim-test:
+	$(PYTHON) -B -u tools/reclaim_all.py
+
+warm-p14:
+	$(PYTHON) -B -u tools/warm_p14.py
+
+ready-app:
+	$(PYTHON) -B tools/stage.py --offline --with-video
+	$(PYTHON) -B tools/verify.py dist/offline/MicaRun.app
+
+budget-test:
+	$(PYTHON) -B -u tools/budget_smoke.py
+
 offline: deps extras test offline-app
 offline-app:
 	$(PYTHON) -B tools/stage.py --offline

@@ -190,3 +190,10 @@ dialog p{font-size:14px;line-height:1.7;color:var(--sub);margin:13px 0 22px}
  .mac small{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.workerTable{margin:14px 0 6px;padding:0 18px}
+.workerRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:13px;padding:13px 0;align-items:center}
+.workerRow+.workerRow{border-top:1px solid var(--edge)}
+.workerRow svg{color:var(--accent)}
+.workerRow small{display:block;margin-top:3px}
+.workerRow>div:last-child{text-align:right;font-variant-numeric:tabular-nums}

@@ -7,7 +7,7 @@ from pathlib import Path
 from test_core import GIB, MIB, MODELS, Machine, SimulatedController, Simulation, Task, plan, validate
 from micarun.engines import Advance, RunError, TaskInterrupt, Yielded
 from micarun.generation import Checkpoint, packet, signature
-from micarun.motion_spec import MODEL, PROFILES, charges, stage
+from micarun.motion_spec import MODEL, PROFILES, charges, stage, final_precision
 
 
 class VideoPlan(unittest.TestCase):
@@ -37,6 +37,17 @@ class VideoPlan(unittest.TestCase):
             with self.assertRaises(RunError):
                 validate("generate",dict({"prompt":"wave"},**patch))
         self.assertNotIn("path",validate("generate",dict(prompt="wave",path="input")))
+
+    def test_video_last_step_precision(self):
+        self.assertEqual(final_precision(True,"normal",4*GIB,2*GIB),8)
+        self.assertEqual(final_precision(True,"normal",4*GIB,GIB),6)
+        self.assertEqual(final_precision(True,"normal",2*GIB,4*GIB),6)
+        self.assertEqual(final_precision(True,"normal",512*MIB,GIB),8)
+        self.assertEqual(final_precision(False,"normal",GIB,GIB),8)
+        self.assertEqual(final_precision(True,"unknown",GIB,GIB),8)
+        self.assertEqual(final_precision(True,"normal",None,GIB),8)
+        with self.assertRaises(RunError):
+            validate("generate",dict(prompt="a",adaptive=1))
 
     def test_ack_and_integrity(self):
         job=Task("motion","generate",{})

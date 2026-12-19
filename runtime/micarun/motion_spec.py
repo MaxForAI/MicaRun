@@ -22,7 +22,19 @@ def validate_motion(args):
         raise RunError("随机种子应是 0 至 4294967295 之间的整数。")
     if not isinstance(profile,str) or profile not in PROFILES or args.get("model",MODEL) != MODEL:
         raise RunError("视频规格或模型不受支持。")
-    return dict(model=MODEL, prompt=prompt.strip(), seed=seed, profile=profile)
+    adaptive = args.get("adaptive",True)
+    if type(adaptive) is not bool:
+        raise RunError("视频精度选择无效。")
+    return dict(model=MODEL, prompt=prompt.strip(), seed=seed, profile=profile, adaptive=adaptive)
+
+
+def final_precision(enabled, pressure, available, spare):
+    """Use six bits only at the least sensitive step with safe copy headroom."""
+    if not enabled or pressure != "normal" or available is None or available < 768*MIB:
+        return 8
+    if available < 2304*MIB or spare < 1280*MIB:
+        return 6
+    return 8
 
 
 def charges(profile):

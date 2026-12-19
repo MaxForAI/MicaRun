@@ -23,7 +23,7 @@ def verify_stream(b, result):
     return len(chunks)
 
 
-def run(python, root, home, model="auto"):
+def run(python, root, home, model="auto", output=None):
     b = Bridge(python, root, home)
     machine = Mac()
     try:
@@ -39,34 +39,48 @@ def run(python, root, home, model="auto"):
         b.wait(lambda e:e["event"]=="delta")
         s=b.state()
         pid=s["workers"]["chat"]
-        print("start", pid, s["warm"], machine.footprint(pid), s.get("precision"), s["available"], flush=True)
+        saved = dict(chip=machine.chip, model=s["warm"], pressureInjected="warning", physicalBefore=machine.footprint(pid))
+        print("start", pid, s["warm"], saved["physicalBefore"], s.get("precision"), s["available"], flush=True)
         if (s.get("precision") or {}).get("level")==2:
             first_restore=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and not e["precision"]["level"])
             print("initial restore",first_restore["precision"],flush=True)
             b.wait(lambda e:e["event"]=="delta")
+        mark = time.monotonic()
         b.send("pressure",level="warning")
         low=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and e["precision"]["level"]>0)
         b.wait(lambda e:e["event"]=="delta")
+        saved["dropSignalToNextTextMs"]=round((time.monotonic()-mark)*1000)
         s=b.state(pressure="warning")
-        print("low", s["workers"], machine.footprint(pid), low["precision"],flush=True)
+        saved.update(drop=low["precision"],physicalReduced=machine.footprint(pid))
+        print("low", s["workers"], saved["physicalReduced"], low["precision"],flush=True)
         assert s["workers"]["chat"]==pid and low["precision"]["after"]<low["precision"]["before"]
+        mark=time.monotonic()
         b.send("pressure",level="normal")
         high=b.wait(lambda e:e.get("precision") and e["event"]=="stage" and not e["precision"]["level"])
+        ack=time.monotonic()
         b.wait(lambda e:e["event"]=="delta")
+        saved.update(restoreSignalToNextTextMs=round((time.monotonic()-mark)*1000),
+                     restoreAckToNextTextMs=round((time.monotonic()-ack)*1000),
+                     restore=high["precision"],physicalRestored=machine.footprint(pid))
         s=b.state(pressure="normal")
-        print("restore", s["workers"], machine.footprint(pid), high["precision"],flush=True)
+        print("restore", s["workers"], saved["physicalRestored"], high["precision"],flush=True)
         assert s["workers"]["chat"]==pid and high["precision"]["after"]>high["precision"]["before"]
+        saved["sameProcess"]=True
         if model == ELASTIC_ID:
             b.send("cancel",id="elastic")
             b.wait(lambda e:e["event"]=="cancelled")
             check_pid_gone(pid)
+            saved["workerExited"]=True
+            if output:
+                output.write_text(json.dumps(saved,indent=2)+"\n")
             print("PASS P14 restore", flush=True)
             return
         b.send("pressure",level="critical")
         held=b.wait(lambda e:e.get("deferred") and e.get("id")=="elastic")
         check_pid_gone(pid)
-        saved=b.state(workers={},pressure="critical")
-        print("yield",held["label"],saved["activeBytes"],flush=True)
+        empty=b.state(workers={},pressure="critical")
+        print("yield",held["label"],empty["activeBytes"],flush=True)
+        saved.update(savedTokens=held["cursor"],releasedActiveBytes=empty["activeBytes"])
         b.send("pressure",level="normal")
         b.wait(lambda e:e["event"]=="delta")
         new=b.state()["workers"]["chat"]
@@ -95,6 +109,9 @@ def run(python, root, home, model="auto"):
                 expected=r["text"]
             else:
                 assert expected==r["text"],(expected,r["text"])
+        saved.update(workerExited=True,newWorkerResumed=True,completedTokens=result["tokens"],greedyMatch=True)
+        if output:
+            output.write_text(json.dumps(saved,indent=2)+"\n")
         print("PASS same PID changes, new PID resume, unchanged greedy output",flush=True)
     finally:
         b.close()
@@ -106,6 +123,7 @@ if __name__=="__main__":
     p.add_argument("--python",type=Path)
     p.add_argument("--model",default="auto")
     p.add_argument("--data",type=Path)
+    p.add_argument("--output",type=Path)
     a=p.parse_args()
     root=a.engine.resolve()
     with tempfile.TemporaryDirectory() as tmp:
@@ -118,4 +136,4 @@ if __name__=="__main__":
             for spec in descriptor()["files"]:
                 src=a.data.resolve()/"models"/ELASTIC_ID/spec["name"]
                 os.link(src,target/src.name)
-        run((a.python or root/"python/bin/python3.13").resolve(),root,home,a.model)
+        run((a.python or root/"python/bin/python3.13").resolve(),root,home,a.model,a.output)

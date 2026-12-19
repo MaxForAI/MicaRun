@@ -67,6 +67,7 @@ function go(where) {
   nav();
   $("page").innerHTML="";
   views[route]();
+  if(ready && route==="models")post("refreshProfile");
   shell();
 }
 function newChat(){
@@ -245,16 +246,18 @@ const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先
 function preferences(){
   if($("preference")) $("preference").onchange=e=>post("settings",{preference:e.target.value});
   if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value!=="off",deep:e.target.value==="deep"});
+  if($("adjustPinned")) $("adjustPinned").onchange=e=>post("settings",{adjustPinned:e.target.checked});
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
     field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
-    field("运行中动态精度","内存紧张时降低部分层的权重位宽，恢复后再升档。可能影响回答。手动固定的普通模型保持原精度。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","保守调节"],["deep","优先释放内存"],["off","保持原精度"]]))+
+    field("对话动态精度","内存紧张时调整部分层，恢复后再升档。可能影响回答。支持 4B、0.6B 8 位和 P14。0.6B 4 位仅在优先释放内存时调节。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","保守调节"],["deep","优先释放内存"],["off","保持原精度"]]))+
+    field("手动选定模型也可调节","适用于桌面端的 4B 和 0.6B。P14 始终跟随上面的设置。",'<label><input type="checkbox" id="adjustPinned" '+(state.adjustPinned?"checked":"")+'>允许调节</label>')+
     field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
-    field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音频，已保存的文件不受影响。","")+
+    field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音视频，已保存的文件不受影响。","")+
     field("MicaRun "+esc(version),(models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"多模型离线版":"完整版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
   preferences();
 }
@@ -270,6 +273,7 @@ function updateQueue(){
   const showChange=e=>{
     if(e.event==="precision"){
       const delta=e.before-e.after;
+      if(e.scope==="video")return "视频去噪第 3 步 · 16 层前馈 8 → 6 位 · 张量减少 "+mb(delta)+" · "+e.elapsedMs+" ms";
       const layers=e.scope==="experts"?"专家补偿位":e.layers.length+" 层前馈权重";
       return (e.level?layers+"降至 "+e.bits+" 位上限":"已恢复原始权重")+
         " · 张量"+(delta>0?"减少 ":"增加 ")+mb(Math.abs(delta))+" · "+e.elapsedMs+" ms";
@@ -283,8 +287,8 @@ function updateQueue(){
   $("statistics").innerHTML=`<div class="grid">
      ${stat("工作进程占用",mb(totalUsed()),"预算 "+mb(state.cap))}
      ${stat("整机可用估算",mb(state.available),pressure)}
-     ${stat("已加载文本模型",state.warm?"1":"0",state.warm?esc(modelLabel(state.warm)):"按需加载")}
-    </div>${r?`<div class="receipt">${icon("check",17)}上次释放 · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
+     ${stat("推理进程",String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+" 项任务":state.warm?"空闲，等待卸载":"按需加载")}
+    </div>${workerDetails()}${r?`<div class="receipt">${icon("check",17)}${r.cause==="idle"?"空闲自动释放":r.cause==="pressure"?"内存压力释放":"上次手动释放"} · 退出 ${r.exited} 个进程，停止前占用 ${mb(footprint(r.before))}，耗时 ${r.elapsedMs} ms</div>`:state.reason?'<p class="description">'+esc(state.reason)+'</p>':""}`;
   if(precision?.level && state.warm)$("statistics").innerHTML+='<div class="receipt">动态精度 · '+
       esc(precision.scope==="experts"?"已减载补偿位，"+precision.floorLayers.length+" 层仅用基础位":precision.layers.length+" / "+precision.layerCount+" 层前馈权重 "+precision.bits+" bit")+'</div>';
   if(state.changes?.length)$("statistics").innerHTML+='<div class="description">'+state.changes.slice(-3).reverse().map(e=>esc(showChange(e))).join("<br>")+'</div>';
@@ -292,9 +296,9 @@ function updateQueue(){
   const all = [...state.tasks.filter(t=>!own.includes(t.id)),...jobs];
   $("joblist").innerHTML=all.length?all.map(t=>{
     const live=running(t)||!!t.stage;
+    const detail=live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:"已完成",cancelled:"已取消"}[t.status]||"已结束");
     return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+"</small>",
-      esc(live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:"已完成",cancelled:"已取消"}[t.status]||"已结束"))+
-        (t.choice?" · "+esc(t.choice):"")+(t.model&&t.kind==="chat"?" · "+esc(modelLabel(t.model)):""),
+      esc(detail)+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(t.choice):"")+(t.model&&t.kind==="chat"?" · "+esc(modelLabel(t.model)):""),
       live?button("cancel","取消","x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
     }).join(""):'<div class="none">'+icon("queue",26)+'<p>还没有任务</p></div>';
 }

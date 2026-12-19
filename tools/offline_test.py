@@ -81,7 +81,8 @@ def run(engine, home, fixture, pack=None):
         assert maximum>=2
         print("PASS overlapping lanes",maximum,json.dumps(sample),"bytes",flush=True)
         b.state(tasks=[])
-        b.wait(lambda e:e["event"]=="state" and e["workers"]=={} and not e["warm"],timeout=48)
+        idle=b.wait(lambda e:e["event"]=="state" and e["workers"]=={} and not e["warm"],timeout=48)
+        assert idle["receipt"]["cause"]=="idle" and idle["receipt"]["before"]["chat"]>0
         elapsed=time.monotonic()-observed["answer"]
         assert 28 <= elapsed < 46, elapsed
         for child in seen|{pid}:

@@ -52,9 +52,10 @@ def verify(app):
     registry = read_catalog(engine / "catalog.json")
     standard = read_catalog(BASE / "resources/catalog.json")
     full = {k:dict(v,bundled=not v.get("optional",False)) for k,v in standard.items()}
-    if registry not in (standard,full):
+    video = {k:dict(v,bundled=v["bundled"] or v["kind"]=="generate") for k,v in full.items()}
+    if registry not in (standard,full,video):
         raise ValueError("Packaged catalog does not match the project registry")
-    print("Edition", "offline" if registry == full else "full")
+    print("Edition", "offline with video" if registry == video else "offline" if registry == full else "full")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
     for model in registry.values():

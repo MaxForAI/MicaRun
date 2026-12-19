@@ -8,8 +8,9 @@ import traceback
 from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import Advance, IntegrityError, RunError, Yielded
-from .motion_spec import label
-from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, plan, validate
+from .motion_spec import label, final_precision
+from .machine import MIB
+from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, plan, validate
 
 
 class Controller:
@@ -30,6 +31,7 @@ class Controller:
         self.preference = "balanced"
         self.adaptive = True
         self.deep = False
+        self.adjust_pinned = False
         self.history = deque(maxlen=12)
         self.settings(settings or {})
         self.installed = self.discover()
@@ -53,14 +55,17 @@ class Controller:
             preference = config.get("preference", self.preference)
             adaptive = config.get("adaptive", self.adaptive)
             deep = config.get("deep", self.deep)
-            if type(adaptive) is not bool or type(deep) is not bool:
+            adjust = config.get("adjustPinned", self.adjust_pinned)
+            if not all(type(flag) is bool for flag in (adaptive,deep,adjust)):
                 raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
                 raise RunError("设置无效。")
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
+            self.adjust_pinned = adjust
             self.condition.notify_all()
-            return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep}
+            return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep,
+                    "adjustPinned": self.adjust_pinned}
 
     def _read(self):
         pids = self.engines.pids()
@@ -70,7 +75,15 @@ class Controller:
             pressure = self.pressure_hint
         if pressure == "normal" and self.pressure_hint == "warning":
             pressure = self.pressure_hint
-        return pids, footprints, self.machine.available(), pressure
+        available = self.machine.available()
+        # Catch low headroom before a delayed OS notification. Never weaken
+        # a real signal, and do not treat an unavailable sample as zero.
+        if available is not None:
+            if available < 384*MIB:
+                pressure = "critical"
+            elif available < 768*MIB and pressure != "critical":
+                pressure = "warning"
+        return pids, footprints, available, pressure
 
     def _snapshot(self):
         pids, footprints, available, pressure = self._read()
@@ -81,6 +94,7 @@ class Controller:
                     warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
+                    adjustPinned=self.adjust_pinned,
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
@@ -98,7 +112,12 @@ class Controller:
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate") or bool(background), sink)
         with self.condition:
-            job.adaptive = kind=="chat" and self.adaptive and job.args.get("model") in ("auto",ELASTIC_ID)
+            if kind == "chat":
+                chosen = job.args["model"]
+                job.adaptive = self.adaptive and (chosen in ("auto",ELASTIC_ID) or
+                                (self.adjust_pinned and sink is None and chosen in DENSE))
+            if kind == "generate":
+                job.adaptive = job.args["adaptive"]
             job.deep = self.deep
             if self.paused or self.stopping:
                 raise RunError("已暂停，请先恢复接单。")
@@ -165,13 +184,30 @@ class Controller:
             with self.condition:
                 if job.cancel.is_set():
                     raise Cancelled
+                if event == "selectMotion":
+                    # The final denoising step is the only permitted change.
+                    # Keep the decision if this step needs to be replayed.
+                    _, used, available, pressure = self._read()
+                    if job.yield_requested.is_set() or pressure in ("warning","critical"):
+                        raise Yielded
+                    if not job.final_bits:
+                        occupied = sum(max(j.charge,used.get(k) or 0) for k,j in self.busy.items())
+                        if "chat" not in self.busy:
+                            occupied += used.get("chat") or 0
+                        job.final_bits = final_precision(job.adaptive,pressure,available,self.cap-occupied)
+                    return job.final_bits
                 if event == "stage":
                     job.stage = info["label"]
                     if "precision" in info:
                         change = info["precision"]
-                        self.history.append(dict(kind="chat", event="precision", model=job.args["model"],
+                        self.history.append(dict(kind=job.kind, event="precision", model=job.args["model"],
                                                  **change))
-                        job.charge = max(0, job.charge - change["before"] + change["after"])
+                        if job.kind == "chat":
+                            # The reservation may already include a warm tier.
+                            # Recompute from the base instead of counting it twice.
+                            job.charge = chat_charge(self.engines.models, job.args["model"], change["level"])
+                        else:
+                            job.charge = max(0, job.charge - change["before"] + change["after"])
                     self.condition.notify_all()
                 self._send(job, event, **info)
 
@@ -244,8 +280,16 @@ class Controller:
             if not self.paused:
                 self.reason = ("内存压力回收" if pressure in ("warning", "critical") else
                                "空闲自动释放" if engine.pid else "引擎已退出")
+            cause = "pressure" if pressure in ("warning","critical") else "idle"
+            previous_pid, previous_size, previous_free = engine.pid, footprints.get("chat"), available
             engine.unload()
             pids, footprints, available, pressure = self._read()
+            if previous_pid and not self.paused and previous_pid not in pids.values():
+                self.last_release = dict(exited=1, before={"chat":previous_size},
+                    cause=cause,
+                    availableBefore=previous_free,availableAfter=available,
+                    elapsedMs=round((time.monotonic()-now)*1000))
+                self.condition.notify_all()
         if self.releasing and not self.busy and not pids:
             before_pids, before, previous_available, start = self.release_before
             self.last_release = dict(exited=len(before_pids), before=before,
@@ -283,6 +327,7 @@ class Controller:
             decision = plan(task, models=self.engines.models, installed=self.installed,
                             preference=self.preference, cap=self.cap, available=available,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
+                            warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
                             footprints={k: v or 0 for k, v in footprints.items()})
             if decision.action == "evict":
                 engine.unload()
@@ -332,7 +377,7 @@ class Controller:
                     now = time.monotonic()
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
-                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"])
+                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"])
                     interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})

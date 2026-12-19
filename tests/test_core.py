@@ -238,6 +238,24 @@ class Scheduling(unittest.TestCase):
         self.assertIn("超时", self.until("failed", "two")["message"])
         self.assertFalse(self.c.snapshot()["workers"])
 
+    def test_low_headroom_guard_and_release_receipt(self):
+        self.backend.allow.set()
+        self.c.submit("warm","chat",PROMPT)
+        self.until("done","warm")
+        with self.c.condition:
+            self.c.machine.available=lambda: 600*MIB
+            self.c.condition.notify_all()
+            self.assertTrue(self.c.condition.wait_for(lambda:self.c.last_release is not None,2))
+            state=self.c.snapshot()
+            self.assertEqual(state["receipt"]["cause"],"pressure")
+            self.assertEqual(state["receipt"]["before"]["chat"],300*MIB)
+            self.assertFalse(state["workers"])
+            self.assertEqual(state["pressure"],"warning")
+            self.c.machine.available=lambda: 350*MIB
+            self.assertEqual(self.c.snapshot()["pressure"],"critical")
+            self.c.machine.available=lambda: None
+            self.assertEqual(self.c.snapshot()["pressure"],"normal")
+
     def test_shutdown_reaps_active(self):
         self.c.submit("one", "chat", PROMPT)
         self.until("stage", "one")
