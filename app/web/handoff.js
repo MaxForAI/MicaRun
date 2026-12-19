@@ -42,7 +42,7 @@ function handoff(text,to,source,options={}){
     const dest=options.newChat?chat:thread;
     dest.draft+=prefix+text;
     if(!options.dictate)go("chat");
-    if(route==="chat"&&chat===dest){$("input").value=dest.draft;syncComposer();$("input").focus();}
+    if(route==="chat"&&chat===dest){setDraft(dest.draft);$("input").focus();}
     return;
   }
   transferDraft={to,thread,model,prefix,source,draft,limit,key:"all", index:0};

@@ -72,6 +72,7 @@ function clearVoice(){
   post("voices",{action:"select",preset:""});
 }
 function receiveVoices(e){
+  if(voiceLoaded&&!refreshingVoices&&!e.message&&sameData(voiceBook,e))return;
   const first=!voiceLoaded,changed=e.selected!==voiceBook.selected;
   voiceLoaded=true;voiceBook=e;
   if((first||changed)&&e.selected&&voiceBy(e.selected)?.model===current("tts")){
@@ -79,10 +80,10 @@ function receiveVoices(e){
   }else if(!voiceBy(pickedVoice))pickedVoice="";
   if(apiVoice&&!voiceBy(apiVoice)?.shared)apiVoice="";
   if(e.message)toast(e.message);
-  if(route==="api"&&apiState)apiView();
+  if(route==="api"&&apiState)refreshPage();
   if(route==="tts"&&(first||e.message||!$("presetChoice")||$("presetChoice").value!==pickedVoice||refreshingVoices)){
     refreshingVoices=false;
-    speechView();
+    refreshPage();
   }
   if(route==="chat")syncTalk();
   if($("dialog").open&&$("manageVoices"))manageVoices();
@@ -137,7 +138,7 @@ function nameVoice(p){
       ${p?"":'<label class="shareOption"><input type="checkbox" id="voiceShare"> 允许本地 API 调用</label>'}
       ${dialogEnd(button("confirmVoice","保存","","primary",`data-voice="${p?.id||""}"`))}`);
   $("voiceName").focus();
-  $("voiceName").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)$("dialog").querySelector("[data-action=confirmVoice]").click();};
+  $("voiceName").onkeydown=e=>{if(submitKey(e))$("dialog").querySelector("[data-action=confirmVoice]").click();};
 }
 const savedVoiceActions={
   saveVoice:()=>nameVoice(),

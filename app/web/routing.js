@@ -84,7 +84,7 @@ function bindModels(redraw){
 }
 function refreshModelControls(){
   if(route==="generate")syncMotion();
-  if(route==="api")apiView();
+  if(route==="api")refreshPage();
   if(route==="tts"||route==="asr"||route==="video"){
     const slot=route==="video"?"videoAsr":route;
     const m=modelBy(current(slot)), box=document.querySelector(".pendingModel");

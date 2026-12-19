@@ -102,7 +102,7 @@ def main():
         executable.parent.mkdir(parents=True)
         resources = app / "Contents/Resources"
         engine = resources / "engine"
-        extras = ["-D", "UI_CHECKS", "tools/UICheck.swift", "tools/WorkspaceCheck.swift"] if args.qa else ["-O"]
+        extras = ["-D", "UI_CHECKS", "tools/UICheck.swift", "tools/WorkspaceCheck.swift","tools/InputCheck.swift"] if args.qa else ["-O"]
         run("swiftc", "-swift-version", "5", "-module-cache-path", cache, "-target",
             "arm64-apple-macosx14.0", "-F", sparkle.SDK, "-framework", "Sparkle",
             "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",

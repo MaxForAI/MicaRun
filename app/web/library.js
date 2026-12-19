@@ -42,6 +42,8 @@ function receiveStore(e){
     if(route==="generate")syncMotion();
     return;
   }
+  if(!e.result&&!e.message&&sameData(storeState.items,e.items)&&
+     sameData(storeState.partial,e.partial||{})&&sameData(storeState.transfer,e.transfer))return;
   storeState.items=e.items;
   storeState.partial=e.partial||{};
   storeState.transfer=e.transfer;
@@ -64,7 +66,7 @@ function receiveStore(e){
   if(e.message)toast(e.message);
   if(e.result==="installed"||e.result==="removed")post("refreshProfile");
   renderProfile();
-  if(route==="models")library();
+  if(route==="models")refreshPage();
   refreshModelControls();
 }
 function refreshProgress(){
@@ -202,12 +204,20 @@ function hardwareSummary(){
 function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const focus=document.activeElement?.dataset?.precision;
-  const search=document.activeElement?.id==="modelQuery"?[$("modelQuery").selectionStart,$("modelQuery").selectionEnd]:null;
-  panel(`<section class="library">
-      <div class="box controls libraryPolicy">${field("自动选择模型",policyNote(),prefs())}</div>
-      ${catalogBar()}${libraryContent()}</section>`);
-  preferences();bindCatalog();
-  if(search){$("modelQuery").focus({preventScroll:true});$("modelQuery").setSelectionRange(...search);}
+  if(!$("libraryResults")){
+    panel(`<section class="library">
+        <div class="box controls libraryPolicy"></div>
+        ${catalogBar()}<div id="libraryResults"></div></section>`);
+    bindCatalog();
+  }
+  setMarkup(document.querySelector(".libraryPolicy"),field("自动选择模型",policyNote(),prefs()));
+  preferences();
+  renderLibraryResults();
+  if(focus)$("precision-"+focus)?.focus({preventScroll:true});
+  $("page").querySelector(".scroll").scrollTop=scroll;
+}
+function renderLibraryResults(){
+  $("libraryResults").innerHTML=libraryContent();
   document.querySelectorAll("[data-plan]").forEach(select=>{
     select.onchange=()=>planned.set(select.dataset.plan,select.value);
   });
@@ -215,8 +225,6 @@ function library(){
     select.onchange=()=>changeMode(modelBy(select.dataset.precision),select);
   });
   refreshProgress();
-  if(focus)$("precision-"+focus)?.focus({preventScroll:true});
-  $("page").querySelector(".scroll").scrollTop=scroll;
 }
 function syncLibraryProgress(){
   for(const q of state.tasks.filter(j=>j.kind==="quantize")){

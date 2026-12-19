@@ -50,12 +50,12 @@ function shell(){
   const queued=n>0&&state.tasks.every(t=>!t.running);
   if ($("taskCount")) $("taskCount").textContent=n || "";
   const used=totalUsed();
-  $("machine").innerHTML=`<div class="mac">${icon("chip",17)}${esc(state.chip||"Apple Silicon")} <small>${GiB(state.total)}</small></div>
+  setMarkup($("machine"),`<div class="mac">${icon("chip",17)}${esc(state.chip||"Apple Silicon")} <small>${GiB(state.total)}</small></div>
    <div class="track"><i style="width:${Math.min(100,used/(state.cap||1)*100)}%"></i></div>
-   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":n?"运行中":state.warmVoice?"语音已就绪":state.warm?"模型已就绪":"按需加载"}<span>${mb(used)}</span></div>`;
-  $("toolbar").innerHTML=(turn||reading?button("stopReading",turn?"停止本轮":"停止朗读","stop","flat link"):"")+(route==="chat"?button("scenes","场景","models","flat")+button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
+   <div class="machine-info"><i class="dot ${stop || !ready?"idle":""}"></i>${stop?"已暂停":!ready?"连接中":queued?"排队中":n?"运行中":state.warmVoice?"语音已就绪":state.warm?"模型已就绪":"按需加载"}<span>${mb(used)}</span></div>`);
+  setMarkup($("toolbar"),(turn||reading?button("stopReading",turn?"停止本轮":"停止朗读","stop","flat link"):"")+(route==="chat"?button("scenes","场景","models","flat")+button("new","新对话","plus","flat")+'<span class="divider"></span>':"")+
       (route!=="tts"&&livePlaying(speech.task)?button("stopLive","停止播放","stop","flat")+'<span class="divider"></span>':"")+
-      button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?(state.suspended?"继续任务":"恢复接单"):"内存管理",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':"");
+      button(stop?(state.releasing?"wait":"resume"):"pause",state.releasing?"正在释放…":stop?(state.suspended?"继续任务":"恢复接单"):"内存管理",stop?"play":"pause",stop?"primary compact":"control",(!ready||state.releasing)?'disabled':""));
   $("banner").className="banner"+(lastError?" error":"");
   $("banner").textContent=lastError || (stop? (state.releasing?"正在结束受管任务并核验进程状态…":state.suspended?"已保留本次会话中的任务。继续后按需加载，下载请在模型库恢复。":"已暂停接单，推理进程已退出。恢复后会按需加载。"):"");
   if(route==="chat" && $("send")) syncComposer();
@@ -70,6 +70,7 @@ function shell(){
 }
 function go(where) {
   if ((recording||requesting) && route!==where) { toast("请先结束录音");return; }
+  clearRefresh();
   route=where;
   nav();
   $("page").innerHTML="";
@@ -92,28 +93,56 @@ function format(text){
                .replace(/`([^`\n]+)`/g,"<code>$1</code>");
   }).join("");
 }
-function chatView(){
+function syncChatModels(){
+  const menu=$("model");
   const choices=[["auto","自动选择"],...models.filter(m=>state.installed.includes(m.id)&&m.kind==="chat").map(m=>[m.id,choiceLabel(m)])];
   if(!choices.some(x=>x[0]===chat.selected)) choices.push([chat.selected,modelLabel(chat.selected)+" · 未安装"]);
   choices.push(["browse","管理更多模型…"]);
+  if(choices.length!==menu.options.length||choices.some(([id,label],i)=>menu.options[i].value!==id||menu.options[i].text!==label))
+    menu.replaceChildren(...choices.map(([id,label])=>new Option(label,id)));
+  if(menu.value!==chat.selected)menu.value=chat.selected;
+  menu.title=menu.selectedOptions[0]?.text||"对话模型";
+}
+function resizeDraft(){
+  const input=$("input");
+  if(!input||input===composing)return;
+  if(input.clientHeight===54&&input.scrollHeight<=54)return;
+  const top=input.scrollTop;
+  input.style.height="auto";
+  input.style.height=Math.min(160,Math.max(input.scrollHeight,54))+"px";
+  if(top)input.scrollTop=top;
+}
+window.addEventListener("resize",resizeDraft);
+function setDraft(text){
+  chat.draft=text;
+  $("input").value=text;
+  resizeDraft();
+  syncComposer();
+}
+function chatView(){
   $("page").innerHTML=`<div class="conversation" id="conversation"><div id="messages" class="inner"></div></div>
    <div class="composewrap inner"><div class="composer">
      <textarea id="input" rows="2" maxlength="16000" placeholder="输入消息，或点击麦克风说话…" aria-label="消息"></textarea>
-     <div class="row"><div class="model-select">${icon("models",16)}${opt("model",chat.selected,choices)}</div><div class="spacer"></div>
+     <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="对话模型"></select>${icon("chevrons",14)}</div><div class="spacer"></div>
      <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="按住说话，松开发送">按住说话</button>${button("dictate","","mic","iconbutton",'id="mic" title="录音转文字" aria-label="录音转文字"')}${button("send","","send","send",'id="send" aria-label="发送"')}</div>
    </div><div class="privacy">${icon("lock",12)}只在本机处理 · 退出应用后清空对话</div></div>`;
-  $("input").value=chat.draft;
-  $("input").oninput=()=> {chat.draft=$("input").value; syncComposer();};
-  $("input").onkeydown=e=>{
-    if (e.key==="Enter" && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
-      e.preventDefault();
-      if(!activeChat()) sendChat();
-    }
+  syncChatModels();
+  const input=$("input");
+  input.value=chat.draft;
+  resizeDraft();
+  input.addEventListener("compositionstart",syncComposer);
+  const commit=e=>{
+    if(e.isComposing||input===composing||!input.isConnected)return;
+    chat.draft=input.value;
+    resizeDraft();
+    syncComposer();
   };
-  $("model").setAttribute("aria-label","对话模型");
+  input.addEventListener("input",commit);
+  input.addEventListener("compositionend",commit);
+  input.onkeydown=e=>{if(submitKey(e)&&!activeChat())sendChat();};
   $("model").onchange=()=>{
     if($("model").value==="browse")return go("models");
-    chat.selected=$("model").value;remember("chat",chat.selected);renderProfile();syncComposer();
+    chat.selected=$("model").value;syncChatModels();remember("chat",chat.selected);renderProfile();syncComposer();
   };
   bindTalk();
   drawHistory();
@@ -154,31 +183,33 @@ function updateAnswer(t){
   syncComposer();
 }
 function syncComposer(){
-  const input=$("input"), active=activeChat(), busy=!!(recording||requesting);
-  input.style.height="auto";
-  input.style.height=Math.min(160, Math.max(input.scrollHeight,54))+"px";
-  $("send").disabled=!active && (!ready||state.paused||busy||!chat.draft.trim());
-  $("send").innerHTML=icon(active?"stop":"send",20);
-  $("send").title=active?"停止生成":"发送 ↵";
-  $("mic").classList.toggle("recording",busy);
-  $("mic").disabled=!ready || state.paused || !!requesting || holding;
-  $("mic").innerHTML=icon(busy?"stop":"mic",19);
-  $("model").disabled=!!active;
-  if($("helloModel")) $("helloModel").textContent=chat.selected==="auto"?
+  const active=activeChat(), busy=!!(recording||requesting);
+  const send=$("send"),mic=$("mic");
+  const unavailable=chat.selected!=="auto"&&!state.installed.includes(chat.selected);
+  setDisabled(send,!active&&(!ready||state.paused||busy||unavailable||composing===$("input")||!chat.draft.trim()));
+  setMarkup(send,icon(active?"stop":"send",20));
+  const label=active?"停止生成":unavailable?"模型不可用，请在菜单中重新选择":"发送";
+  if(!send.title||send.getAttribute("aria-label")!==label){
+    send.title=active||unavailable?label:"发送 ↵";
+    send.setAttribute("aria-label",label);
+  }
+  mic.classList.toggle("recording",busy);
+  setDisabled(mic,!ready||state.paused||requesting||holding);
+  setMarkup(mic,icon(busy?"stop":"mic",19));
+  const micLabel=busy?"结束录音":"录音转文字";
+  if(mic.title!==micLabel){mic.title=micLabel;mic.setAttribute("aria-label",micLabel);}
+  setDisabled($("model"),active);
+  if($("helloModel")) setText($("helloModel"),chat.selected==="auto"?
       (profile.first&&state.installed.includes(starter)?modelLabel(starter):
        state.warm&&state.preference==="balanced"&&!modelBy(state.warm)?.manualOnly?
-       modelLabel(state.warm,state.warmBits):autoLabel()):modelBy(chat.selected)?choiceLabel(modelBy(chat.selected)):chat.selected;
-  if(chat.selected!=="auto"&&!state.installed.includes(chat.selected)&&!active) {
-    $("send").disabled=true;
-    $("send").title="模型不可用，请在菜单中重新选择";
-  }
-  if(!busy) $("dictation").textContent=jobs.some(t=>t.dictate===chat && running(t))?"正在转写…":"";
+       modelLabel(state.warm,state.warmBits):autoLabel()):modelBy(chat.selected)?choiceLabel(modelBy(chat.selected)):chat.selected);
+  if(!busy&&!turn&&!reading)setText($("dictation"),jobs.some(t=>t.dictate===chat&&running(t))?"正在转写…":"");
   syncTalk();
 }
 function sendChat(){
   const a=activeChat();
   if(a){post("cancel",{id:a.id});return;}
-  if($("send").disabled)return;
+  if($("send").disabled||composing===$("input"))return;
   submitQuestion(chat.draft.trim(),false);
 }
 function submitQuestion(text,utterance){
@@ -194,7 +225,7 @@ function submitQuestion(text,utterance){
   const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected,voiceTurn:utterance},
     {greeting:profile.first,auto:chat.selected==="auto",utterance});
   chat.history.push({role:"user",text},{role:"assistant",task});
-  chat.draft="";$("input").value="";
+  setDraft("");
   drawHistory();recent();$("input").focus();
   return task;
 }
@@ -495,7 +526,7 @@ const actions={
   confirm:()=>{$("dialog").close();holding=false;cancelTurn();post("pause");},
   close:()=>$("dialog").close(),
   resume:()=>post("resume"),cancel:b=>post("cancel",{id:b.dataset.id}),
-  prompt:b=>{chat.draft=prompts[b.dataset.preset][2];$("input").value=chat.draft;syncComposer();$("input").focus();},
+  prompt:b=>{setDraft(prompts[b.dataset.preset][2]);$("input").focus();},
   dictate:()=>record("chat"),record:()=>record("asr"),
   copyReply:b=>post("copy",{text:chat.history[b.dataset.i].task.text}),
   pick:()=>post("pick",{id:key()}),transcribe:runASR,
@@ -550,37 +581,26 @@ function receive(e){
     if(!chat.history.length)chat.selected=current("chat");
     post("profile");
     // The scheduler can publish its first state before the registry arrives.
-    if(route==="chat")chatView();
-    else if(route==="models")library();
-    else if(route==="api")apiView();
-    else if(route==="generate")motionView();
-    else if(route==="settings")settingsView();
-    else if(route==="tts")speechView();
-    else if(route==="asr")transcribe();
-    else if(route==="video")videoView();
+    refreshPage();
     post("status");shell();return;
   }
   if(type==="state"){
-    const modesChanged=JSON.stringify(state.precisionLibrary)!==JSON.stringify(e.precisionLibrary) || state.adaptive!==e.adaptive;
+    const modesChanged=!sameData(state.precisionLibrary,e.precisionLibrary) || state.adaptive!==e.adaptive;
     const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve;
-    const changed=state.paused!==e.paused || state.installed.join()!==e.installed.join();
+    const changed=state.paused!==e.paused || state.installed.length!==e.installed.length||state.installed.some(id=>!e.installed.includes(id));
     const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat","tts"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
     if(waitingIdle&&e.receipt?.cause==="idleOnly"){waitingIdle=false;toast("已退出 "+e.receipt.exited+" 个闲置进程 · 详见运行状态");}
     if(!state.paused&&reading)pumpSpeech();
-    if((changed||modesChanged) && route==="chat"&&!holding)chatView();
-    if(policyChanged&&route==="settings")settingsView();
-    if((changed||modesChanged) && route==="asr")transcribe();
     if(route==="models"){
-      if(changed||modelChanged||policyChanged)library();
+      if(changed||modelChanged||policyChanged)refreshPage();
       syncLibraryProgress();
-    }
-    if(changed && route==="api")apiView();
-    if((changed||modesChanged) && route==="video")videoView();
-    if((changed||modesChanged) && route==="generate")motionView();
-    if(changed && route==="tts")speechView();
+    }else if(route==="settings"){
+      if(policyChanged)refreshPage();
+    }else if((changed&&["api","tts"].includes(route))||
+             ((changed||modesChanged)&&["chat","asr","video","generate"].includes(route)))refreshPage();
     shell();return;
   }
   if(type==="fatal"){lastError=e.message;ready=false;shell();return;}
@@ -670,7 +690,7 @@ function receive(e){
   if(task.kind==="generate")motionEvent(task,e);
   if(task.kind==="chat")updateAnswer(task);
   if(route==="tts"&&task===speech.task)syncSpeech();
-  if(route==="asr"&&task===recognition.task)transcribe();
+  if(route==="asr"&&task===recognition.task)refreshPage();
   if(route==="chat"&&task.dictate)syncComposer();
   if(route==="queue")updateQueue();
 }

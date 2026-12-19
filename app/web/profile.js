@@ -29,11 +29,11 @@ function deviceCard(compact=false){
 }
 function renderProfile(){
   const card=$("recommend");
-  if(card)card.innerHTML=profile.first&&chat.selected==="auto"?deviceCard(true):"";
+  if(card)setMarkup(card,profile.first&&chat.selected==="auto"?deviceCard(true):"");
 }
 function receiveProfile(e){
   profile=e;
-  if(route==="models")library();
+  if(route==="models")refreshPage();
   if(route==="chat"){renderProfile();syncComposer();}
 }
 const profileActions={

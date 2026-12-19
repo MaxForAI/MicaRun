@@ -44,13 +44,13 @@ function bindCatalog(){
   $("vendor").setAttribute("aria-label","模型厂商");
   $("kind").setAttribute("aria-label","模型用途");
   $("support").setAttribute("aria-label","支持状态");
-  const refresh=()=>{library();$("page").querySelector(".scroll").scrollTop=0;};
+  const refresh=()=>{renderLibraryResults();$("page").querySelector(".scroll").scrollTop=0;};
   function search(e){
-    if(e.isComposing)return;
+    if(e.isComposing||composing===input||input.value===libraryFilters.query)return;
     libraryFilters.query=input.value;refresh();
   }
   input.oninput=search;
-  input.oncompositionend=search;
+  input.addEventListener("compositionend",search);
   for(const name of ["vendor","kind","support"])$(name).onchange=e=>{libraryFilters[name]=e.target.value;refresh();};
 }
 function libraryContent(){
@@ -163,7 +163,13 @@ const directoryActions={
   startProvider:b=>modelDialog(b.dataset.id,false),
   sceneDownload:b=>modelDialog(b.dataset.id,false),
   useProvider:b=>{$("dialog").close();const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
-  resetFilters:()=>{for(const k of Object.keys(libraryFilters))libraryFilters[k]="";library();},
+  resetFilters:()=>{
+    for(const k of Object.keys(libraryFilters)){
+      libraryFilters[k]="";
+      $(k==="query"?"modelQuery":k).value="";
+    }
+    renderLibraryResults();
+  },
   applyScene:()=>{
     if(Object.values(scenePicks).some(id=>!usable(id)))return sceneDialog();
     if(scenePicks.tts&&current("tts")!==scenePicks.tts){stopReading();clearVoice();}

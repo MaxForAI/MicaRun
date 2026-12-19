@@ -113,7 +113,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Long neural speech checks run muted and should not take focus
         // from a real desktop session.
-        if check != nil && ProcessInfo.processInfo.environment["MICARUN_TEST_STREAM"] == "1" {
+        if check != nil && (ProcessInfo.processInfo.environment["MICARUN_TEST_STREAM"] == "1" ||
+                            ProcessInfo.processInfo.environment["MICARUN_TEST_INPUT"] == "1") {
             window.orderBack(nil)
         } else {
             window.makeKeyAndOrderFront(nil)

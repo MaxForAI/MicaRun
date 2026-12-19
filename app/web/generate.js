@@ -50,8 +50,8 @@ function syncMotion(){
   const motionModel=current("generate");
   const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
   const busy=!!running(t);
-  for(const id of ["generateModel","motionSeed","motionFormat","motionText","motionAdaptive"])$(id).disabled=busy;
-  if((packInfo(motionModel).mode||"auto")!=="auto")$("motionAdaptive").disabled=true;
+  for(const id of ["generateModel","motionSeed","motionFormat","motionText"])setDisabled($(id),busy);
+  setDisabled($("motionAdaptive"),busy||(packInfo(motionModel).mode||"auto")!=="auto");
   document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
   $("motionCount").textContent=motion.prompt.length+" / 1200";
   if(!has && m){

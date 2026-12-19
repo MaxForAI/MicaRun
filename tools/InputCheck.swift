@@ -1,0 +1,147 @@
+// Compiled only for the isolated UI_CHECKS app. No global key events, input
+// source changes, microphone access or accessibility privileges.
+import AppKit
+import WebKit
+
+@MainActor
+private final class PopupMonitor: NSObject {
+    private var menu: NSMenu?
+    private var began: Date?
+    private(set) var duration: TimeInterval = 0
+    private(set) var closedByTest = false
+    override init() {
+        super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(opened), name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(self, selector: #selector(closed), name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+    @objc private func opened(_ note: Notification) {
+        guard menu == nil, let popup = note.object as? NSMenu else { return }
+        began = Date()
+        menu = popup
+    }
+    @objc private func closed(_ note: Notification) {
+        guard let popup = note.object as? NSMenu, popup === menu, let began else { return }
+        duration = Date().timeIntervalSince(began)
+        menu = nil
+    }
+    @objc func finish() {
+        closedByTest = menu != nil
+        menu?.cancelTracking()
+    }
+}
+
+extension UICheck {
+    private func checkMenu(_ id: String, seconds: Double, change: String = "") async throws {
+        try await perform("""
+            window.picker=$('\(id)');picker.scrollIntoView({block:'center'});
+            window.originalChoice=picker.value;
+            """)
+        let raw = try await view.evaluateJavaScript("(()=>{const b=picker.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()")
+        guard let position=raw as? [CGFloat], let window=view.window else { throw CocoaError(.coderInvalidValue) }
+        let point=view.convert(NSPoint(x:position[0],y:position[1]),to:nil)
+        let monitor=PopupMonitor()
+        let timer=Timer(timeInterval:seconds,target:monitor,selector:#selector(PopupMonitor.finish),userInfo:nil,repeats:false)
+        RunLoop.main.add(timer,forMode:.common)
+        defer { timer.invalidate() }
+        _=try await js("""
+            for(let n=0;n<8;n++)setTimeout(()=>post('status'),150+70*n);
+            setTimeout(()=>{\(change)},320)
+            """)
+        for event in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+            guard let mouse=NSEvent.mouseEvent(with:event,location:point,modifierFlags:[],
+                timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,
+                context:nil,eventNumber:1,clickCount:1,pressure:1) else { throw CocoaError(.coderInvalidValue) }
+            if event == .leftMouseDown { view.mouseDown(with:mouse) } else { view.mouseUp(with:mouse) }
+        }
+        try await sleep(Int(seconds*1000)+480)
+        print("Native menu",id,"duration",monitor.duration,"dismissed by test",monitor.closedByTest)
+        guard monitor.closedByTest && monitor.duration>seconds-0.35 else {
+            throw NSError(domain:"Input",code:1,userInfo:[NSLocalizedDescriptionKey:"Popup closed early: \(id)"])
+        }
+        try await expect("!pagePending && !menuOpen() && $('\(id)')?.value===originalChoice")
+        if change.isEmpty { try await expect("picker===$('\(id)')") }
+    }
+
+    func checkInput() async throws {
+        try await expect("!profile.current && voiceLoaded && profile.sample?.tps>0",tries:170)
+        _=view.window?.makeFirstResponder(view)
+        try await perform("""
+            go('chat');
+            window.editor=$('input');window.initialSelect=$('model');
+            window.interrupted=0;window.sizes=0;window.prevJobs=jobs.length;
+            editor.addEventListener('blur',()=>interrupted++);
+            window.watchSizes=new MutationObserver(rows=>sizes+=rows.length);
+            watchSizes.observe(editor,{attributes:true,attributeFilter:['style']});
+            window.enter=(el,extra={})=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...extra}));
+            window.reordered=()=>Object.fromEntries(Object.entries(state.precisionLibrary).reverse()
+              .map(([k,v])=>[k,Object.fromEntries(Object.entries(v).reverse())]));
+            """)
+        try await expect("document.activeElement===editor&&sameData(reordered(),state.precisionLibrary)&&!sameData([1,2],[2,1])")
+        guard let client=view.inputContext?.client ?? (view as AnyObject as? NSTextInputClient) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let range=NSRange(location:NSNotFound,length:0)
+        func mark(_ text:String) {
+            client.setMarkedText(text,selectedRange:NSRange(location:text.utf16.count,length:0),replacementRange:range)
+        }
+        mark("ni")
+        try await expect("editor.value==='ni' && composing===editor && !chat.draft && $('send').disabled")
+        try await perform("""
+            enter(editor);enter(editor,{isComposing:true});$('send').click();
+            for(let i=0;i<24;i++)post('status');
+            mica.receive({...state,precisionLibrary:reordered()});
+            mica.receive({...state,adaptive:!state.adaptive});
+            mica.receive({...state,adaptive:!state.adaptive});
+            """)
+        try await sleep(3250)
+        try await expect("$('input')===editor && $('model')===initialSelect && !interrupted && !sizes && composing===editor && jobs.length===prevJobs")
+        mark("nihao")
+        try await expect("editor.value==='nihao' && !chat.draft")
+        client.insertText("你好",replacementRange:range)
+        try await expect("editor.value==='你好' && chat.draft==='你好' && !composing && !pagePending && !$('send').disabled && !interrupted")
+        try await perform("""
+            watchSizes.disconnect();
+            editor.setSelectionRange(1,1);
+            const library=reordered();library[starter]={...library[starter],mode:'4'};
+            mica.receive({...state,precisionLibrary:library});
+            """)
+        try await expect("editor===$('input')&&editor.selectionStart===1&&editor.selectionEnd===1&&!interrupted&&Array.from(initialSelect.options).some(o=>o.value===starter&&o.text.includes('4 位'))",tries:2)
+        mark("zhong")
+        try await expect("composing===editor && editor.value==='你zhong好'")
+        client.insertText("中",replacementRange:range)
+        try await expect("chat.draft==='你中好' && editor.value===chat.draft && editor.selectionStart===2")
+        try await perform("""
+            window.shift=enter(editor,{shiftKey:true});
+            editor.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+            editor.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+            enter(editor);
+            """)
+        try await expect("shift && jobs.length===prevJobs && chat.draft==='你中好' && !interrupted")
+        try await perform("enter(editor)")
+        try await expect("chat.history[0]?.text==='你中好' && jobs.length===prevJobs+1 && !editor.value")
+        try await expect("!activeChat()&&!$('model').disabled",tries:170)
+        try await checkMenu("model",seconds:4.1,change:"mica.receive({...state,adaptive:!state.adaptive});")
+        try await perform("go('models');$('modelQuery').focus();window.searchBox=$('modelQuery')")
+        mark("tongyi")
+        try await expect("composing===searchBox")
+        try await perform("post('status');post('refreshProfile')")
+        try await expect("searchBox===$('modelQuery') && searchBox.value==='tongyi' && !libraryFilters.query")
+        client.insertText("通义",replacementRange:range)
+        try await expect("libraryFilters.query==='通义' && $('modelQuery').value==='通义' && !pagePending")
+        try await perform("actions.resetFilters()")
+        try await checkMenu("precision-"+(try await js("return starter")),seconds:1.45,change:"post('refreshProfile')")
+        for (route,id) in [("asr","asrModel"),("tts","ttsModel"),("video","videoModel"),("generate","generateModel"),("api","api-chatModel"),("settings","idle")] {
+            try await perform("go('\(route)')")
+            try await checkMenu(id,seconds:1.25)
+        }
+        try await perform("go('tts');$('script').focus();window.manuscript=$('script')")
+        mark("zaijian")
+        try await expect("composing===manuscript")
+        try await perform("post('status');mica.receive({...state,paused:true});mica.receive({...state,paused:false})")
+        try await expect("$('script')===manuscript && composing===manuscript")
+        client.insertText("再见",replacementRange:range)
+        try await expect("speech.text==='再见' && $('script').value==='再见' && !pagePending")
+        print("PASS native marked text, middle insertion, Return, draft, search and 8 pop-ups")
+    }
+}

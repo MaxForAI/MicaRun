@@ -131,7 +131,7 @@ function movieEvent(t,e){
   if(t!==film.task&&t!==film.voice)return;
   if(e.event==="videoInfo"){
     t.info=e;
-    if(route==="video")videoView();
+    if(route==="video")refreshPage();
   }
   if(e.event==="frame"&&e.index===t.frames.length){
     t.frames.push(e);
@@ -141,7 +141,7 @@ function movieEvent(t,e){
     film.voice=submit("asr",{model:t.asrId,file:t.id,language:"auto",simplified:true},{fromVideo:true},true);
   }
   if(route==="video"){
-    if(["done","cancelled","failed"].includes(e.event))videoView();
+    if(["done","cancelled","failed"].includes(e.event))refreshPage();
     else movieStats();
   }
 }

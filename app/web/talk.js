@@ -7,15 +7,16 @@ function syncTalk(){
   const b=$("pushTalk");
   if(b){
     const busy=!!(recording||requesting);
-    b.disabled=!ready||state.paused||(!holding&&busy);
+    setDisabled(b,!ready||state.paused||(!holding&&busy));
     b.classList.toggle("holding",holding);
-    b.setAttribute("aria-pressed",String(holding));
-    b.textContent=holding?"松开发送":turn||reading?"按住插话":"按住说话";
-    b.title="松开自动发送并朗读 · "+currentVoiceName()+" · 按 Esc 停止";
+    if(b.getAttribute("aria-pressed")!==String(holding))b.setAttribute("aria-pressed",String(holding));
+    setText(b,holding?"松开发送":turn||reading?"按住插话":"按住说话");
+    const title="松开自动发送并朗读 · "+currentVoiceName()+" · 按 Esc 停止";
+    if(b.title!==title)b.title=title;
     if(!busy&&(turn||reading)){
       const t=turn?.asr, pending=state.tasks.find(j=>j.id===(running(t)?t?.id:turn?.answer?.id));
       const phase=running(t)?"转写中":reading?.task?"朗读中":turn?"回答中":"准备朗读";
-      $("dictation").textContent=pending&&!pending.running&&pending.stage||phase;
+      setText($("dictation"),pending&&!pending.running&&pending.stage||phase);
     }
   }
   if(!reading&&$("voiceHint")?.textContent.startsWith("正在试听"))$("voiceHint").textContent="选择喜欢的音色，保存后也能在对话里使用。";
@@ -72,7 +73,7 @@ function bindTalk(){
 }
 window.addEventListener("blur",()=>releaseTalk(true));
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape"&&!$("dialog").open&&(turn||reading)){
+  if(e.key==="Escape"&&!inIME(e)&&e.target!==justCommitted&&!menuOpen()&&!$("dialog").open&&(turn||reading)){
     e.preventDefault();if(holding)releaseTalk(true);else cancelTurn();
   }
 });

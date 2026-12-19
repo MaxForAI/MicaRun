@@ -5,8 +5,9 @@ const endpoints={
   video:["视频分析","videos/analysis"],generate:["视频生成","videos/generations"]
 };
 function receiveAPI(e){
+  if(sameData(apiState,e))return;
   apiState=e;
-  if(route==="api")apiView();
+  if(route==="api")refreshPage();
 }
 function apiExample(){
   const model=current(apiTab,true),path=endpoints[apiTab][1];

@@ -19,6 +19,10 @@ update-catalog-test:
 update-test: update-catalog-test
 	$(PYTHON) -B -u tools/update_test.py
 
+.PHONY: input-ui-test
+input-ui-test:
+	MICARUN_TEST_INPUT=1 $(MAKE) ui-test FULL=1
+
 update-ui-test:
 	MICARUN_TEST_UPDATES=1 $(MAKE) ui-test FULL=1 UI_START=--updates
 
