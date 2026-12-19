@@ -30,6 +30,45 @@ CASES = {
 }
 
 
+# An additional, fixed-format sanity suite. Each task exercises the same
+# instruction in both languages. Record the raw answer on every failure.
+CHECKS = (
+    ("arithmetic","6 个盒子各有 15 枚硬币，取走 17 枚后还剩多少？只输出整数。",
+     "Six boxes contain 15 coins each. After 17 coins are removed, how many are left? Return only the integer.","73"),
+    ("time","从 23:48 开始录音，37 分钟后结束。只输出结束时间 HH:MM。",
+     "A recording starts at 23:48 and lasts 37 minutes. Return only the end time in HH:MM.","00:25"),
+    ("state","进度记录为 草稿 → 已批准 → 已撤销。若最后一条是撤销，输出 X，否则输出 Y。只输出一个字母。",
+     "Log: drafted, approved, revoked. If the final entry is revoked, output X, otherwise Y. Output one letter only.","X"),
+    ("filter","取出 13, 6, -5, 8, -2, 12 中的正偶数，升序。只用英文逗号分隔，不要空格。",
+     "Take the positive even numbers in 13, 6, -5, 8, -2, 12. Return ascending values separated by commas without spaces.","6,8,12"),
+    ("order","A 在 B 之后，C 在 A 之前但在 B 之后。按时间从早到晚只输出三个连续的大写字母。",
+     "A comes after B. C comes before A but after B. Output only the three uppercase letters in chronological order, no spaces.","BCA"),
+    ("lookup","北区旧代码 N05，新代码 N17。南区旧代码 S98，新代码 S12。仅返回南区的旧代码。",
+     "North previously used N05, now N17. South previously used S98, now S12. Return only the previous South code.","S98"),
+    ("code","Python 表达式 sum(range(2, 11, 3)) 的值是多少？只输出整数。",
+     "Evaluate the Python expression sum(range(2, 11, 3)). Output only the integer.","15"),
+    ("units","一个文件大小为 1.5 GiB，删去 512 MiB 后还剩多少 MiB？只输出整数。",
+     "A 1.5 GiB file is shortened by 512 MiB. How many MiB remain? Output only the integer.","1024"),
+)
+
+
+def strict_checks(b,name,bits):
+    results={}
+    for column,language in enumerate(("zh","en"),1):
+        cases=[]
+        for task in CHECKS:
+            ident=f"check{bits}{language}{task[0]}"
+            ask(b,ident,task[column],32,name)
+            reply=b.done(ident)
+            assert reply["bits"]==bits and reply["model"]==name and not reply["resumed"]
+            cases.append(dict(test=task[0],expected=task[-1],text=reply["text"],
+                              passed=reply["text"].strip()==task[-1],finish=reply["finish"]))
+        passed=sum(c["passed"] for c in cases)
+        print("exact",bits,language,passed,"/",len(cases),flush=True)
+        results[language]=dict(passed=passed,total=len(cases),cases=cases)
+    return results
+
+
 def release(b):
     b.send("pause")
     b.wait(lambda e:e["event"]=="released")
@@ -38,7 +77,7 @@ def release(b):
     b.state(paused=False)
 
 
-def measure(b,machine,name,bits):
+def measure(b,machine,name,bits,checks):
     state=b.state()
     assert not state["workers"]
     rows=[]
@@ -66,9 +105,12 @@ def measure(b,machine,name,bits):
     summary["peakMLX"]=max(r["peakBytes"] for r in rows)
     summary["coldMs"]=rows[0]["visibleMs"]
     print("summary",name,bits,summary,flush=True)
+    result=dict(bits=bits,summary=summary,samples=rows)
+    if checks:
+        result["checks"]=strict_checks(b,name,bits)
     release(b)
     check_pid_gone(pid)
-    return dict(bits=bits,summary=summary,samples=rows)
+    return result
 
 
 def similarity(root,folder,expected,reference,source):
@@ -93,7 +135,7 @@ def similarity(root,folder,expected,reference,source):
     return metrics
 
 
-def collect(b,source,folder,home,result,save,root,paired):
+def collect(b,source,folder,home,result,save,root,paired,checks):
     machine=Mac()
     name,native=source["id"],source["bits"]
     state=b.state()
@@ -109,7 +151,7 @@ def collect(b,source,folder,home,result,save,root,paired):
     else:
         select(b,name,native)
     assert name in state["installed"]
-    result["measurements"].append(measure(b,machine,name,native))
+    result["measurements"].append(measure(b,machine,name,native,checks))
     reference={}
     if paired:
         path=(root if source["bundled"] else home/"support")/"models"/name
@@ -131,7 +173,7 @@ def collect(b,source,folder,home,result,save,root,paired):
         save()
         assert b.state()["precisionLibrary"][name]["mode"]=="auto"
         select(b,name,bits)
-        result["measurements"].append(measure(b,machine,name,bits))
+        result["measurements"].append(measure(b,machine,name,bits,checks))
         if paired:
             bank=PrecisionBank(home/"support",{name:source})
             result["measurements"][-1]["paired"]=similarity(
@@ -167,6 +209,7 @@ def main():
     parser.add_argument("output",type=Path)
     parser.add_argument("--engine",type=Path,default=DEFAULT)
     parser.add_argument("--paired",action="store_true")
+    parser.add_argument("--checks",action="store_true",help="Run 8 strict short answers per language")
     args=parser.parse_args()
     root=args.engine.resolve()
     source=read_catalog(root/"catalog.json")[args.folder.name]
@@ -179,7 +222,7 @@ def main():
         home=Path(directory)
         b=Bridge(root/"python/bin/python3.13",root,home)
         try:
-            collect(b,source,args.folder.resolve(),home,result,save,root,args.paired)
+            collect(b,source,args.folder.resolve(),home,result,save,root,args.paired,args.checks)
         finally:
             b.close()
 

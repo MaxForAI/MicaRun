@@ -7,7 +7,10 @@ UI_VARIANT := full/
 endif
 .NOTPARALLEL:
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
-.PHONY: elastic-test video-model generation-test offline-five ui-video precision-test
+.PHONY: elastic-test video-model generation-test offline-five ui-video ui-nine precision-test precision-kernel
+
+precision-kernel:
+	.build/portable/bin/python3.13 -I -B -u tools/check_precision_kernel.py
 
 precision-test:
 	$(PYTHON) -B -u tools/precision_smoke.py
@@ -21,6 +24,9 @@ generation-test:
 
 offline-five:
 	$(PYTHON) -B -u tools/offline_test.py --pack "$(VIDEO_PACK)"
+
+ui-nine:
+	MICARUN_TEST_NINE="$(CURDIR)/.build/precision-sources/qwen35-9b-8bit" $(MAKE) ui-test FULL=1
 
 ui-video:
 	MICARUN_TEST_MOTION="$(VIDEO_PACK)" $(MAKE) ui-test FULL=1

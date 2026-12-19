@@ -75,6 +75,7 @@ function modeTitle(m,mode){
   if(mode==="auto")return "Auto · 自动";
   const title=bitsLabel(m,mode);
   if(info.damaged.includes(mode))return title+" · 需检查";
+  if(mode==="3")return title+(info.versions[mode]?" · 实验":" · 实验…");
   if(info.versions[mode])return title+" · 本地";
   if(info.estimates[mode])return title+" · 生成…";
   if(m.localOnly||m.kind==="generate")return title;
@@ -208,13 +209,28 @@ function modal(content){
 function dialogEnd(confirm,close="取消"){
   return `<div class="row dialogEnd"><div class="spacer"></div>${button("close",close)}${confirm}</div>`;
 }
+function reservationRow(m,bits,automatic=false){
+  const charges=packInfo(m.id).reservations;
+  const amount=charges?.[bits];
+  if(!amount)return "";
+  const range=automatic&&amount!==charges[m.bits]?` – ${mb(charges[m.bits])}`:"";
+  const voice=m.kind==="chat"?(modelBy("whisper-base")?.estimateMiB||0)*1048576:0;
+  const insufficient=state.cap && amount+voice>state.cap;
+  return `<div title="用于任务调度的估算值，实际占用请查看运行状态">推理内存预算<span>约 ${mb(amount)}${range}</span></div>`+
+    (insufficient?`<div><small class="danger">当前档位超出本机预算，建议选择更小的模型或更低精度。</small></div>`:"");
+}
+function riskMessage(m,bits){
+  if(m.kind==="asr")return "低精度可能影响嘈杂环境下的识别准确率。";
+  if(Number(bits)!==3)return "再次量化可能影响回答质量。";
+  return m.id.startsWith("qwen3-06")?"0.6B 降到 3 位后容易答错或重复，建议保留 4 位或更高精度。":
+    "3 位为实验选项，可能出现答非所问、中英混答或重复。";
+}
 function quantDialog(m,v){
   const info=packInfo(m.id),voice=m.kind==="asr";
-  const risk=v==="3"?"3 位可能明显降低回答质量，尤其是小模型。":
-    voice?"低精度可能影响嘈杂环境下的识别准确率。":"重复量化会损失部分细节，回答可能变化。";
+  const risk=riskMessage(m,v);
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${esc(m.title)}</small><h3>生成 ${esc(bitsLabel(m,v))}${voice?" ":""}副本</h3></div></div>
     <div class="quantSummary"><div>源文件<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>
-      <div>预计新增空间<span>约 ${mb(info.estimates[v])}</span></div></div>
+      <div>新增磁盘空间<span>约 ${mb(info.estimates[v])}</span></div>${reservationRow(m,v)}</div>
     <p>在本机转换，原文件会保留。${risk}</p>
     <label class="autoOption"><input type="checkbox" id="useAuto">生成后交给 Auto 按需使用</label>
     ${dialogEnd(button("createPrecision","生成并使用","","primary",'data-id="'+m.id+'" data-bits="'+v+'"'))}`);
@@ -227,8 +243,9 @@ function infoDialog(m){
   const note=m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
     m.kind==="generate"?"Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。":
     m.kind==="asr"?"可从内置权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
-    "Auto 根据内存选用已有版本，均衡模式会尽量保留 4 位或更高精度。"+(["qwen3-06-4bit","qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?
-    "使用源权重时，还可动态调整部分前馈层。":"")+"固定精度会保持所选版本。";
+    "Auto 按内存选用已有版本。"+(m.id==="qwen3-06-4bit"?"均衡模式会尽量保持 4 位。":
+    ["qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?"使用源文件时可动态调整部分前馈层。":"")+
+    "内存持续紧张时可换用已生成的轻量副本，回答会短暂停顿。手动选择后将固定精度。";
   const attr=`data-id="${m.id}"`;
   const busy=state.tasks.some(t=>t.kind==="quantize"&&t.model===m.id);
   const entries=Object.entries(info.estimates).reverse().map(([bits,size])=>{
@@ -281,9 +298,10 @@ function refreshInstall(m){
   const sourceLabel=m.localOnly?"导入文件":"源文件";
   const summary=`<div>${sourceLabel}<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>`+
     (target?`<div>本地副本<span>${esc(bitsLabel(m,target))} · 约 ${mb(size)}</span></div>
-        <div>预计占用<span>约 ${mb(size+m.bytes)}</span></div>`:"");
+        <div>磁盘合计<span>约 ${mb(size+m.bytes)}</span></div>`:"")+
+    reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),p.mode==="auto");
   $("installSizes").innerHTML=summary;
-  const risk=target===3?"3 位可能明显影响回答质量，尤其是小模型。":"再次量化可能影响回答质量。";
+  const risk=riskMessage(m,target);
   const format=m.id==="qwen35-9b-8bit"?"当前仅用于文本对话。":"";
   const note=target?`校验后在本机生成 ${target} 位副本，保留源文件。${risk}`:
     m.localOnly?"仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。":

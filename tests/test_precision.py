@@ -189,6 +189,21 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=8).action,"evict")
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=4).action,"run")
 
+    def test_disk_and_memory_are_distinct_and_match_admission(self):
+        from micarun.precision import reservations
+        model=MODELS[NINE]
+        charges=reservations(model)
+        self.assertEqual(charges["8"],self.decide().amount)
+        self.assertGreater(charges["4"],model["precisionBytes"]["4"])
+        self.assertGreater(charges["8"],charges["6"])
+        self.assertGreater(charges["6"],charges["4"])
+        self.assertGreater(charges["4"],charges["3"])
+        from micarun.planner import variant_cost
+        task=Task("budget","chat",dict(model=NINE),variants={(NINE,4):model["precisionBytes"]["4"]})
+        self.assertEqual(charges["4"],variant_cost(task,model,4))
+        self.assertEqual(reservations(descriptor()),{})
+        self.assertEqual(reservations(MODELS[VIDEO]),{})
+
     def test_balanced_keeps_three_bit_last(self):
         job=Task("j","chat",dict(model=DEFAULT_MODEL),variants={(DEFAULT_MODEL,3):270_000_000},
                  precision_modes={DEFAULT_MODEL:"auto"})

@@ -125,6 +125,7 @@ function answer(t,i){
   let status=t.error || (t.status==="cancelled"?"本次生成已取消":t.label);
   if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} tok/s · 首字 ${t.visibleMs??"—"} ms${t.finish==="length"?" · 已达输出上限":""}`;
   if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?" · 极简档":" · 轻量档"):" · 混合精度";
+  if(t.status==="done" && t.reloads?.length)status+=" · 已从 "+t.reloads[0].beforeBits+" 位切换";
   if(t.status==="done" && t.transitions?.length) status+=" · 动态精度 "+t.transitions.length+" 次";
   if(t.status==="done" && t.resumed) status+=" · 已恢复 "+t.resumed+" 次";
   return `<div class="copytext">${format(t.text||"")}${running(t)?'<span class="cursor"></span>':""}</div>
@@ -254,7 +255,7 @@ function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
     field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
-    field("默认推理精度","用于尚未单独设置的对话模型。Auto 在内存紧张时可切换精度，回答可能变化。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
+    field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
     field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
     field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
@@ -272,6 +273,7 @@ function updateQueue(){
   const r=state.receipt;
   const precision=state.precision;
   const showChange=e=>{
+    if(e.event==="reload")return `对话精度 ${e.beforeBits} → ${e.afterBits} 位 · 保留 ${e.cursor} 个 token`;
     if(e.event==="precision"){
       const delta=e.before-e.after;
       if(e.scope==="video")return "视频去噪第 3 步 · 16 层前馈 8 → 6 位 · 张量减少 "+mb(delta)+" · "+e.elapsedMs+" ms";
@@ -407,6 +409,7 @@ function receive(e){
   if(type==="error"||type==="notice")return toast(e.message);
   if(type==="released")return toast("已暂停 · "+e.exited+" 个推理进程已退出");
   if(type==="settings")return go("settings");
+  if(type==="showModels")return go("models");
   if(type==="newChat")return newChat();
   if(type==="playing"){audioPlaying=e.id;syncSpeech();return;}
   if(type==="file"){
@@ -453,7 +456,10 @@ function receive(e){
     }
   }
   if(type==="started"){task.choice=e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
-  if(type==="stage")task.label=e.label;
+  if(type==="stage"){
+    task.label=e.label;
+    if(e.bits)task.bits=e.bits;
+  }
   if(task.kind==="quantize"){
     if(type==="done")toast(modelLabel(e.model,e.bits)+" 已生成 · "+mb(e.bytes)+(e.useAuto?" · Auto 已启用":" · 下次任务生效"));
     if(type==="cancelled")toast("已取消量化，源文件未改变");

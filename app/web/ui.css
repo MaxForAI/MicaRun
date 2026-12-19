@@ -17,7 +17,7 @@
 html,body{height:100%;margin:0;overflow:hidden;font:14px/1.5 var(--ui);color:var(--text);background:var(--canvas);-webkit-user-select:none;user-select:none}
 body{-webkit-font-smoothing:antialiased;font-synthesis:none;text-rendering:optimizeLegibility}
 button,textarea,input,select{font:inherit;letter-spacing:normal;color:inherit}
-button{display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;border:0;background:none;padding:0;cursor:pointer;transition:background-color .13s,color .13s}
+button{display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;border:0;background:none;padding:0;cursor:pointer}
 svg{flex:none;vertical-align:middle}
 button:disabled,select:disabled{cursor:default;opacity:.52}
 button:hover:not(:disabled){background-color:var(--hover)}

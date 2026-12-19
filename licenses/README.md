@@ -15,7 +15,9 @@ The embedded CPython build has been relocated. Its dynamic library identifier an
 
 ## Optional models and implementation credits
 
-The catalog pins the revisions for [Qwen3 8B](https://huggingface.co/mlx-community/Qwen3-8B-4bit) and [Qwen3 14B](https://huggingface.co/mlx-community/Qwen3-14B-4bit), converted by mlx-community. The P14 loader works only with a matching local derivative of the [Qwen3.6 35B A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) model. These optional weights are outside the application.
+The catalog pins the revisions for [Qwen3 8B](https://huggingface.co/mlx-community/Qwen3-8B-4bit), [Qwen3.5 9B](https://huggingface.co/mlx-community/Qwen3.5-9B-8bit) and [Qwen3 14B](https://huggingface.co/mlx-community/Qwen3-14B-4bit), converted by mlx-community. The P14 loader works only with a matching local derivative of the [Qwen3.6 35B A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) model. These optional weights are outside the application.
+
+The user may create local lower-precision copies of supported MLX text models and Whisper Base. MicaRun stores these copies separately from the original checkpoints. The Qwen3.5 9B conversion keeps only the language model. The original models' licenses continue to apply. The included whisper-quantize tool is built from the same pinned whisper.cpp tree as the transcription engine.
 
 The optional video pack combines [FastVideo FastMetal 1.3B QAD](https://huggingface.co/FastVideo/FastMetal-1.3B-QAD) and [PandacatAI UMT5 XXL encoder for MLX](https://huggingface.co/PandacatAI/umt5-xxl-enc-mlx-q8). Both repositories identify Apache-2.0. The desktop client downloads only the files in the catalog.
 

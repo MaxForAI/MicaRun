@@ -53,6 +53,24 @@ def estimate(model, bits):
     return model["bytes"]-weights + int(weights*(ratio+.015)) + MIB
 
 
+def reservation(model, size=None):
+    """Model charge for admission, including KV and activation headroom."""
+    original=model["estimateMiB"] * MIB
+    if not size:
+        return original
+    saved=max(0,model["bytes"]-size)
+    return max(original//3, original - saved*9//10)
+
+
+def reservations(model):
+    if not targets(model) or not model.get("estimateMiB"):
+        return {}
+    result={str(model["bits"]):reservation(model)}
+    for bits in targets(model):
+        result[str(bits)]=reservation(model,estimate(model,bits))
+    return result
+
+
 def auxiliary(model):
     return [s for s in model["files"] if not s["name"].endswith(".safetensors")
             and s["name"] not in (INDEX,"config.json",SPEECH_FILE)]
@@ -171,6 +189,7 @@ class PrecisionBank:
     def information(self):
         return {key:dict(mode=self.selected.get(key),choices=modes(row),
                          estimates={str(n):estimate(row,n) for n in targets(row)},
+                         reservations=reservations(row),
                          versions={str(n):self.versions[key,n]["bytes"] for n in targets(row)
                                    if (key,n) in self.versions},
                          damaged=[str(n) for n in targets(row) if (key,n) in self.errors])

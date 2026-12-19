@@ -20,7 +20,7 @@ def run(engines,task,emit):
     watch=TaskInterrupt(task)
     if watch.is_set():
         raise Cancelled
-    emit("stage",label=f"正在生成 {bits} bit 权重")
+    emit("stage",label=f"正在生成 {bits} 位权重")
     report={}
     if name==WHISPER:
         weight=stage/SPEECH_FILE
@@ -41,7 +41,7 @@ def run(engines,task,emit):
             for packet in messages(proc,task):
                 if packet["event"]=="progress":
                     task.percent=max(0,min(98,packet["percent"]))
-                    emit("stage",label=f"生成 {bits} bit 权重 · {task.percent}%",percent=task.percent)
+                    emit("stage",label=f"生成 {bits} 位权重 · {task.percent}%",percent=task.percent)
                 elif packet["event"]=="packed" and packet.get("bits")==bits:
                     report=dict(peakBytes=packet["peak"],projections=packet["projections"])
                 else:

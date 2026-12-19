@@ -7,7 +7,7 @@ import time
 from .machine import MIB, GIB
 from .engines import RunError
 from .elastic import ELASTIC_ID, NINE
-from .precision import WHISPER
+from .precision import WHISPER, reservation
 from .motion_spec import charges, label, stage, validate_motion
 
 DEFAULT_MODEL = "qwen3-06-4bit"
@@ -204,13 +204,7 @@ def profiles(job, model, pressure):
 
 
 def variant_cost(job, model, bits):
-    size=job.variants.get((model["id"], bits))
-    original=model["estimateMiB"] * MIB
-    if not size:
-        return original
-    # Keep the entire activation / KV allowance and a reserve for layout overhead.
-    saved=max(0,model["bytes"]-size)
-    return max(original//3, original - saved*9//10)
+    return reservation(model, job.variants.get((model["id"], bits)))
 
 
 def lighter_copy(job, row, pressure, free, level, now):

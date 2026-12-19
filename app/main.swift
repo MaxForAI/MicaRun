@@ -111,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             self.bridge.send(["op":"pressure", "level":level])
         }
         pressure?.resume()
+        if CommandLine.arguments.contains("--models") { deliver(["event":"showModels"]) }
         #if UI_CHECKS
         check?.start()
         #endif
@@ -192,6 +193,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     private func selectModelSource(model: String, precision: Message?) {
+        #if UI_CHECKS
+        if model == "qwen35-9b-8bit", let folder = ProcessInfo.processInfo.environment["MICARUN_TEST_NINE"] {
+            var request: Message = ["op":"importModel","model":model,"folder":folder]
+            request["precision"] = precision
+            bridge.send(request)
+            return
+        }
+        #endif
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

@@ -38,6 +38,26 @@ final class UICheck {
         print("UI", name)
     }
 
+    func checkNine() async throws {
+        try await perform("let x=$('installMode');x.value='4';x.dispatchEvent(new Event('change'));document.querySelector('[data-action=importModel]').click()")
+        try await expect("state.installed.includes('qwen35-9b-8bit') && document.querySelector('[data-progress=qwen35-9b-8bit]')",tries:1300)
+        try await expect("document.querySelector('[data-progress=qwen35-9b-8bit] .track i')?.style.width !== '0%' && !$('toast').classList.contains('show')")
+        try await snap("quantizing-9b")
+        try await expect("state.precisionLibrary['qwen35-9b-8bit'].versions['4']>0 && $('precision-qwen35-9b-8bit').value==='4' && !$('toast').classList.contains('show')",tries:1800)
+        try await snap("models-9b")
+        try await perform("document.querySelector('[data-action=modelInfo][data-id=qwen35-9b-8bit]').click()")
+        try await expect("$('dialog').open && document.querySelector('[data-action=askDropPrecision][data-bits=\"4\"]')")
+        try await snap("files-9b")
+        try await perform("document.querySelector('[data-action=close]').click();document.querySelector('[data-action=use][data-id=qwen35-9b-8bit]').click()")
+        try await expect("$('model').value==='qwen35-9b-8bit'")
+        try await perform("let x=$('input');x.value='请只回答数字，9 乘以 7 等于多少？';x.dispatchEvent(new Event('input'));$('send').click()")
+        try await expect("jobs[0].model==='qwen35-9b-8bit' && jobs[0].bits===4 && jobs[0].status==='done' && jobs[0].text.includes('63')",tries:900)
+        try await snap("chat-9b")
+        try await perform("go('models');let x=$('precision-qwen35-9b-8bit');x.value='auto';x.dispatchEvent(new Event('change'))")
+        try await expect("state.precisionLibrary['qwen35-9b-8bit'].mode==='auto' && state.warmBits===4 && !$('toast').classList.contains('show')")
+        try await snap("auto-loaded")
+    }
+
     func start(){
         Task { @MainActor in
             do {
@@ -101,11 +121,13 @@ final class UICheck {
                 try await expect("state.precisionLibrary[starter].mode==='3' && $('precision-'+starter).value==='3' && !$('dialog').open && state.warmBits===4")
                 try await perform("document.querySelector('[data-action=modelInfo][data-id='+starter+']').click()")
                 try await expect("$('dialog').open && $('dialog').innerText.includes('源文件') && document.querySelector('[data-action=askDropPrecision]')")
+                try await expect("!$('toast').classList.contains('show')")
                 try await snap("local-copies")
                 try await perform("document.querySelector('[data-action=askDropPrecision]').click();document.querySelector('[data-action=dropPrecision]').click()")
                 try await expect("!state.precisionLibrary[starter].versions['3'] && $('precision-'+starter).value==='auto'")
                 try await perform("document.querySelector('[data-action=hardware]').click()")
                 try await expect("$('dialog').open && $('dialog').innerText.includes('MLX 峰值')")
+                try await expect("!$('toast').classList.contains('show')")
                 try await snap("hardware")
                 try await perform("document.querySelector('[data-action=close]').click()")
                 try await perform("document.querySelector('[data-action=importBank]').click()")
@@ -128,12 +150,16 @@ final class UICheck {
                     try await perform("document.querySelector('[data-action=close]').click()")
                     if try await js("return !!$('plan-qwen35-9b-8bit')") == "true" {
                         try await perform("let x=$('plan-qwen35-9b-8bit');x.value='4';x.dispatchEvent(new Event('change'));document.querySelector('[data-action=download][data-id=qwen35-9b-8bit]').click()")
-                        try await expect("$('dialog').open && $('installSizes').innerText.includes('本地副本') && $('installMode').value==='4' && $('beginInstall').innerText.includes('量化') && $('planExtra').hidden")
+                        try await expect("$('dialog').open && $('installSizes').innerText.includes('本地副本') && $('installSizes').innerText.includes('推理内存预算') && $('installSizes').innerText.includes('磁盘合计') && $('installMode').value==='4' && $('beginInstall').innerText.includes('量化') && $('planExtra').hidden")
                         try await snap("download-9b")
                         try await perform("let x=$('installMode');x.value='auto';x.dispatchEvent(new Event('change'));$('autoCopy').value='6';$('autoCopy').dispatchEvent(new Event('change'))")
                         try await expect("!$('planExtra').hidden && $('installSizes').innerText.includes('6 位') && installIntent(modelBy('qwen35-9b-8bit')).prepare===6")
                         try await snap("auto-9b")
-                        try await perform("document.querySelector('[data-action=close]').click()")
+                        if ProcessInfo.processInfo.environment["MICARUN_TEST_NINE"] != nil {
+                            try await checkNine()
+                        } else {
+                            try await perform("document.querySelector('[data-action=close]').click()")
+                        }
                     }
                 }
                 try await perform("document.querySelector('[data-route=generate]').click();document.querySelector('[data-action=scene]').click()")
@@ -198,6 +224,7 @@ final class UICheck {
                 view.window?.setContentSize(NSSize(width:900,height:600))
                 view.window?.appearance = NSAppearance(named:.darkAqua)
                 try await sleep(600)
+                try await expect("getComputedStyle($('settingsLink')).color===getComputedStyle(document.body).color && matchMedia('(prefers-color-scheme:dark)').matches")
                 try await snap("compact")
                 try await expect("document.body.scrollWidth <= window.innerWidth && $('send').getBoundingClientRect().bottom<window.innerHeight")
                 try await perform("go('models')")
@@ -205,6 +232,7 @@ final class UICheck {
                 try await expect("document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth")
                 view.window?.appearance = NSAppearance(named:.aqua)
                 try await perform("go('models')")
+                try await expect("getComputedStyle($('settingsLink')).color===getComputedStyle(document.body).color && !matchMedia('(prefers-color-scheme:dark)').matches")
                 try await snap("compact-models")
                 try await expect("document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth")
                 try await perform("go('api')")
