@@ -42,6 +42,7 @@ class Precision(unittest.TestCase):
         policy(a,"normal",5*GIB,3)
         policy(a,"normal",5*GIB,5)
         self.assertEqual(a.target,1)
+        a.deep=True
         policy(a,"warning",900*MIB,6)
         self.assertEqual(a.target,2)
         policy(a,"normal",8*GIB,7)

@@ -1,0 +1,20 @@
+.deviceCard{padding:17px 19px;margin:18px 0;border-radius:16px;text-align:left;background:linear-gradient(125deg,var(--wash),var(--faint));border:1px solid var(--edge)}
+.deviceRow,.deviceMore,.deviceFacts{display:flex;align-items:center;gap:12px}
+.deviceRow,.deviceMore{justify-content:space-between}
+.deviceText{min-width:0}
+.deviceFacts{color:var(--accent);gap:7px;font-size:12px;line-height:17px;font-variant-numeric:tabular-nums}
+.deviceFacts i{height:10px;width:1px;background:var(--edge);margin:0 2px}
+.deviceText strong{display:block;font-size:15px;line-height:22px;margin-top:6px;letter-spacing:-.12px}
+.deviceDetail{font-size:12px;color:var(--sub);margin-top:3px;line-height:18px}
+.deviceMore{border-top:1px solid var(--edge);padding-top:9px;margin-top:12px;color:var(--muted);font-size:12px}
+.deviceMore button{min-height:26px;font-size:12px}
+.smallCard{margin:22px auto 0;max-width:538px;padding:15px 17px}
+.welcome:has(.smallCard) .silk{width:280px;margin-bottom:8px}
+.welcome:has(.smallCard) .prompts{margin-top:18px}
+.deviceRow button{flex:none}
+@media(max-height:690px){
+ .welcome:has(.smallCard) .silk{display:none}
+ .smallCard{margin-top:14px;padding:10px 14px}
+ .welcome:has(.smallCard){padding-bottom:8px}
+ .welcome:has(.smallCard) .prompts{margin-top:14px}
+}

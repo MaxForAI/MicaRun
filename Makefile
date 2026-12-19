@@ -1,5 +1,6 @@
 SHELL := /bin/bash
 PYTHON := python3
+.DEFAULT_GOAL := build
 ifeq ($(FULL),1)
 UI_FLAGS := --full
 UI_VARIANT := full/
@@ -14,7 +15,13 @@ elastic-test:
 
 build: deps test app
 
-full: deps extras test full-app
+full: deps test full-app
+
+.PHONY: offline offline-app
+offline: deps extras test offline-app
+offline-app:
+	$(PYTHON) -B tools/stage.py --offline
+	$(PYTHON) -B tools/verify.py dist/offline/MicaRun.app
 
 extras:
 	$(PYTHON) -B tools/stage.py --fetch-extras

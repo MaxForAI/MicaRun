@@ -26,6 +26,8 @@ function receiveStore(e){
     storeState.error=storeState.failed="";
   }
   if(e.message)toast(e.message);
+  if(e.result==="installed"||e.result==="removed")post("refreshProfile");
+  renderProfile();
   if(route==="models")library();
 }
 function refreshProgress(){
@@ -61,7 +63,8 @@ function modelRow(m){
       if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
       tools=button("importBank","本地导入","folder","control",attr+(unavailable?" disabled":""));
     }else{
-    detail+=" · "+(name==="qwen3-06-8bit"?"同尺寸，更高精度":"更大的指令模型");
+    detail+=" · "+(name==="qwen3-06-8bit"?"同尺寸，更高精度":m.manualOnly?
+      (profile.alternatives?.includes(name)?"内存匹配，手动启用":"优先检查内存，手动启用"):"更大的指令模型");
     if(storeState.failed===name)detail+='<br><span class="danger">'+esc(storeState.error)+'</span>';
     const action=managed?"重新安装":storeState.failed===name?"重试":"下载";
     tools=button("download",action,"download","control",attr+(unavailable?" disabled":""));
@@ -77,7 +80,7 @@ function library(){
   const note=models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"已内置三个对话版本和语音识别。":
       "可选模型从 Hugging Face 下载，校验后保存在本机。";
   panel(detailBar("本机模型","管理对话模型与精度。转写和朗读可与对话同时运行。")+
-    '<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
+    deviceCard()+'<div class="box controls">'+field("自动选择","按可用内存选择已安装的版本。手动指定后不自动切换。",prefs())+
     '</div><h3 class="sectionTitle">本机可用</h3><div class="box controls">'+
     available.map(modelRow).join("")+
     field('<span class="modelicon">'+icon("tts")+'</span>macOS 系统语音',"语音合成 · 使用本机声音",button("goTts","开始朗读","right","control"))+

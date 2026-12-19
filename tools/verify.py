@@ -51,10 +51,10 @@ def verify(app):
     print("Mac targets", info["CFBundleShortVersionString"], "arm64", dict(targets))
     registry = read_catalog(engine / "catalog.json")
     standard = read_catalog(BASE / "resources/catalog.json")
-    full = {k:dict(v,bundled=True) for k,v in standard.items()}
+    full = {k:dict(v,bundled=not v.get("optional",False)) for k,v in standard.items()}
     if registry not in (standard,full):
         raise ValueError("Packaged catalog does not match the project registry")
-    print("Edition", "full" if registry == full else "standard")
+    print("Edition", "offline" if registry == full else "full")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
     for model in registry.values():

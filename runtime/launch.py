@@ -17,6 +17,7 @@ from micarun.engines import Engines, RunError
 from micarun.machine import Mac
 from micarun.store import Store
 from micarun.p14 import descriptor
+from micarun.profile import Profile
 
 lock = threading.Lock()
 
@@ -64,8 +65,9 @@ def main():
             control = Controller(Mac(), engines, emit)
         store = Store(control)
         api = API(control)
+        profile = Profile(control,data)
         try:
-            emit({"event": "ready", "version": VERSION, "models": [
+            emit({"event": "ready", "version": VERSION, "first":profile.first, "models": [
                 {k: v for k, v in row.items() if k != "files"} for row in registry.values()]})
             for line in sys.stdin:
                 task_id = None
@@ -78,6 +80,12 @@ def main():
                         control.submit(task_id, msg.get("kind"), msg.get("args"), msg.get("background"))
                     elif op == "cancel":
                         control.cancel(task_id)
+                    elif op == "profile":
+                        profile.start(msg.get("force") is True)
+                    elif op == "refreshProfile":
+                        profile.show()
+                    elif op == "greeted":
+                        profile.finished_first()
                     elif op == "pause":
                         control.pause()
                         store.stop()

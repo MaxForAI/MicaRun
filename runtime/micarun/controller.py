@@ -28,6 +28,7 @@ class Controller:
         self.idle = 120
         self.preference = "balanced"
         self.adaptive = True
+        self.deep = False
         self.history = deque(maxlen=12)
         self.settings(settings or {})
         self.installed = self.discover()
@@ -50,14 +51,15 @@ class Controller:
             idle = config.get("idle", self.idle)
             preference = config.get("preference", self.preference)
             adaptive = config.get("adaptive", self.adaptive)
-            if type(adaptive) is not bool:
+            deep = config.get("deep", self.deep)
+            if type(adaptive) is not bool or type(deep) is not bool:
                 raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
                 raise RunError("设置无效。")
-            self.idle, self.preference, self.adaptive = idle, preference, adaptive
+            self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.condition.notify_all()
-            return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive}
+            return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep}
 
     def _read(self):
         pids = self.engines.pids()
@@ -77,7 +79,7 @@ class Controller:
                     activeBytes=chat.active_bytes if chat.pid else 0,
                     warm=chat.model if chat.pid else "", paused=self.paused, releasing=self.releasing,
                     receipt=self.last_release, reason=self.reason, installed=list(self.installed),
-                    preference=self.preference, idle=self.idle, adaptive=self.adaptive,
+                    preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
@@ -94,8 +96,9 @@ class Controller:
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind == "video" or bool(background), sink)
-        job.adaptive = kind == "chat" and self.adaptive and job.args.get("model") in ("auto", ELASTIC_ID)
         with self.condition:
+            job.adaptive = kind=="chat" and self.adaptive and job.args.get("model") in ("auto",ELASTIC_ID)
+            job.deep = self.deep
             if self.paused or self.stopping:
                 raise RunError("已暂停，请先恢复接单。")
             if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
@@ -284,6 +287,8 @@ class Controller:
             if task.kind == "chat":
                 task.args["model"] = decision.model
                 task.adaptive = task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
+                if decision.model == "qwen3-06-4bit" and not task.deep:
+                    task.adaptive = False
                 task.target = decision.level
                 task.relaxed_since = 0
             task.choice = decision.reason
@@ -308,7 +313,7 @@ class Controller:
                     now = time.monotonic()
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"],
-                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"])
+                           state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"])
                     interval = .35 if self.busy.keys() - {"chat"} else (1 if self.busy or state["warm"] else 3)
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})

@@ -100,7 +100,7 @@ function chatView(){
       if(!activeChat()) sendChat();
     }
   };
-  $("model").onchange=()=>{chat.selected=$("model").value;syncComposer();};
+  $("model").onchange=()=>{chat.selected=$("model").value;renderProfile();syncComposer();};
   drawHistory();
   $("input").focus();
 }
@@ -111,9 +111,11 @@ function drawHistory(){
   $("messages").innerHTML=empty?`<div class="welcome">
       ${waveArt()}<h2>今天想聊点什么？</h2>
       <p><span class="dot"></span>本地推理 <b>·</b> <span id="helloModel"></span></p>
+      <div id="recommend" aria-live="polite"></div>
       <div class="prompts">${prompts.map(([g,l],i)=>button("prompt",l,g,"prompt",'data-preset="'+i+'"')).join("")}</div></div>`:
       chat.history.map((m,i)=>m.role==="user"?`<div class="user"><div>${esc(m.text)}</div></div>`:
        `<div class="assistant" id="message-${m.task.id}"><img src="mark.svg" width="26" height="26" alt="MicaRun"><div class="answer">${answer(m.task,i)}</div></div>`).join("");
+  renderProfile();
   $("conversation").scrollTop=$("conversation").scrollHeight;
   syncComposer();
 }
@@ -144,7 +146,9 @@ function syncComposer(){
   $("mic").innerHTML=icon(busy?"stop":"mic",19);
   $("model").disabled=!!active;
   if($("helloModel")) $("helloModel").textContent=chat.selected==="auto"?
-      (state.warm&&state.preference==="balanced"?modelLabel(state.warm):autoLabel()):modelLabel(chat.selected);
+      (profile.first&&state.installed.includes(starter)?modelLabel(starter):
+       state.warm&&state.preference==="balanced"&&!modelBy(state.warm)?.manualOnly?
+       modelLabel(state.warm):autoLabel()):modelLabel(chat.selected);
   if(chat.selected!=="auto"&&!state.installed.includes(chat.selected)&&!active) {
     $("send").disabled=true;
     $("send").title="模型不可用，请在菜单中重新选择";
@@ -164,7 +168,8 @@ function sendChat(){
     }
   }
   messages.push({role:"user",content:text});
-  const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:chat.selected});
+  const first=profile.first&&chat.selected==="auto"&&state.installed.includes(starter);
+  const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected},{greeting:profile.first});
   chat.history.push({role:"user",text},{role:"assistant",task});
   chat.draft="";$("input").value="";
   drawHistory();recent();$("input").focus();
@@ -238,14 +243,14 @@ function syncSpeech(){
 const prefs=()=>opt("preference",state.preference,[["balanced","均衡 · 优先复用"],["compact","节省内存"],["quality","优先较大版本"]]);
 function preferences(){
   if($("preference")) $("preference").onchange=e=>post("settings",{preference:e.target.value});
-  if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value==="on"});
+  if($("adaptive")) $("adaptive").onchange=e=>post("settings",{adaptive:e.target.value!=="off",deep:e.target.value==="deep"});
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
   panel(detailBar("偏好设置","管理这台 Mac 上的本地推理。")+'<div class="box controls">'+
     field("文本模型闲置释放","任务完成后，若无新请求，等待指定时间再卸载。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略","仅从已安装版本中选择。手动锁定后保持选择。",prefs())+
-    field("运行中动态精度","内存紧张时降低部分层的权重位宽，恢复后再升档。可能影响回答。手动固定的普通模型保持原精度。",opt("adaptive",state.adaptive===false?"off":"on",[["on","自动调节"],["off","保持原精度"]]))+
+    field("运行中动态精度","内存紧张时降低部分层的权重位宽，恢复后再升档。可能影响回答。手动固定的普通模型保持原精度。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","保守调节"],["deep","优先释放内存"],["off","保持原精度"]]))+
     field("内存预算","已为系统和前台应用留出空间。另为语音识别保留启动余量。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
     field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音频，已保存的文件不受影响。","")+
@@ -332,6 +337,7 @@ const actions={
   preview:()=>audioPlaying===speech.task.id?post("stop"):post("play",{id:speech.task.id}),
   export:()=>post("export",{id:speech.task.id}),goTts:()=>go("tts"),
   use:b=>{const m=modelBy(b.dataset.id);if(m.kind==="chat")chat.selected=m.id;go(m.kind);},
+  ...profileActions,
   ...modelActions,
   ...apiActions,
   ...videoActions,
@@ -351,10 +357,12 @@ function receive(e){
     Object.assign(film,{file:e,task:null,voice:null,tab:"frames",query:""});
     go("video");return;
   }
+  if(type==="profile")return receiveProfile(e);
   if(type==="api")return receiveAPI(e);
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
-    ready=true;version=e.version;models=e.models;
+    ready=true;version=e.version;models=e.models;profile.first=e.first;
+    post("profile");
     // The scheduler can publish its first state before the registry arrives.
     if(route==="chat")chatView();
     else if(route==="models")library();
@@ -412,6 +420,7 @@ function receive(e){
   task.status=type;
   if(type==="done"){
     Object.assign(task,e);
+    if(task.greeting && profile.first){profile.first=false;post("greeted");}
     if(task.dictate){
       task.dictate.draft=(task.dictate.draft+e.text).slice(0,16000);
       if(task.dictate===chat && route==="chat"){

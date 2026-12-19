@@ -138,7 +138,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "submit":
             if let kind = msg["kind"] as? String, ["asr","video"].contains(kind) { media.submit(msg) }
             else { bridge.send(msg) }
-        case "status","cancel","resume","settings","download","stopDownload","removeModel","api","rotateKey":
+        case "status","cancel","resume","settings","profile","refreshProfile","greeted","download","stopDownload","removeModel","api","rotateKey":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)

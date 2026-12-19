@@ -33,7 +33,7 @@ def run(python, root, home, model="auto"):
             state = b.wait(lambda e: e.get("event")=="state" and e.get("pressure")=="normal"
                            and (e.get("available") or 0) >= (15100+750+384-1300)*1024**2,timeout=300)
         print("initial", state["available"], state["installed"], flush=True)
-        b.send("settings", idle=120, adaptive=True)
+        b.send("settings", idle=120, adaptive=True, deep=True)
         prompt="请从第一项开始，用中文逐项介绍一百个不同的中国城市。每行写一个带序号的城市名和三条详细的旅游建议。"
         ask(b, "elastic", prompt, 1100, model)
         b.wait(lambda e:e["event"]=="delta")
@@ -102,7 +102,7 @@ def run(python, root, home, model="auto"):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("--engine",type=Path,default=BASE/"dist/full/MicaRun.app/Contents/Resources/engine")
+    p.add_argument("--engine",type=Path,default=BASE/"dist/offline/MicaRun.app/Contents/Resources/engine")
     p.add_argument("--python",type=Path)
     p.add_argument("--model",default="auto")
     p.add_argument("--data",type=Path)

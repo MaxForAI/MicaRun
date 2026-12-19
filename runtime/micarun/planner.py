@@ -91,6 +91,7 @@ class Task:
     started: float = 0
     choice: str = ""
     adaptive: bool = False
+    deep: bool = False
     target: int = 0
     sent_target: int = 0
     relaxed_since: float = 0

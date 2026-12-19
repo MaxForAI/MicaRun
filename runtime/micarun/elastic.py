@@ -8,6 +8,16 @@ from .machine import MIB
 ELASTIC_ID = "qwen36-35b-p14"
 DENSE = frozenset({"qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct"})
 RESTORE_DELAY = 4.0
+# Generated with tools/calibrate_layers.py on independent calibration text.
+ORDER = {
+    "qwen3-4b-instruct": [32, 30, 20, 31, 26, 27, 25, 29, 24, 23, 33, 28, 21, 19, 15, 18, 17, 7, 13, 3, 16, 5, 14, 8, 12, 22, 11, 10, 4, 9, 6, 2],
+    "qwen3-06-8bit": [24, 23, 25, 14, 13, 15, 12, 11, 22, 17, 20, 21, 18, 16, 8, 10, 9, 19, 6, 7, 5, 3, 4, 2],
+    "qwen3-06-4bit": [14, 13, 23, 12, 24, 15, 17, 11, 25, 18, 22, 7, 9, 10, 20, 8, 21, 19, 16, 6, 4, 5, 3, 2],
+}
+# Protect the 0.6B 4-bit assistant under normal settings. Its limited memory
+# savings did not justify the measured decline on both languages.
+COUNTS = {"qwen3-4b-instruct": (0, 6, 18), "qwen3-06-8bit": (0, 8, 14),
+          "qwen3-06-4bit": (0, 4, 8)}
 
 
 def protected_order(count):
@@ -26,7 +36,8 @@ def policy(job, pressure, free, now):
         if free is not None and free < 512*MIB:
             job.yield_requested.set()
             return
-        job.target = 2 if p14 or (free is not None and free < 960*MIB) else 1
+        severe = free is not None and free < 960*MIB
+        job.target = max(job.target,2 if job.deep or (p14 and severe) else 1)
     elif pressure == "normal" and free is not None and free > (3000 if p14 else 2500)*MIB:
         job.relaxed_since = job.relaxed_since or now
         if now - job.relaxed_since >= RESTORE_DELAY:
@@ -38,6 +49,7 @@ def policy(job, pressure, free, now):
 class Dense:
     """Swap one projection at a time. Never derive restored weights from a lower bit depth."""
     def __init__(self, model, folder):
+        self.key = Path(folder).name
         self.path = Path(folder) / "model.safetensors"
         self.version = self.signature()
         self.layers = model.layers
@@ -55,7 +67,7 @@ class Dense:
         if self.signature() != self.version or self.path.is_symlink():
             raise ValueError("Weights changed")
         count = len(self.layers)
-        target = set(protected_order(count)[:(0, count//2, count*3//4)[level]])
+        target = set(ORDER[self.key][:COUNTS[self.key][level]])
         # MLX maps safetensors lazily. Evaluate only the selected original projections.
         source = mx.load(str(self.path)) if self.reduced-target else {}
         for i in sorted(self.reduced ^ target):

@@ -62,15 +62,17 @@ def notices(dest, site, catalog):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
-    parser.add_argument("--full", action="store_true", help="Bundle every catalog model")
-    parser.add_argument("--fetch-extras", action="store_true", help="Cache all optional models and stop")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--full",action="store_true",help="Full product with one small LLM")
+    variant.add_argument("--offline",action="store_true",help="Preload three local text variants")
+    parser.add_argument("--fetch-extras", action="store_true", help="Cache the offline text variants and stop")
     args = parser.parse_args()
     registry = read_catalog(ROOT / "resources/catalog.json")
     if args.fetch_extras:
         from micarun.catalog import fetch_files
         import threading
         for model in registry.values():
-            if not model["bundled"]:
+            if not model["bundled"] and not model.get("optional"):
                 path = weights(model)
                 if not valid(model, path):
                     print("Downloading",model["id"],flush=True)
@@ -78,7 +80,7 @@ def main():
                 print("Verified",model["id"])
         return
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
-    target = target / ("full" if args.full else "") / "MicaRun.app"
+    target = target / ("offline" if args.offline else "full" if args.full else "") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)
     icons = BUILD / "MicaRun.icns"
     cache = BUILD / "swift-cache"
@@ -106,7 +108,7 @@ def main():
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
         for model in registry.values():
-            if not model["bundled"] and not args.full:
+            if not model["bundled"] and (not args.offline or model.get("optional")):
                 continue
             src = weights(model)
             model["bundled"] = True
