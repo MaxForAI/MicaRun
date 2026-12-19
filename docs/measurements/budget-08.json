@@ -1,0 +1,48 @@
+{
+  "chip": "Apple M3 Pro",
+  "controllerCapMiB": 4300,
+  "pressure": "normal",
+  "footprintBefore": 2007796040,
+  "oldExited": true,
+  "releaseMs": 93,
+  "checkpoint": 2,
+  "foreground": "qwen3-06-4bit",
+  "firstMs": 1772,
+  "workerChanged": true,
+  "transition": {
+    "level": 1,
+    "bits": 6,
+    "baseBits": 8,
+    "scope": "video",
+    "layers": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22
+    ],
+    "layerCount": 30,
+    "at": 3,
+    "before": 1519860878,
+    "after": 1409760398,
+    "elapsedMs": 98
+  },
+  "frames": 33,
+  "peaks": [
+    220889102,
+    2613590054,
+    1353916012
+  ],
+  "endWorkers": {}
+}
