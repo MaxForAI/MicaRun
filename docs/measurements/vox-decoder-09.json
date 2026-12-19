@@ -1,0 +1,53 @@
+{
+  "machine": "Apple M3 Pro",
+  "unifiedMemoryGiB": 36,
+  "version": "0.9.0",
+  "sameLatents": {
+    "latents": 496,
+    "history": 20,
+    "window": 128,
+    "original": {
+      "peakBytes": 7797619437,
+      "seconds": 1.709
+    },
+    "windowed": {
+      "peakBytes": 3914578669,
+      "seconds": 1.832
+    },
+    "samples": 952328,
+    "maxDiff": 0.0,
+    "rmsDiff": 0.0,
+    "referenceRMS": 0.16785235702991486,
+    "equalPCM": true
+  },
+  "originalLongSpeech": {
+    "sampleRate": 48000,
+    "duration": 27.005,
+    "rms": 4803.0,
+    "sha256": "3d50a9508c58d6f0c95f5ddc219761331255c91ae1d4e78fba9601e9f385bf01",
+    "model": "voxcpm2-4bit",
+    "yieldMs": 108,
+    "resumed": 1,
+    "parts": 2,
+    "elapsedMs": 22586,
+    "peakMLXBytes": 7797620458,
+    "sampledWorkerBytes": 6357846872,
+    "offline": true,
+    "preservedPCM": true
+  },
+  "boundedLongSpeech": {
+    "sampleRate": 48000,
+    "duration": 27.005,
+    "rms": 4803.0,
+    "sha256": "3d50a9508c58d6f0c95f5ddc219761331255c91ae1d4e78fba9601e9f385bf01",
+    "model": "voxcpm2-4bit",
+    "yieldMs": 100,
+    "resumed": 1,
+    "parts": 2,
+    "elapsedMs": 23730,
+    "peakMLXBytes": 3914577645,
+    "sampledWorkerBytes": 4169501528,
+    "offline": true,
+    "preservedPCM": true
+  }
+}

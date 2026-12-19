@@ -23,6 +23,8 @@ const modelNotes={
 function remember(slot,id,api=false){
   const key=(api?"api:":"")+slot;
   if(!id||!ready||localChoices[key]===id)return;
+  // A later manual selection wins even if the user switches back before installation finishes.
+  if(api&&apiInstall?.slot===slot)apiInstall=null;
   localChoices[key]=id;
   post("settings",{routes:{[key]:id}});
 }

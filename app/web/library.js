@@ -331,7 +331,7 @@ function installIntent(m){
 function acceptInstall(b,operation){
   const model=b.dataset.id,precision=installIntent(modelBy(model));
   const slot=b.dataset.apiSlot;
-  apiInstall=operation==="download"&&slot?{slot,model,previous:current(slot,true)}:null;
+  apiInstall=slot?{slot,model,previous:current(slot,true)}:null;
   $("dialog").close();
   post(operation,{model,precision});
 }
@@ -354,8 +354,9 @@ function refreshInstall(m){
     m.id===voiceVox?"在本机运行，支持用文字描述声音。":
     m.kind==="generate"?"已安装其他视频模型时，自动复用相同的编码器和解码器。"+(fixedModel(m)?"使用 16 位去噪。":"6 位选项只影响最后一步的部分前馈层。"):"";
   const from=m.localOnly?"":(!$("dialog").querySelector("[data-action=importModel]")?"从 Hugging Face 下载固定版本。":"可从 Hugging Face 下载，也可导入同一版本的本地文件。");
-  $("installDetails").textContent=from+format+note;
-  $("beginInstall").textContent=$("beginInstall").dataset.apiSlot&&!m.localOnly?"下载并设为 API 默认":m.localOnly?"选择目录":later?"下载并允许量化":target?"下载并量化":"开始下载";
+  const api=$("beginInstall").dataset.apiSlot;
+  $("installDetails").textContent=from+format+note+(api?"校验完成后会设为此接口的默认模型，桌面选择保持不变。":"");
+  $("beginInstall").textContent=api?(m.localOnly?"导入并设为 API 默认":"下载并设为 API 默认"):m.localOnly?"选择目录":later?"下载并允许量化":target?"下载并量化":"开始下载";
 }
 function modelDialog(name,remove,apiSlot=""){
   const m=modelBy(name);
@@ -373,14 +374,18 @@ function modelDialog(name,remove,apiSlot=""){
         ${opt("autoCopy","",[["","暂不生成"],...options.map(v=>[v,`${bitsLabel(m,v)} · ${mb(info.estimates[v])}`])])}</label>`:"";
   const repo=m.repository+(m.kind==="generate"?" + PandacatAI/umt5-xxl-enc-mlx-q8":"");
   const license=m.id===voiceFish?button("fishLicense","查看许可","","flat link"):"";
-  const local=!apiSlot&&["chat","tts","asr"].includes(m.kind)&&!m.localOnly?button("importModel","本地导入","folder","flat link",attr+' title="仅导入与当前仓库版本一致的文件"'):"";
+  const local=m.localOnly?"":button("importModel","本地导入","folder","flat link",attr+' title="仅导入与当前仓库版本一致的文件"');
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${m.localOnly?"本地导入":"安装模型"}</small><h3>${esc(m.title)}</h3></div></div>
     <div class="installPlan" ${fixedModel(m)?"hidden":""}><label>推理精度${planPicker(m,true)}</label>${auto}</div>
     <div class="quantSummary" id="installSizes"></div><p id="installDetails"></p>
     <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())} ${license}</div>
     <div class="row">${local}<div class="spacer"></div>${button("close","取消")}
     ${button(m.localOnly?"chooseBank":"confirmInstall","继续","","primary",attr+' id="beginInstall"')}</div>`);
-  if(apiSlot)$("beginInstall").dataset.apiSlot=apiSlot;
+  if(apiSlot){
+    $("beginInstall").dataset.apiSlot=apiSlot;
+    const picker=$("dialog").querySelector("[data-action=importModel]");
+    if(picker)picker.dataset.apiSlot=apiSlot;
+  }
   function refresh(){
     if($("planExtra"))$("planExtra").hidden=$("installMode").value!=="auto";
     refreshInstall(m);

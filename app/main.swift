@@ -199,7 +199,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     private func selectModelSource(model: String, precision: Message?) {
         #if UI_CHECKS
-        if model == "qwen35-9b-8bit", let folder = ProcessInfo.processInfo.environment["MICARUN_TEST_NINE"] {
+        let env = ProcessInfo.processInfo.environment
+        let folder = model == "qwen35-9b-8bit" ? env["MICARUN_TEST_NINE"] : env["MICARUN_TEST_IMPORT"]
+        if let folder, URL(fileURLWithPath:folder).lastPathComponent == model {
             var request: Message = ["op":"importModel","model":model,"folder":folder]
             request["precision"] = precision
             bridge.send(request)
@@ -214,7 +216,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.message = "选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。"
         panel.prompt = "验证并导入"
         panel.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let self, let folder = panel.url else { return }
+            guard result == .OK, let self, let folder = panel.url else {
+                self?.deliver(["event":"modelPickerCancelled"])
+                return
+            }
             var request: Message = ["op":"importModel","model":model,"folder":folder.path]
             request["precision"] = precision
             self.bridge.send(request)
@@ -231,7 +236,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                                   : "选择 P14 分片目录，须包含 order.json 和 40 层专家分片。"
         panel.prompt = tokenizer ? "验证并导入" : "下一步"
         panel.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let self, let url = panel.url else { return }
+            guard result == .OK, let self, let url = panel.url else {
+                self?.deliver(["event":"modelPickerCancelled"])
+                return
+            }
             if tokenizer {
                 var request: Message = ["op":"importBank","folders":["bank":bank,"tokenizer":url.path]]
                 request["precision"] = precision

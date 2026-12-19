@@ -414,6 +414,7 @@ function receive(e){
   if(type==="precisionRemoved")return toast("已移除本地副本，源文件已保留");
   if(type==="profile")return receiveProfile(e);
   if(type==="api")return receiveAPI(e);
+  if(type==="modelPickerCancelled"){apiInstall=null;return;}
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
     ready=true;version=e.version;models=e.models;profile.first=e.first;

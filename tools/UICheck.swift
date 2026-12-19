@@ -125,8 +125,9 @@ final class UICheck {
         try await perform("go('api')")
         try await expect("document.querySelectorAll('.apiEndpoints select').length===6 && $('api-ttsModel').value===voiceMac")
         try await choose("api-ttsModel","voxcpm2-4bit")
-        try await expect("$('dialog').open && $('beginInstall').innerText.includes('API 默认') && current('tts',true)===voiceMac")
+        try await expect("$('dialog').open && $('beginInstall').innerText.includes('API 默认') && $('dialog').querySelector('[data-action=importModel]').dataset.apiSlot==='tts' && current('tts',true)===voiceMac")
         try await perform("$('dialog').querySelector('[data-action=close]').click()")
+        try await expect("!apiInstall && !storeState.transfer && current('tts',true)===voiceMac")
         try await choose("api-videoModel","apple-vision-v2")
         try await expect("state.routes['api:video']==='apple-vision-v2' && apiExample().includes('model=apple-vision-v2') && apiExample().includes('audio_model=whisper-base') && current('video')==='apple-vision'")
         try await choose("api-videoModel","apple-vision")
@@ -135,6 +136,27 @@ final class UICheck {
         try await choose("api-chatModel","auto")
         try await perform("go('chat')")
         print("UI model pickers, download prompts and independent API defaults verified")
+    }
+
+    func checkAPIImport(_ path:String) async throws {
+        let model=URL(fileURLWithPath:path).lastPathComponent
+        let slot:String
+        switch model {
+        case "voxcpm2-4bit", "fish-s2-pro-8bit": slot="tts"
+        case "whisper-tiny", "whisper-small", "whisper-large-v3-turbo-q5": slot="videoAsr"
+        case "fastwan-2-1-1-3b": slot="generate"
+        default: throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        try await expect("!profile.current && profile.sample?.tps>0",tries:200)
+        try await perform("go('api')")
+        try await choose("api-\(slot)Model",model)
+        try await expect("$('dialog').open && !usable('\(model)') && !storeState.transfer && current('\(slot)',true)===defaults['\(slot)']")
+        try await snap("api-import")
+        try await perform("$('dialog').querySelector('[data-action=importModel]').click()")
+        try await expect("usable('\(model)') && state.routes['api:\(slot)']==='\(model)' && !apiInstall && !storeState.transfer", tries:1200)
+        try await expect("apiExample().includes('\(model)') && !apiState.enabled && current('\(slot)')===defaults['\(slot)'] && current('asr',true)==='whisper-base'")
+        try await snap("api-imported")
+        print("UI verified import from API settings", model)
     }
 
     func checkPacks() async throws {
@@ -187,6 +209,12 @@ final class UICheck {
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("document.querySelector('#machine .mac') && ready && state.installed.length>=2")
+                if let path = ProcessInfo.processInfo.environment["MICARUN_TEST_IMPORT"] {
+                    try await checkAPIImport(path)
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] != nil {
                     try await checkPacks()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

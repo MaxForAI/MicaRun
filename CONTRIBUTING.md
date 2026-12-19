@@ -11,7 +11,8 @@
 | 内存、调度、回收 | `runtime/micarun/machine.py`、`planner.py`、`controller.py` | `make test smoke recovery offline-test` |
 | 模型目录与安装 | `resources/catalog.json`、`catalog.py`、`store.py` | 校验失败、取消、原子发布、重启、手动锁定 |
 | 推理引擎 | `runtime/worker.py`、`runtime/micarun/engines.py`、`native/VideoWorker.swift` | 中英文离线冒烟、格式错误、超时、断开和进程回收 |
-| 本机客户端接入 | `runtime/micarun/api_inputs.py`、`api_server.py` | `make api-test`，检查错误码和跨来源限制 |
+| 多模型路由与本机接口 | `runtime/micarun/routing.py`、`api_inputs.py`、`api_server.py`、`openapi.py` | `make api-test routing-test`，验证独立默认值、单次覆盖、未安装、接口发现和鉴权。`uv run tools/sdk_smoke.py` 可额外检查 Python 客户端与 OpenAPI 3.1 |
+| 语音合成与内存控制 | `runtime/speech.py`、`runtime/micarun/speech.py`、`voice_decode.py` | [可选模型测试](docs/v0.9.0.md)，用相同语音特征对照峰值与采样误差 |
 | 封包和核验 | `tools/stage.py`、`verify.py`、`dmg.sh`、`check_image.sh` | 完整包和标准包分别测试，检查第三方声明 |
 
 ## 新模型和新任务

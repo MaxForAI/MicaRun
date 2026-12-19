@@ -2,25 +2,39 @@
 
 MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软件即可对话、转写、合成语音、分析视频，也可按需下载本地视频生成模型。五类任务共用内存预算，内存紧张时后台任务可主动退出并恢复。部分文本模型可在同一进程里降低和恢复指定层的权重精度。视频生成可在最后一步降低部分前馈层的精度。
 
-模型库为每个模型提供独立的 Auto 和手动精度。可以在下载或导入时选择精度，也可以稍后在本机生成副本。首轮对话与本机测速使用内置小模型。
+五个功能页都可切换模型。桌面和本地 API 分别保存偏好。支持多档精度的模型还可以单独选择 Auto 或固定精度，在本机生成低位副本。首轮对话与本机测速使用内置小模型。
 
-![新版模型库](docs/images/models-08.png)
+![语音合成中的模型选择](docs/images/speech-09.png)
 
 ## 安装与试用
 
-1. 打开 `dist/MicaRun-0.8.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
+1. 打开 `dist/MicaRun-0.9.0-full-arm64.dmg`，将 MicaRun 拖进「应用程序」。也可直接打开 `dist/full/MicaRun.app`。需要 macOS 14+ 和 Apple Silicon。当前为本机临时签名构建，尚未通过 Apple 公证。更新前请自行保存旧窗口里的内容。
 2. 完整版内置 Qwen3 0.6B 4 位和 Whisper Base。首次启动默认实测 40 个 token，自动模式首轮直接用内置模型对话。可以跳过测速，稍后到模型库重测。推荐会结合实际吞吐、内存余量、当前压力和磁盘空间。模型库的下载都需要确认。
-3. 在「语音合成」中输入中英文，生成、试听或保存 WAV。语音使用系统已安装的嗓音。在「语音转写」中导入音频或主动录音，复制文本或导出 SRT。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。
-4. 「视频分析」支持 MOV、MP4、M4V，限制为 4 GiB、30 分钟、120 个采样点。可搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
-5. 「视频生成」提供 [FastMetal 1.3B QAD](docs/video-generation.md)，下载约 8.07 GB 后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。本机另有已预装视频权重、三个对话版本和 Whisper 的 `dist/offline/MicaRun.app`，可直接离线使用。
+3. 在「语音合成」中输入中英文，生成、试听或保存 WAV。默认使用 macOS 系统声音。切换「合成模型」可下载 VoxCPM2 或 Fish Audio 并填写声音描述，切换时保留文稿。在「语音转写」中导入音频或主动录音，复制文本或导出 SRT。音频导入上限为 250 MiB、30 分钟，录音上限 10 分钟。
+4. 「视频分析」可分别选择 Apple Vision 文字识别版本和音轨转写模型。支持 MOV、MP4、M4V，限制为 4 GiB、30 分钟、120 个采样点。可搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
+5. 「视频生成」提供 [FastMetal 1.3B QAD 和 FastWan 2.1](docs/video-generation.md)。任选一个下载或导入后可离线生成 17–81 帧的无声 MP4。请选择场景或输入描述，设置画面规格和种子。退出应用前请保存成片。本机另有已预装视频权重、三个对话版本和 Whisper 的 `dist/offline/MicaRun.app`，可直接离线使用。
 6. 在「运行状态」查看模型、压力、内存、降档和恢复事件。空闲默认 120 秒卸载，设置中可调整。系统压力导致的自动让出可以恢复。手动「暂停并释放」会取消所有在途和排队任务，并核验进程退出。恢复接单后，已取消的任务需重新提交。
-7. 需要客户端接入时可手动开启[本地 API](docs/api.md)，仅提供对话、语音转写和语音合成。视频工作流在桌面端操作。
+7. 需要客户端接入时可手动开启[本地 API](docs/api.md)。在「API 默认模型」里设置每项功能的默认值，也可在请求中用 `model` 临时指定。
 
-![本地生成和导出短片](docs/images/generated-08.png)
+### 切换模型
+
+每个页面只列出适用于当前任务的模型。已安装的可以直接切换。选中待下载模型后，需再确认下载或导入。已有同版对话、合成、转写或视频生成模型时，在安装确认框中点「本地导入」，选择包含清单所列文件的目录。应用会校验并复制，原文件会保留。模型库可以管理这些文件。切换不删除原模型，已提交的任务沿用提交时的选择。
+
+| 功能 | 完整版初始可用 | 按需安装 |
+|---|---|---|
+| 本地对话 | 自动选择、Qwen3 0.6B 4 位 | 其他 Qwen 系列及 35B P14 本地导入 |
+| 语音合成 | macOS 系统语音 | [VoxCPM2 4 位](https://huggingface.co/mlx-community/VoxCPM2-4bit) 约 2.30 GB、[Fish Audio S2 Pro 8 位](https://huggingface.co/mlx-community/fish-audio-s2-pro-8bit) 约 6.73 GB |
+| 语音转写 | Whisper Base | Whisper Tiny、Small、Large v3 Turbo Q5 |
+| 视频分析 | Apple Vision 文字识别 v3、v2，字幕默认 Whisper Base | 字幕可独立选择其他 Whisper 版本 |
+| 视频生成 | 需先安装一种模型 | FastMetal 约 8.07 GB、FastWan 约 12.52 GB。安装第二个时可复用已校验的相同文件 |
+
+新语音引擎内置于应用中。模型下载后即可在本地生成 WAV，无需云端账号或另装服务。VoxCPM2 可通过文字描述音色和语速，Fish 还支持 `[laugh]` 等标记。当前提供文字合成，不接受参考音频。Fish 权重受 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) 约束，商用需另获授权。
+
+![为调用方选择模型](docs/images/api-09.png)
 
 ### 在模型库调节精度
 
-1. 在「模型库」中找到模型。每行的「推理精度」可单独选择 Auto 或指定档位。还未安装的版本可以先选精度再点「下载」，也可在确认框中导入与目录匹配的 MLX 文件。
+1. 在「模型库」中找到模型。支持多档精度的模型可在「推理精度」中单独选择 Auto 或指定档位。还未安装的版本可以先选精度再点「下载」，也可在确认框中导入与目录匹配的 MLX 文件。
 2. 以 [Qwen3.5 9B 8 位](https://huggingface.co/mlx-community/Qwen3.5-9B-8bit) 为例。只需下载一次。选择 6 位、4 位或实验性 3 位即可生成本地文本副本。应用会先显示新增磁盘空间和调度器的内存预算。已生成的精度可直接切换，原文件保持不变。不能从低位权重找回已经损失的细节。
 3. 选 Auto 时可以给它预备一个低位副本。安装后也可以单独生成，勾选「生成后交给 Auto 按需使用」。Auto 优先使用可用的本机版本，内存紧张时可以调整部分层，或在同一轮回答中切换到已准备好的副本。换副本要重新加载模型并恢复上下文，会短暂停顿。普通 Auto 不会自行下载或创建副本。
 4. 8 位文本版本还可选择「Auto · 按需量化」。确认后，当原版内存预算不够或压力持续时，应用会安排一次本地 4 位转换。系统内存恢复正常后才执行。两个请求可以共用一次转换。取消或完成后恢复普通 Auto。选择原始精度或普通 Auto 即可撤回尚未使用的许可。
@@ -36,9 +50,10 @@ MicaRun 是一款面向 Apple Silicon Mac 的本地 AI 应用。安装一个软�
 | Qwen3.6 35B P14 | 导入匹配的[本地分片](runtime/micarun/p14_manifest.json)和分词器，可选完整、轻量或极简档。按档位加载专家补偿位 |
 | Whisper Base | 16 位、Q8_0、Q5_0，在转写开始时选择 |
 | FastMetal | 8 位或最后一步的 16 层前馈使用 6 位 |
-| 系统语音 | 由 macOS 管理 |
+| 系统语音与 Apple Vision | 由 macOS 管理 |
+| VoxCPM2、Fish、其他 Whisper 与 FastWan | 使用各自已发布的固定档位 |
 
-运行状态可以查看进程内存、预算、卸载倒计时和最近的让出记录。自动恢复仅限本次会话，语音从头重试，视频生成回到最近完成的阶段或去噪步。详见[本地量化实测](docs/v0.8.0.md)和[逐层精度对照](docs/precision-results.md)。
+运行状态可以查看进程内存、预算、卸载倒计时和最近的让出记录。自动恢复仅限本次会话，神经语音保留已合成的整段，系统语音和转写从头重试，视频生成回到最近完成的阶段或去噪步。详见[本地量化实测](docs/v0.8.0.md)和[逐层精度对照](docs/precision-results.md)。
 
 ![运行状态与进程内存](docs/images/resources-08.png)
 
@@ -64,6 +79,7 @@ make ui-test FULL=1   # 独立目录验证首次使用和桌面操作
 make launch-test FULL=1 # 正式构建启动后正常退出
 make precision-kernel # 检查 Metal 权重量化和矩阵乘法
 make precision-test  # 真实本地量化、取消、切换和移除
+make routing-test    # 本地 API 默认值、覆盖、模型发现和回收，可通过 PACKS 指定额外模型目录
 make ui-nine         # 使用 .build/precision-sources/qwen35-9b-8bit 中已验证的源模型
 make offline-test     # 子进程树禁止对外建立 IP 连接，检查四类请求和 30 秒释放
 make full-dmg check-full-image
@@ -89,6 +105,7 @@ make reclaim-test     # 使用 ready-app 断网验证五个进程同时退出、
 - [版本计划与发布门槛](docs/plan.md)
 - [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
 - [模型库与桌面界面设计](docs/model-library-design.md)
+- [v0.9.0 多模型切换、语音和视频实测](docs/v0.9.0.md)
 - [v0.8.0 逐模型精度、9B 本地量化和实测](docs/v0.8.0.md)
 - [v0.7.0 验收和复现](docs/v0.7.0.md)
 - [逐层精度、35B 专家与视频消融](docs/precision-results.md)

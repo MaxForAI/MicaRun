@@ -2,7 +2,32 @@
 from . import VERSION
 from .api_inputs import ENDPOINTS, MODELS, UPLOADS
 from .motion_spec import PROFILES
-from .routing import LANGUAGES, VOICES
+from .routing import FASTWAN, LANGUAGES, SYSTEM, VOICES, VOX
+
+
+def selection_rules(body, kind, available, defaults):
+    """Describe constraints for both an explicit model and an omitted default."""
+    for model in available[kind]:
+        limits = {}
+        if kind == "tts":
+            if model == SYSTEM:
+                limits["instructions"] = {"pattern": r"^\s*$"}
+            else:
+                limits["voice"] = {"const":"auto"}
+            if model == VOX:
+                limits["speed"] = {"const":1}
+        if model == FASTWAN:
+            limits["adaptive"] = {"const":False}
+        if limits:
+            match = {"properties":{"model":{"const":model}}}
+            if model != defaults[kind]:
+                match["required"] = ["model"]
+            body.setdefault("allOf", []).append({"if":match,"then":{"properties":limits}})
+    if kind == "video" and defaults["videoAsr"] not in available["asr"]:
+        # A removed subtitle default must not block image-only analysis.
+        body["anyOf"] = [{"required":["audio"], "properties":{"audio":{"const":False}}}]
+        if available["asr"]:
+            body["anyOf"].append({"required":["audio_model"]})
 
 
 def schema(available, defaults, port):
@@ -89,6 +114,7 @@ def schema(available, defaults, port):
                 "properties":{"model":selector(kind), **properties[kind]}}
         if defaults[kind] not in available[kind]:
             body["required"].append("model")
+        selection_rules(body, kind, available, defaults)
         if kind == "chat":
             body["not"] = {"required":["max_tokens","max_completion_tokens"]}
         response = responses.get(kind, {"type":"string","format":"binary"})

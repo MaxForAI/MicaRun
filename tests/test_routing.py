@@ -95,6 +95,25 @@ class Routing(unittest.TestCase):
         self.assertEqual(audio_request(CTYPE,upload(file=b'RIFF0000WAVE'), TINY)[3], TINY)
         self.assertEqual(audio_request(CTYPE,upload(file=b'RIFF0000WAVE',model=WHISPER), TINY)[3], WHISPER)
 
+    def test_schema_follows_default_options_and_removed_subtitles(self):
+        for installed in ([VOX, FISH, WHISPER, FASTWAN], [VOX, FISH]):
+            ids = available_models(MODELS, installed)
+            defaults = api_defaults({"api:tts":VOX, "api:videoAsr":TINY})
+            paths = schema(ids, defaults, 12345)["paths"]
+            def body(path):
+                content = paths["/v1/" + path]["post"]["requestBody"]["content"]
+                return next(iter(content.values()))["schema"]
+            rules = body("audio/speech")["allOf"]
+            by_id = {row["if"]["properties"]["model"]["const"]:row for row in rules}
+            self.assertNotIn("required",by_id[VOX]["if"])
+            self.assertEqual(by_id[VOX]["then"]["properties"]["speed"],{"const":1})
+            self.assertEqual(by_id[FISH]["if"]["required"],["model"])
+            self.assertNotIn("speed",by_id[FISH]["then"]["properties"])
+            alternatives = body("videos/analysis")["anyOf"]
+            self.assertEqual(alternatives[0]["properties"]["audio"],{"const":False})
+            self.assertEqual({"required":["audio_model"]} in alternatives, WHISPER in installed)
+            self.assertEqual("allOf" in body("videos/generations"), FASTWAN in installed)
+
     def test_no_unsupported_voice_or_file_input(self):
         for extra in ({"model":FISH,"voice":"Tingting"},{"model":VOX,"speed":1.1},
                       {"model":SYSTEM,"instructions":"Happy"},{"model":"invalid"},

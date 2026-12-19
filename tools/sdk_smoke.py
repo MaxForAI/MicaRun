@@ -1,0 +1,148 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["openai==2.54.0","openapi-spec-validator==0.7.2"]
+# ///
+"""Development-only SDK and OpenAPI checks against an isolated instance."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import tempfile
+
+import httpx
+from jsonschema import Draft202012Validator
+import openai
+from openapi_spec_validator import validate
+
+from routing_smoke import ROOT, CN, Client, form, install, pcm, remove
+from smoke import Bridge
+from video_smoke import generate
+from micarun.catalog import read_catalog
+from micarun.openapi import schema
+from micarun.routing import FASTMETAL, FASTWAN, SYSTEM, VOX, FISH, WHISPER, api_defaults, available_models
+
+
+def validate_selections():
+    """Check defaults, overrides and removed models even without large test packs."""
+    models = read_catalog(ROOT/"resources/catalog.json")
+    cases = ([], list(models), [WHISPER], [FASTWAN, FISH, WHISPER], [FASTMETAL, VOX, "whisper-tiny"])
+    voices = (VOX, FISH, SYSTEM)
+    count = 0
+    for installed in cases:
+        ids = available_models(models, installed)
+        for voice in voices:
+            defaults = api_defaults({"api:tts":voice, "api:videoAsr":WHISPER, "api:generate":FASTWAN})
+            spec = schema(ids, defaults, 11439)
+            validate(spec)
+
+            def accepts(path, **body):
+                content = spec["paths"]["/v1/"+path]["post"]["requestBody"]["content"]
+                return Draft202012Validator(next(iter(content.values()))["schema"]).is_valid(body)
+
+            for model in (*voices, None):
+                active = model or voice
+                fields = dict(input="hi")
+                if model:
+                    fields["model"] = model
+                options = [(dict(speed=1.3), active != VOX), (dict(voice="Daniel"), active == SYSTEM),
+                           (dict(instructions="calm"), active != SYSTEM), (dict(voice="auto"), True)]
+                for params, valid in options:
+                    assert accepts("audio/speech", **fields, **params) == (valid and active in ids["tts"])
+                    count += 1
+            assert accepts("videos/analysis", file="MOV", audio=False)
+            assert accepts("videos/analysis", file="MOV") == (WHISPER in installed)
+            for name in ids["asr"]:
+                assert accepts("videos/analysis", file="MOV", audio_model=name)
+            if FASTWAN in installed:
+                assert accepts("videos/generations", prompt="lake")
+                assert not accepts("videos/generations", prompt="lake", adaptive=True)
+    print("PASS", len(cases)*len(voices), "OpenAPI 3.1 documents and", count, "speech options", flush=True)
+
+
+def validate_output(spec, path, response):
+    op = "get" if path == "models" else "post"
+    ok = spec["paths"]["/v1/" + path][op]["responses"]["200"]
+    Draft202012Validator(ok["content"]["application/json"]["schema"]).validate(response)
+
+
+def queued_switch(c, model):
+    """Switch defaults while one request is running and another is queued."""
+    c.defaults(tts=model)
+    def two_tts(event):
+        tasks = [job for job in event.get("tasks", []) if job["kind"] == "tts" and job["model"] == model]
+        return len(tasks) == 2 and sum(job["running"] for job in tasks) == 1
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pending = [pool.submit(c.request, "audio/speech", {"input": CN}, expected=model) for _ in range(2)]
+        c.b.wait(two_tts, timeout=45)
+        c.defaults(tts=SYSTEM)
+        third = pool.submit(c.request, "audio/speech", {"input": CN}, expected=SYSTEM)
+        for future in pending:
+            assert pcm(future.result())["sampleRate"] == (48000 if model == VOX else 44100)
+        assert pcm(third.result())["sampleRate"] == 24000
+    assert c.request("models")["defaults"]["tts"] == SYSTEM
+    print("PASS active and queued speech retained", model, "next request used", SYSTEM, flush=True)
+
+
+def verify(c, home):
+    # Never forward the disposable key or test media to a proxy or a cloud endpoint.
+    with openai.OpenAI(base_url=f"http://127.0.0.1:{c.port}/v1", api_key=c.key, max_retries=0,
+                       http_client=httpx.Client(trust_env=False, follow_redirects=False), timeout=360) as sdk:
+        c.b.send("settings", idle=0)
+        spec = c.request("openapi.json")
+        validate(spec)
+        registry = c.request("models")
+        validate_output(spec, "models", registry)
+        ids = {m["id"] for m in registry["data"]}
+        assert ids == {row.id for row in sdk.models.list().data}
+        args = dict(model="qwen3-06-4bit", messages=[{"role":"user", "content":"中国的首都是哪里？"}],
+                    max_tokens=24, temperature=0)
+        plain = sdk.chat.completions.create(**args)
+        assert plain.model == args["model"] and plain.choices[0].message.content
+        validate_output(spec, "chat/completions", plain.model_dump(exclude_unset=True))
+        with sdk.chat.completions.create(**args, stream=True, stream_options={"include_usage":True}) as stream:
+            chunks = list(stream)
+        assert all(row.model == args["model"] for row in chunks)
+        assert chunks[-1].usage.total_tokens == plain.usage.total_tokens
+        print("PASS Python SDK", openai.__version__, "discovery, chat and streaming", flush=True)
+        for name, rate in ((SYSTEM, 24000), (VOX, 48000), (FISH, 44100)):
+            if name not in ids:
+                continue
+            with sdk.audio.speech.with_streaming_response.create(
+                    model=name, input=CN, voice="auto", response_format="wav") as out:
+                assert out.headers["X-MicaRun-Model"] == name
+                wav = out.read()
+            assert pcm(wav)["sampleRate"] == rate
+            response = sdk.audio.transcriptions.create(model=WHISPER, file=("test.wav",wav,"audio/wav"),
+                                                        language="zh", response_format="json")
+            assert response.text and response.model == WHISPER
+            validate_output(spec, "audio/transcriptions", response.model_dump(exclude_unset=True))
+            print("PASS SDK speech to transcription", name, response.text, flush=True)
+            if name != SYSTEM:
+                queued_switch(c, name)
+        movie = (home/"演示 01.mov").read_bytes()
+        for audio in ("false", "true"):
+            result = c.request("videos/analysis", form(file=movie, audio=audio))
+            validate_output(spec, "videos/analysis", result)
+        print("PASS OpenAPI 3.1 and JSON responses", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", type=Path, default=ROOT/"dist/full/MicaRun.app")
+    parser.add_argument("--pack", type=Path, action="append", default=[])
+    args = parser.parse_args()
+    validate_selections()
+    engine = args.app.resolve()/"Contents/Resources/engine"
+    with tempfile.TemporaryDirectory(prefix="MicaRun SDK ") as tmp:
+        home = Path(tmp)
+        generate(home)
+        b = Bridge(engine/"python/bin/python3.13", engine, home)
+        try:
+            client = Client(b)
+            for pack in args.pack:
+                install(client, pack)
+            verify(client, home)
+            for pack in args.pack:
+                remove(client, pack)
+            assert not client.snapshot()["workers"]
+        finally:
+            b.close()

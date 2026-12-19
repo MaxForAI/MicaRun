@@ -4,6 +4,17 @@
 
 接口只面向同一台 Mac 上的非浏览器客户端，支持下列 OpenAI 风格的请求子集。无管理、任意文件路径、远程 URL、插件、工具调用或浏览器跨域接口。请勿通过代理将端口转发到公网。API 和界面共享任务队列、模型、取消、空闲回收与暂停状态。关闭接口会取消它自己的任务。暂停会取消所有推理任务并保留本地监听，直到恢复接单。用户数据只在处理期间进入工作进程，状态页显示接口任务的类型和阶段。
 
+## 为每项功能选模型
+
+在「本地 API → API 默认模型」里为每个接口选择默认模型。视频分析可以单独选择画面识别和字幕转写。桌面页和本地 API 各自记住设置。应用重启会保留这些选择，接口和密钥需要重新开启。更换模型后，「调用示例」会显示对应的模型 ID 和命令。
+
+在下拉菜单中选择尚未安装的模型，确认窗口里可以下载，或点「本地导入」选择已有的完整模型目录。导入只读取版本清单内的文件。校验通过才会变更本项默认值。取消、校验失败和下载期间主动改选其他模型，都会保留你最后选好的默认值。这个操作只在桌面上提供，接口仍默认关闭。
+
+- 客户端明确传入 `model` 时，仅本次请求使用该模型。省略此字段时使用收到请求时的 API 默认值。视频字幕同理，用 `audio_model` 覆盖。只有对话支持 `model="auto"`。语音的 `voice="auto"` 用于音色选择。
+- 访问 `GET /v1/models` 可读到当前已安装 ID、`kind` 和各项 `defaults`。默认值可指向已移除或尚未下载的版本。用 `data` 检查它是否可用。指定了缺失模型时会报告 404，不会偷偷换成别的模型。
+- 访问 `GET /v1/openapi.json` 可读取此实例的 OpenAPI 3.1 文档。各接口的 `model` 枚举按当前已安装模型生成。尚无该类模型时，该操作的 `x-micarun-ready` 为 `false`。下载、移除或更改默认值后可重新读取。
+- 成功的推理响应在 `X-MicaRun-Model` 中标明模型 ID。流式对话在发送首个事件时确定响应头。视频分析在成功转写音轨后还会返回 `audio_model` 和 `segments`。
+
 模型库中的逐模型精度偏好作用于桌面请求。API 调用指定模型 ID 时延续原有约定，读取对应源模型。桌面创建的低位副本不作为新的 API 模型 ID 对外提供。客户端无法经由接口触发模型下载、量化或移除。
 
 ## 快速验证
@@ -13,6 +24,7 @@
 ```sh
 base="http://127.0.0.1:11439/v1"
 curl -fsS "$base/models" -H "Authorization: Bearer $MICARUN_API_KEY"
+curl -fsS "$base/openapi.json" -H "Authorization: Bearer $MICARUN_API_KEY" -o micarun-openapi.json
 curl -N "$base/chat/completions" \
   -H "Authorization: Bearer $MICARUN_API_KEY" \
   -H "Content-Type: application/json" \
@@ -33,15 +45,53 @@ curl -fsS "$base/audio/transcriptions" \
   -F model=whisper-base -F language=zh -F "file=@$voice_dir/example.wav"
 ```
 
+### 切换语音合成模型
+
+先在 MicaRun 中下载所选模型。下面的命令会在同一台 Mac 上生成两份音频。`instructions` 可描述音色、情感和说话方式，最多 200 字。两款神经语音都使用 `voice="auto"`，也可以省略 `voice`。
+
+```sh
+curl -fsS "$base/audio/speech" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"voxcpm2-4bit","input":"春天到了，湖边的花开了。","instructions":"语速稍慢，轻声说普通话"}' \
+  -o "$voice_dir/vox.wav"
+curl -fsS "$base/audio/speech" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"fish-s2-pro-8bit","input":"今天我们一起去公园吧。","instructions":"自然、轻松的语气"}' \
+  -o "$voice_dir/fish.wav"
+```
+
+| 合成模型 ID | 可用参数 |
+|---|---|
+| `macos-speech` | `voice` 可选 auto、Tingting、Samantha、Meijia、Daniel、Karen，具体取决于本机已装声音。支持 `speed`，不接受声音描述 |
+| `voxcpm2-4bit` | 通过 `instructions` 指定语速，`speed` 只能为 1 |
+| `fish-s2-pro-8bit` | 可在正文加入 `[laugh]` 等语气标记。可使用 `speed`，改变播放速度会改变音高。请先阅读 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) |
+
+### 视频分析和生成
+
+两个视频接口是 MicaRun 扩展，均同步返回结果。示例会用两种视频模型中的 FastMetal 生成一段无声短片，再切到第二版文字识别。分析自己的有声视频时可将 `audio=false` 换成 `audio=true` 和 `audio_model=whisper-base` 两个表单字段。
+
+```sh
+curl -fsS "$base/videos/generations" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"fastmetal-1-3b-qad","prompt":"A paper boat on a quiet lake at sunset.","profile":"quick","seed":42}' \
+  -o "$voice_dir/clip.mp4"
+curl -fsS "$base/videos/analysis" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" \
+  -F model=apple-vision-v2 -F step=1 -F audio=false -F "file=@$voice_dir/clip.mp4"
+```
+
 ## 请求范围
 
 | 请求 | 契约 |
 |---|---|
-| GET /v1/models | 列出本机已就绪模型。字段 kind 为 chat、asr 或 tts。auto 代表按调度策略选择文本模型 |
+| GET /v1/models | 列出本机可用的 chat、tts、asr、video、generate 模型和默认值。视频字幕使用 asr 模型，默认值见 `defaults.videoAsr` |
+| GET /v1/openapi.json | 读取当前可用模型、字段和接口说明 |
 | POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 auto、qwen3-06-4bit 或已安装的可选 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
-| POST /v1/audio/speech | JSON。model 取 macos-speech。input 最多 5000 字符，voice 可选 auto、Tingting、Samantha、Meijia、Daniel、Karen，须有本地可用声音。speed 取 0.55 到 1.63。仅返回 WAV |
-| POST /v1/audio/transcriptions | multipart/form-data。model 取 whisper-base，file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回 JSON 文本 |
+| POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。仅返回 WAV。不同模型的限制见上表 |
+| POST /v1/audio/transcriptions | multipart/form-data。model 可选 `whisper-tiny`、`whisper-base`、`whisper-small`、`whisper-large-v3-turbo-q5`。file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回文本与实际模型 ID |
+| POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。返回画面文字、标签和可用的字幕 |
+| POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
 
 每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须在 8192 tokens 内。SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
 
-请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频请求含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。
+请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频或视频上传含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。

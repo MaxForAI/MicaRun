@@ -127,11 +127,11 @@ class ModelLibrary(unittest.TestCase):
         self.s.remove(LARGE)
         self.assertEqual((source/WEIGHT).read_bytes(),b"test")
 
-    def test_local_speech_import_checks_bytes_and_keeps_original(self):
+    def test_local_media_import_checks_bytes_and_keeps_original(self):
         source = self.home / "input"
         source.mkdir()
         (source / "ignored").write_bytes(b"extra")
-        for name in (VOX, FISH, "whisper-tiny"):
+        for name in (VOX, FISH, "whisper-tiny", FASTMETAL, FASTWAN):
             with self.subTest(name=name):
                 row = self.e.models[name] = dict(MODELS[name], bytes=4, files=SAMPLE["files"])
                 dest = self.e.paths[name]

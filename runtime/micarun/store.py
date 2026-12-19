@@ -109,7 +109,7 @@ class Store:
                 raise RunError("该模型只支持导入本地权重。")
         elif sources is not None:
             if (type(sources) is not dict or type(sources.get("model")) is not str
-                    or model["kind"] not in ("chat", "tts", "asr")):
+                    or model["kind"] not in ("chat", "tts", "asr", "generate")):
                 raise RunError("该模型不支持本地导入。")
             folder = Path(sources["model"])
             if not folder.is_absolute() or folder.is_symlink() or not folder.is_dir():

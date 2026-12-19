@@ -143,6 +143,8 @@ def remove(client, folder):
         client.request("audio/speech",dict(input=CN),status=404)
     if name == models["defaults"]["asr"]:
         client.request("audio/transcriptions",form(file=b"RIFF0000WAVE"),status=404)
+    if name == models["defaults"]["generate"]:
+        client.request("videos/generations",dict(prompt=PROMPT),status=404)
     print("PASS removed managed copy, updated schema, original preserved",name,flush=True)
 
 
@@ -201,14 +203,21 @@ def check(client,fixture,dest,parts):
     if "asr" in parts:
         results["asr"]={}
         wav=c.request("audio/speech",{"model":SYSTEM,"input":CN},expected=SYSTEM)
-        for model in [k for k,v in catalog.items() if v=="asr"]:
+        en=c.request("audio/speech",{"model":SYSTEM,"input":EN},expected=SYSTEM)
+        available_asr=[k for k,v in catalog.items() if v=="asr"]
+        for model in available_asr:
             since=len(c.b.events)
             c.defaults(asr=model)
             trans=c.request("audio/transcriptions",form(file=wav,language="zh"),expected=model)
             assert trans["model"]==model and trans["text"]
             results["asr"][model]=dict(transcript=trans["text"],sampledBytes=c.check_release(since,"asr"))
-            print("PASS ASR",model,trans["text"],flush=True)
-        c.request("audio/transcriptions",form(file=wav,model=WHISPER,language="zh"),expected=WHISPER)
+            c.defaults(asr=WHISPER)
+            explicit=c.request("audio/transcriptions",form(file=en,model=model,language="en"),expected=model)
+            assert explicit["model"]==model and explicit["text"]
+            assert c.request("models")["defaults"]["asr"]==WHISPER
+            results["asr"][model]["english"]=explicit["text"]
+            print("PASS ASR",model,trans["text"],explicit["text"],flush=True)
+        c.defaults(asr=available_asr[-1])
     if "tts" in parts:
         results["tts"]={}
         speech=[k for k,v in catalog.items() if v=="tts"]
@@ -241,10 +250,15 @@ def check(client,fixture,dest,parts):
         for model in (FASTMETAL,FASTWAN):
             if model not in catalog:
                 continue
-            c.defaults(generate=model)
+            explicit=bool(results["generate"])
+            if not explicit:
+                c.defaults(generate=model)
+            args=dict(prompt=PROMPT,seed=45,profile="quick")
+            if explicit:
+                args["model"]=model
             since=len(c.b.events)
             start=time.monotonic()
-            data=c.request("videos/generations",dict(prompt=PROMPT,seed=45,profile="quick"),expected=model)
+            data=c.request("videos/generations",args,expected=model)
             assert data[4:8]==b"ftyp" and len(data)>8192
             info=dict(bytes=len(data),elapsed=round(time.monotonic()-start,3),
                       sampledBytes=c.check_release(since,"generate"))
@@ -253,6 +267,9 @@ def check(client,fixture,dest,parts):
             if shutil.which("ffmpeg") and shutil.which("ffprobe"):
                 from check_movie import check
                 info["decoded"]=check(file,320,176,17)
+            if explicit:
+                assert c.request("models")["defaults"]["generate"]!=model
+                c.defaults(generate=model)
             results["generate"][model]=info
             print("PASS generation",model,info,flush=True)
     return results
@@ -273,15 +290,12 @@ def main():
         args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="MicaRun routes ") as tmp:
         home=Path(tmp)
-        mounted = [f for f in args.pack if f.name in (FASTMETAL,FASTWAN)]
-        imported = [f for f in args.pack if f not in mounted]
-        mount(home,mounted)
         if "video" in args.parts:
             generate(home)
         b=Bridge(engine/"python/bin/python3.13",engine,home)
         try:
             c=Client(b)
-            for folder in imported:
+            for folder in args.pack:
                 install(c,folder)
             assert all(folder.name in {m["id"] for m in c.request("models")["data"]} for folder in args.pack)
             result=check(c,home,args.output,args.parts)
@@ -300,7 +314,7 @@ def main():
             c=Client(b)
             assert c.request("models")["defaults"]==defaults
             print("PASS settings restored in new process",defaults,flush=True)
-            for folder in imported:
+            for folder in args.pack:
                 remove(c,folder)
         finally:
             b.close()
