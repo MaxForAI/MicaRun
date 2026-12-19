@@ -73,28 +73,33 @@ def validate_output(spec, path, response):
     Draft202012Validator(ok["content"]["application/json"]["schema"]).validate(response)
 
 
-def queued_switch(c, model):
+def queued_switch(c, model, *, full=False):
     """Switch defaults while one request is running and another is queued."""
     c.defaults(tts=model)
     def two_tts(event):
         tasks = [job for job in event.get("tasks", []) if job["kind"] == "tts" and job["model"] == model]
         return len(tasks) == 2 and sum(job["running"] for job in tasks) == 1
     with ThreadPoolExecutor(max_workers=3) as pool:
-        durations = [{}, {}]
-        pending = [pool.submit(c.request, "audio/speech", {"input": CN}, expected=model, timing=d)
+        # Hold both jobs across a change of default, but avoid relying on two
+        # full Fish renders fitting inside the third job's 60 s queue budget.
+        # The WAV/PCM and transcription checks still use the full sentence.
+        prompt = CN if full else "今天天气好。"
+        durations, following = [{}, {}], {}
+        pending = [pool.submit(c.request, "audio/speech", {"input": prompt}, expected=model, timing=d)
                    for d in durations]
         c.b.wait(two_tts, timeout=45)
         c.defaults(tts=SYSTEM)
-        third = pool.submit(c.request, "audio/speech", {"input": CN}, expected=SYSTEM)
+        third = pool.submit(c.request, "audio/speech", {"input": CN}, expected=SYSTEM, timing=following)
         for future in pending:
             assert pcm(future.result())["sampleRate"] == (48000 if model == VOX else 44100)
         assert max(d["queueMs"] for d in durations) > 0
         assert pcm(third.result())["sampleRate"] == 24000
     assert c.request("models")["defaults"]["tts"] == SYSTEM
-    print("PASS active and queued speech retained", model, "next request used", SYSTEM, flush=True)
+    print("PASS active and queued speech retained", model, "next request used", SYSTEM,
+          "queue ms", sorted(d["queueMs"] for d in durations), following["queueMs"], flush=True)
 
 
-def verify(c, home, wait_memory=0):
+def verify(c, home, wait_memory=0, full_queue=False):
     # Never forward the disposable key or test media to a proxy or a cloud endpoint.
     with openai.OpenAI(base_url=f"http://127.0.0.1:{c.port}/v1", api_key=c.key, max_retries=0,
                        http_client=httpx.Client(trust_env=False, follow_redirects=False), timeout=360) as sdk:
@@ -162,7 +167,7 @@ def verify(c, home, wait_memory=0):
                 print("PASS Fish speed, measured duration ratio", round(ratio,3), flush=True)
             if name != SYSTEM:
                 c.wait_memory(name, wait_memory)
-                queued_switch(c, name)
+                queued_switch(c, name, full=full_queue)
         movie = (home/"演示 01.mov").read_bytes()
         for audio in ("false", "true"):
             result = c.request("videos/analysis", form(file=movie, audio=audio))
@@ -176,6 +181,8 @@ if __name__ == "__main__":
     parser.add_argument("--pack", type=Path, action="append", default=[])
     parser.add_argument("--wait-memory", type=int, default=0,
                         help="Seconds to wait for normal pressure before each MLX speech test")
+    parser.add_argument("--full-queue", action="store_true",
+                        help="Stress the 60 s queue deadline with two full sentences before switching")
     args = parser.parse_args()
     validate_selections()
     engine = args.app.resolve()/"Contents/Resources/engine"
@@ -187,7 +194,7 @@ if __name__ == "__main__":
             client = Client(b)
             for pack in args.pack:
                 install(client, pack)
-            verify(client, home, args.wait_memory)
+            verify(client, home, args.wait_memory, args.full_queue)
             for pack in args.pack:
                 remove(client, pack)
             assert not client.snapshot()["workers"]
