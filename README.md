@@ -1,87 +1,88 @@
-# MicaRun
+<p align="center">
+  <img src="app/web/mark.svg" alt="MicaRun" width="76" height="76">
+</p>
 
-[**下载 MicaRun v0.11.0 完整版**](https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg) · 约 518 MiB · [版本说明](https://github.com/MaxForAI/MicaRun/releases/tag/v0.11.0) · [SHA-256 校验文件](https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg.sha256) · [本地 API](docs/api.md)
+<h1 align="center">MicaRun</h1>
 
-适用于 **Apple Silicon Mac**，需 macOS 14 或更高版本。安装包已使用 Developer ID 签名并通过 Apple 公证。
+<p align="center"><strong>在一台 Mac 上完成对话、转写、朗读与视频处理。</strong><br>
+Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 
-MicaRun 把对话、语音转写、语音合成、视频分析和视频生成放进一个 Mac 应用。装好就能离线对话、转写和朗读，无需另装 Python、oMLX 或其他推理服务。想使用更大的对话模型、用 Fish 或 VoxCPM2 朗读，或在本机生成视频，可以从模型库按需下载或导入。
+<p align="center">
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg"><strong>下载 v0.11.0 完整版 · 518 MiB</strong></a>　·　
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.11.0">版本说明</a>　·　
+  <a href="docs/api.md">本地 API</a>　·　
+  <a href="LICENSE">Apache 2.0</a>
+</p>
+<p align="center">Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-## 安装与升级
+![MicaRun v0.11.0 首页。首次启动用内置模型实测这台 Mac，再推荐适合的模型。](docs/images/home-11.png)
 
-- **首次安装**　打开 [MicaRun-0.11.0-full-arm64.dmg](https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg)，将 MicaRun 拖进「应用程序」，从那里打开。完整版内置 Qwen3 0.6B 4 位和 Whisper Base。
-- **从 v0.10.0 或更早版本升级**　手动安装这一次，今后即可在应用内升级。请先保存对话和临时音视频，退出旧版，再将新应用拖进「应用程序」并选择「替换」。已下载或导入的模型、本地量化副本、测速记录和设置都会保留。
+拿到一段会议录像，先在「视频分析」里搜索幻灯片上的关键词，找到对应的发言。把字幕送到「本地对话」，让模型整理出待办事项，再到「语音合成」里试听摘要。视频、字幕和提示词都在这台 Mac 上处理。
+
+完整版内置 **Qwen3 0.6B 4 位**和 **Whisper Base**，朗读可以直接用 macOS 的声音。拖进「应用程序」就能离线开始，无需另装 Python、oMLX 或模型服务。需要更大的模型时，再从模型库下载或导入。
+
+[安装与升级](#安装与升级) · [任务与模型](#任务与模型) · [内存与精度](#内存与精度) · [项目对比](#项目对比) · [本地接口](#本地接口) · [本地构建](#本地构建)
+
+## 为什么用 MicaRun
+
+- **知道这台 Mac 能跑什么。** 首次启动可用内置模型生成 40 个 token，结合实测速率、可用内存和磁盘空间推荐模型。可跳过，也可以在模型库重新测量。
+- **把内存留给正在做的事。** 桌面与 API 共用一个调度器。后台视频生成遇到内存压力时可以保存进度、退出进程，让前台任务先用内存，再从已完成的阶段或去噪步继续。
+- **同一模型可以有多种用法。** 支持的模型可以选 Auto、固定精度，或从高精度源文件在本地生成较小的副本。运行状态里可以核对实际用了哪一档、占了多少内存、什么时候卸载。
+
+| 模型库 · 选择模型和推理精度 | 运行状态 · 查看内存、队列与卸载倒计时 |
+|:---:|:---:|
+| [![模型库](docs/images/models-11.png)](docs/images/models-11.png) | [![运行状态](docs/images/activity-11.png)](docs/images/activity-11.png) |
+
+## 任务与模型
+
+| 任务 | 装好就能用 | 可以按需添加 |
+|---|---|---|
+| 本地对话 | Qwen3 0.6B 4 位，支持流式回答 | Qwen3 0.6B 8 位、4B、8B、14B，Qwen3.5 9B 文本版，导入 Qwen3.6 35B P14 |
+| 语音转写 | Whisper Base，录音或导入文件，导出文字与 SRT | Whisper Tiny、Small、Large v3 Turbo Q5 |
+| 语音合成 | macOS 系统语音，试听与保存 WAV | [VoxCPM2 4 位](https://huggingface.co/mlx-community/VoxCPM2-4bit) 约 2.30 GB、[Fish Audio S2 Pro 8 位](https://huggingface.co/mlx-community/fish-audio-s2-pro-8bit) 约 6.73 GB，均可边生成边播放 |
+| 视频分析 | Apple Vision v3 / v2 识别画面文字，Whisper Base 生成字幕，可搜索、导出报告或发送至对话 | 字幕转写可以单独选择其他 Whisper 版本 |
+| 视频生成 | 先安装右侧任一模型 | [FastMetal 1.3B QAD 或 FastWan 2.1](docs/video-generation.md)，约 8.07 / 12.52 GB，生成 17–81 帧的无声 MP4 |
+
+| 找到一段发言，导出带时间码的字幕 | 把整理过的文字读出来，试听后再保存 |
+|:---:|:---:|
+| [![视频字幕与搜索](docs/images/subtitles-11.png)](docs/images/subtitles-11.png) | [![系统语音朗读](docs/images/speech-11.png)](docs/images/speech-11.png) |
+
+小模型适合试用和简单问答，长摘要建议切换到能力更强的模型并核对原文。视频分析按时间采样，识别画面文字、标签与音轨。它可能漏掉两次采样之间的内容。[视频处理原理](docs/video-design.md) · [本地生成示例](docs/video-generation.md)
 
 <details>
-<summary>校验下载的安装包</summary>
+<summary>文件限制、模型导入与流式语音</summary>
 
-将 DMG 和上方的校验文件放在同一个文件夹，在该目录运行以下命令，结果应为 `OK`。
+- 录音最长 10 分钟。音频文件上限 250 MiB、30 分钟。视频支持 MOV、MP4、M4V，上限 4 GiB、30 分钟、120 个采样点。
+- 每页只列出适用于该任务的模型。选择未安装模型后，可以确认下载，也可以在「本地导入」选择与[模型清单](resources/catalog.json)匹配的完整目录。校验后复制，保留原文件。切换模型不会删除旧模型或改动已提交的任务。
+- VoxCPM2 和 Fish 默认边生成边播放。播放断续时可选择「先缓冲再播放」或「仅生成 WAV」。停止播放后仍会生成，取消生成会同时停止声音。系统语音在合成结束后试听。
+- 要查清等待时间，打开合成页的「详情」，分开看校验、加载和推理。以 M3 Pro 36 GB 的[流式朗读测试](docs/v0.10.0.md)为例，中文三轮的首段中位数为 VoxCPM2 1.92 秒、Fish 3.49 秒。首段到达后，生成速度仍可能跟不上实时播放。
+- 可选「轻量推理」让 VoxCPM2 从 10 步降至 6 步，或将 Fish 的主要计算层临时转成 4 位。它可能影响音色、断句和时长。VoxCPM2 支持用文字描述音色和语速，Fish 支持 `[laughing]` 等标记。此版本不接受参考音频。[Fish 权重许可](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md)对商用另有要求。
 
-```sh
-shasum -a 256 -c MicaRun-0.11.0-full-arm64.dmg.sha256
-```
-
-SHA-256 `1de9faeb5b9f1de69cf9690c2451464f39c7598b5041adb4f2ce36679fc331c4`
+![流式语音播放示例](docs/images/live-10.png)
 
 </details>
 
-## v0.11.0 新增应用内更新
+## 内存与精度
 
-打开 **设置 → 软件更新**，可以查看当前版本和上次检查时间。完整版默认在运行时每天检查一次 GitHub 正式版。关闭自动检查后，仍可通过菜单「MicaRun → 检查更新…」手动查询。
+以 [Qwen3.5 9B 8 位](https://huggingface.co/mlx-community/Qwen3.5-9B-8bit) 为例。从「模型库 → 推理精度」选择 4 位，确认额外磁盘空间后就能在本机转换。保留源文件，之后可在两者之间切换。
 
-发现新版时，设置旁会显示「有更新」。先查看版本说明和下载大小，再点「更新并重启」。应用会验证更新清单和安装包的签名，下载过程中可以取消。若有推理、录音、播放或模型下载正在进行，等任务结束并保存工作后再重启。
+| 选择 | 单份磁盘 | 进程占用 | 中文 tok/s | 英文 tok/s |
+|---|---:|---:|---:|---:|
+| 8 位源文件 | 10.45 GB | 10.20 GB | 15.49 | 15.52 |
+| 6 位文本副本 | 7.30 GB | 7.96 GB | 19.71 | 19.49 |
+| 4 位文本副本 | 5.06 GB | 5.73 GB | 28.10 | 28.01 |
+| 3 位文本副本（实验） | 3.95 GB | 4.61 GB | 35.00 | 34.97 |
 
-检查失败不影响离线使用。预装更多模型的离线构建请继续使用同类安装包。详见[软件更新说明](docs/updates.md)。
+在这台 M3 Pro 36 GB 上，4 位副本比 8 位源模型少占约 **4.47 GB** 进程内存。代价是部分回答会改变，例如 4 位在一次单位换算中把 1024 答成了 2048。表格来自[本项目的 9B 量化测试](docs/v0.8.0.md)，只比较同一台电脑、同一个模型。源文件含视觉权重，副本仅含文本部分，保留多份时磁盘占用相加。[逐轮记录](docs/measurements/qwen35-9b-8bit-08.json)
 
-![MicaRun v0.11.0 的软件更新设置](docs/images/updates-11.png)
+<details>
+<summary>Auto 怎么选，会自动下载吗？哪些模型能降档？</summary>
 
-## 快速上手
+- **Auto** 使用已安装的版本，不会自行下载或生成副本。支持的模型还可在回答中调整部分层，或换用准备好的低位副本。换副本需要重新加载并恢复上下文，可能短暂停顿。
+- **Auto · 按需量化** 适用于支持此功能的 8 位文本模型。先由你授权，预算不足或压力持续时安排一次本地 4 位转换，等内存恢复后执行。取消或完成后回到普通 Auto。
+- **固定精度** 从下次请求生效。内存不够时会排队、提示或让出资源。可以单独移除副本，删除正在使用的精度选项后恢复 Auto。低位权重无法还原丢失的细节。
 
-五类任务共享内存。内存紧张时，后台任务可以让出资源，等有空闲再恢复。支持多档精度的模型可以单独指定精度，也可以交给 Auto 调度。桌面与本地 API 可以分别设置默认模型。
-
-- **本地对话**　首轮对话直接使用内置模型。首次启动默认生成 40 个 token 测速，再结合可用内存和磁盘空间推荐模型。可以跳过测速，稍后到模型库重测。
-- **语音转写**　导入音频或直接录音，复制转写文本或导出 SRT。音频文件上限为 250 MiB、30 分钟，录音上限为 10 分钟。
-- **语音合成**　输入中英文，生成、试听或保存 WAV。默认使用 macOS 系统声音，也可以切换到 VoxCPM2 或 Fish Audio，切换时保留文稿。
-- **视频分析**　分别选择 Apple Vision 文字识别版本和音轨转写模型。支持 MOV、MP4、M4V，上限为 4 GiB、30 分钟、120 个采样点。可以搜索画面文字、标签和语音字幕，导出报告、SRT 或发送至对话草稿。
-- **视频生成**　下载或导入 [FastMetal 1.3B QAD 或 FastWan 2.1](docs/video-generation.md)，选择场景或输入描述，在本机生成 17–81 帧的无声 MP4。退出应用前请保存成片。
-- **运行状态**　查看内存占用、压力、精度调整和任务恢复记录。文本模型默认空闲 120 秒卸载，流式语音最多保留 30 秒。因系统压力让出的任务可以恢复。手动「暂停并释放」会取消运行中和排队的任务，恢复后需重新提交。
-- **[本地 API](docs/api.md)**　默认关闭。开启后可在「API 默认模型」中分别设置各项功能的默认值，也可以在请求中用 `model` 临时指定。
-
-### 流式朗读
-
-在「语音合成」选择已安装的 VoxCPM2 或 Fish Audio，输入文字，点击「合成语音」。默认边生成边播放，无需安装播放器。遇到断续时，可以选择「先缓冲再播放」，或选择「仅生成 WAV」等整段生成后再试听。停止播放会保留生成任务，取消生成会同时停止声音。合成页的「详情」显示启动、校验、加载和推理耗时。
-
-「轻量推理」默认关闭。打开后，VoxCPM2 以 6 步代替 10 步，Fish 在内存中将主要计算层转为 4 位。只需已下载的原始文件，不另存权重。音色、断句和时长可能改变。详情见[实测与使用说明](docs/v0.10.0.md)。
-
-下一句可以复用刚加载的模型。内存压力上升、其他模型需要资源或用户暂停时，空闲语音进程会提前退出。[本地 API](docs/api.md#流式语音) 也可逐块返回 PCM。系统声音继续在生成完成后试听。
-
-![VoxCPM2 流式朗读](docs/images/live-10.png)
-
-### 切换模型
-
-每个页面只列出适用于当前任务的模型。已安装的可以直接切换。选中待下载模型后，需再确认下载或导入。已有同版对话、合成、转写或视频生成模型时，在安装确认框中点「本地导入」，选择包含清单所列文件的目录。应用会校验并复制，原文件会保留。模型库可以管理这些文件。切换不删除原模型，已提交的任务沿用提交时的选择。
-
-| 功能 | 完整版初始可用 | 按需安装 |
-|---|---|---|
-| 本地对话 | 自动选择、Qwen3 0.6B 4 位 | 其他 Qwen 系列及 35B P14 本地导入 |
-| 语音合成 | macOS 系统语音 | [VoxCPM2 4 位](https://huggingface.co/mlx-community/VoxCPM2-4bit) 约 2.30 GB、[Fish Audio S2 Pro 8 位](https://huggingface.co/mlx-community/fish-audio-s2-pro-8bit) 约 6.73 GB |
-| 语音转写 | Whisper Base | Whisper Tiny、Small、Large v3 Turbo Q5 |
-| 视频分析 | Apple Vision 文字识别 v3、v2，字幕默认 Whisper Base | 字幕可独立选择其他 Whisper 版本 |
-| 视频生成 | 需先安装一种模型 | FastMetal 约 8.07 GB、FastWan 约 12.52 GB。安装第二个时可复用已校验的相同文件 |
-
-新语音引擎内置于应用中。模型下载后即可在本地生成 WAV，无需云端账号或另装服务。VoxCPM2 可通过文字描述音色和语速，Fish 还支持 `[laughing]` 等标记。当前提供文字合成，不接受参考音频。Fish 权重受 [Fish Research License](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md) 约束，商用需另获授权。
-
-![为调用方选择模型](docs/images/api-09.png)
-
-### 在模型库调节精度
-
-1. 在「模型库」中找到模型。支持多档精度的模型可在「推理精度」中单独选择 Auto 或指定档位。还未安装的版本可以先选精度再点「下载」，也可在确认框中导入与目录匹配的 MLX 文件。
-2. 以 [Qwen3.5 9B 8 位](https://huggingface.co/mlx-community/Qwen3.5-9B-8bit) 为例。只需下载一次。选择 6 位、4 位或实验性 3 位即可生成本地文本副本。应用会先显示新增磁盘空间和调度器的内存预算。已生成的精度可直接切换，原文件保持不变。不能从低位权重找回已经损失的细节。
-3. 选 Auto 时可以给它预备一个低位副本。安装后也可以单独生成，勾选「生成后交给 Auto 按需使用」。Auto 优先使用可用的本机版本，内存紧张时可以调整部分层，或在同一轮回答中切换到已准备好的副本。换副本要重新加载模型并恢复上下文，会短暂停顿。普通 Auto 不会自行下载或创建副本。
-4. 8 位文本版本还可选择「Auto · 按需量化」。确认后，当原版内存预算不够或压力持续时，应用会安排一次本地 4 位转换。系统内存恢复正常后才执行。两个请求可以共用一次转换。取消或完成后恢复普通 Auto。选择原始精度或普通 Auto 即可撤回尚未使用的许可。
-5. 点击「用于对话」开始使用。每个请求开始时读取一次选择，已开始的请求继续沿用旧设置。已加载标记和「运行状态」显示实际精度。固定精度不会被 Auto 改写，遇到内存不足会排队、提示或让出进程。关闭应用后偏好与副本仍然保留。
-6. 点模型行右侧的信息按钮查看源文件或移除单个副本。移除当前选中的副本后，该模型恢复 Auto。内置模型由应用管理。下载模型若有副本，需要先移除副本再移除源文件。
-
-![下载时为 Auto 预备本地副本](docs/images/auto-9b-08.png)
+![在下载前查看源模型、副本与内存预算](docs/images/auto-9b-11.png)
 
 | 模型 | 支持范围 |
 |---|---|
@@ -94,19 +95,77 @@ SHA-256 `1de9faeb5b9f1de69cf9690c2451464f39c7598b5041adb4f2ce36679fc331c4`
 | VoxCPM2 和 Fish | 模型库保留发布的源精度。可在「语音合成」单独启用轻量推理，Fish 使用临时混合 4 位，VoxCPM2 保持 4 位并减少扩散步数 |
 | 其他 Whisper 与 FastWan | 使用各自已发布的固定档位 |
 
-运行状态可以查看进程内存、预算、卸载倒计时和最近的让出记录。自动恢复仅限本次会话，神经语音保留已合成的整段，系统语音和转写从头重试，视频生成回到最近完成的阶段或去噪步。详见[本地量化实测](docs/v0.8.0.md)和[逐层精度对照](docs/precision-results.md)。
+文本模型默认闲置 120 秒后卸载，流式语音引擎最多保留 30 秒。内存紧张时可以提前释放。系统触发的让出只在本次会话中恢复，神经语音保留已完成的整段，系统语音与转写从头重试。手动「暂停并释放」会取消正在执行和排队的任务，恢复后需重新提交。[逐层切换与 35B 对照](docs/precision-results.md) · [视频恢复测试](docs/video-generation.md)
 
-![运行状态与进程内存](docs/images/resources-08.png)
+</details>
 
-### 数据与隐私
+## 项目对比
 
-MicaRun 默认不监听网络，无遥测。自动检查只向 GitHub 查询公开版本信息，下载更新包和模型都需要用户确认。对话只在本次会话中保留。正常退出时清理临时音视频和任务进度。设置、测量结果和可选模型位于 `~/Library/Application Support/MicaRun/`。
+**如果你希望在一台 Mac 上一边转写、一边对话，偶尔还要生成短片，MicaRun 的优势是这些操作共用一个模型库和一份内存预算。** 你可以直接看到哪个任务占着内存，也可以决定某个模型能否降低精度。
+
+下面按使用场景比较。链接指向各项目的官方说明，其他项目也有模型管理和多媒体功能。这里没有做跨项目的同条件跑分。
+
+| 你常做的事 | 适合先看的项目 | MicaRun v0.11.0 的取舍 |
+|---|---|---|
+| 在终端运行模型，为自己的程序接入推理 | [Ollama 命令行](https://docs.ollama.com/cli)与[对话 API](https://docs.ollama.com/api/chat)，可指定 `keep_alive` | 桌面上完成选模、转写、合成与视频工作，也能从脚本调用同一队列。API 只开放常用子集 |
+| 反复试用不同来源的 GGUF、MLX 模型，离线问文档 | [LM Studio](https://lmstudio.ai/docs/app)，提供文档对话和[闲置卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) | 支持经过适配和校验的有限模型清单，重点在逐模型精度、本地量化与跨任务内存调度 |
+| 为多人或多个编程工具持续提供推理服务 | [oMLX](https://github.com/jundot/omlx)，侧重连续批处理与内存、SSD 分层的 KV 缓存 | 面向同一台 Mac 上的个人使用，优先保证前台操作，允许后台任务让出内存并恢复 |
+| 部署覆盖文字、图像、音乐、语音和视频的服务 | [LocalAI](https://localai.io/)，提供多类生成能力和兼容接口 | 直接在 Mac 上从视频识别到导出字幕、整理笔记与朗读，接口只监听本机 |
+| 为不同平台上的应用集成本地 AI | [Lemonade](https://lemonade-server.ai/)，提供跨平台运行时、命令行、界面与 SDK | 聚焦 Apple Silicon，直接使用 Apple Vision 和 macOS 系统声音，安装包内有可离线使用的基础模型 |
+
+## 本地接口
+
+打开「本地 API」，选择端口，复制本次启动的密钥。默认地址为 `http://127.0.0.1:11439/v1`。配置好 `MICARUN_API_KEY` 环境变量后，可在终端试一次流式对话。
+
+```sh
+base="http://127.0.0.1:11439/v1"
+curl -fsS "$base/models" -H "Authorization: Bearer $MICARUN_API_KEY"
+curl -N "$base/chat/completions" \
+  -H "Authorization: Bearer $MICARUN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"auto","messages":[{"role":"user","content":"请把 hello 翻译成中文"}],"max_tokens":128,"stream":true}'
+```
+
+- 还可调用 `/audio/transcriptions`、`/audio/speech`、`/videos/analysis` 和 `/videos/generations`。查看[完整请求示例与流式 PCM](docs/api.md)或带上密钥读取 `GET /v1/openapi.json`。
+- 界面和接口分别保存默认模型。传入 `model` 只覆盖当前请求。API 直接指定模型 ID 时读取源模型，桌面量化副本不作为单独的 API 模型提供。
+- 属于 OpenAI 风格的接口子集。服务默认关闭，只接受本机调用。关闭后密钥失效，重新开启会生成新密钥。
+
+## 安装与升级
+
+1. 下载[公证版 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg)，将 MicaRun 拖到「应用程序」，从那里打开。
+2. 第一次可直接发一条消息，或打开「语音转写」拖入音频。要试试推荐的模型，打开「模型库」，确认体积和可用空间后再下载。
+3. 从 v0.10.0 或更早版本升级时，先保存对话和临时音视频，退出旧版，再手动替换一次。已下载或导入的模型、量化副本、测速记录和设置都会保留。
+
+**应用内更新。** v0.11.0 完整版默认在运行时每天检查一次 GitHub 正式版。可以在「设置 → 软件更新」关闭，也可用「MicaRun → 检查更新…」。发现新版后能先看说明和大小，再点「更新并重启」。应用验证更新清单与安装包的签名。下载可取消，有任务时请等它结束并保存工作再重启。预装更多模型的离线构建请用同类安装包。[更新说明](docs/updates.md) · [设置截图](docs/images/updates-11.png)
+
+**数据与隐私。** 无遥测。自动检查只查询公开更新信息，下载更新包和模型需确认。对话仅保留在当前会话，正常退出时清理临时音视频和任务进度。设置、测速和可选模型位于 `~/Library/Application Support/MicaRun/`。
+
+<details>
+<summary>校验下载的安装包</summary>
+
+将 DMG 与 [SHA-256 校验文件](https://github.com/MaxForAI/MicaRun/releases/download/v0.11.0/MicaRun-0.11.0-full-arm64.dmg.sha256)放在同一个文件夹，进入该目录运行下面的命令。校验通过会显示 `OK`。
+
+```sh
+shasum -a 256 -c MicaRun-0.11.0-full-arm64.dmg.sha256
+```
+
+SHA-256 `1de9faeb5b9f1de69cf9690c2451464f39c7598b5041adb4f2ce36679fc331c4`
+
+</details>
 
 ## 本地构建
 
-以下命令生成使用本机临时签名的开发版。日常使用可直接下载上方的公证版安装包。
+日常使用推荐上方的公证版。开发构建使用本机临时签名。首次构建需要联网，准备 Apple 命令行工具、Git、Python 3.11+ 与 uv。缺少 CMake 时构建脚本会通过 uv 在项目内获取。
 
-仅开发者需要 Apple 命令行工具（Swift、clang、系统 SDK）、Git、Python 3.11+ 和 uv。没有 CMake 时构建脚本会在项目内通过 uv 获取。初次构建需要联网。请在 Apple Silicon Mac 的项目根目录执行。
+```sh
+git clone https://github.com/MaxForAI/MicaRun.git
+cd MicaRun
+make full
+open dist/full/MicaRun.app
+```
+
+<details>
+<summary>开发、测试与打包命令</summary>
 
 ```sh
 make build       # 获取精确版本的权重、库与工具，编译，测试并组装 .app
@@ -148,13 +207,17 @@ make reclaim-test     # 使用 ready-app 断网验证五个进程同时退出、
 
 修改桌面或调度代码后可用 `make test app` 复用已下载的构建依赖。开发机如缺少麦克风授权仍可运行上述测试。权重下载自固定的 Hugging Face 提交，打包前逐项比对长度和摘要。Python 与 MLX 版本分别锁定在 `tools/python_runtime.py`、`requirements.lock` 和 `tools/mlx_wheels.json`。
 
+</details>
+
 ## 设计与版本
 
-- [首版技术设计](docs/architecture.md)
-- [参与开发](CONTRIBUTING.md)
+[首版技术设计](docs/architecture.md) · [参与开发](CONTRIBUTING.md) · [运行中换层与调度](docs/elastic-design.md) · [模型库设计](docs/model-library-design.md)
+
+<details>
+<summary>验证记录与版本文档</summary>
+
+
 - [版本计划与发布门槛](docs/plan.md)
-- [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
-- [模型库与桌面界面设计](docs/model-library-design.md)
 - [v0.11.0 软件更新、验证与发布流程](docs/updates.md)
 - [v0.10.0 流式语音、冷启动和连续朗读实测](docs/v0.10.0.md)
 - [v0.9.0 多模型切换、语音和视频实测](docs/v0.9.0.md)
@@ -169,6 +232,7 @@ make reclaim-test     # 使用 ready-app 断网验证五个进程同时退出、
 - [v0.2.0 模型选择、内存策略与验收](docs/v0.2.0.md)
 - [本机接口指南](docs/api.md)
 - [v0.1.0 验收和限制](docs/v0.1.0.md)
-- [项目许可证 Apache-2.0](LICENSE) 与 [引擎、模型和第三方声明](licenses/README.md)
 
-本仓库不存储模型权重、可执行文件、私有对话或上游源码副本。
+</details>
+
+[项目代码采用 Apache-2.0](LICENSE)。模型与引擎各自遵循[上游许可和第三方声明](licenses/README.md)。仓库不含模型权重、安装包或私人对话。
