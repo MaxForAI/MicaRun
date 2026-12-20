@@ -12,6 +12,10 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import time
+
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 from smoke import ask, Bridge, check_pid_gone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"runtime"))
@@ -93,31 +97,45 @@ def check(engine, app, home, limits):
             assert all(row["items"][n]=="managed" for n in row[key])
             assert row["partial"][partial] == len(b"preserve me")
     results = []
-    for limit in [None, *limits]:
+    machine = Mac()
+    for limit in [None, *(n for n in limits if n*GIB < machine.total)]:
+        started = time.monotonic()
         with closing(new_bridge(engine, home, limit)) as b:
             state = b.state(**OPTIONS)
             assert {CHAT,WHISPER} <= set(state["installed"])
             assert state["precisionLibrary"][CHAT]["mode"] == "4"
-            if limit:
-                assert state["total"] == limit*GIB and state["cap"] == budget(limit*GIB)
+            ready_ms = round((time.monotonic()-started)*1000)
+            size = limit*GIB if limit else machine.total
+            assert state["total"] == size and state["cap"] == budget(size)
             ask(b, "hello", "请用中文向我打招呼。", tokens=36, model=state["routes"]["chat"])
             reply = b.done("hello")
             assert reply["text"].strip() and reply["model"]==CHAT and reply["bits"]==4
-            workers = b.state()["workers"]
+            loaded = b.state()
+            workers = loaded["workers"]
+            chat_bytes = loaded["footprints"]["chat"]
+            assert chat_bytes and reply["visibleMs"]>0
             b.submit("sample", "tts", voice="Samantha", model="macos-speech",
                      text="This is a simple test of local speech recognition. We will meet at the library tomorrow.")
             fixture = b.done("sample")["path"]
+            asr_start = time.monotonic()
             b.submit("speech", "asr", path=fixture, model=state["routes"]["asr"], language="en")
             speech = b.done("speech")
+            asr_ms = round((time.monotonic()-asr_start)*1000)
             assert "library" in speech["text"].lower() and "tomorrow" in speech["text"].lower(), speech["text"]
+            releasing = time.monotonic()
             b.send("pause")
             b.wait(lambda e:e["event"]=="released")
             assert not b.state(paused=True,releasing=False)["workers"]
             for pid in workers.values():
                 check_pid_gone(pid)
+            release_ms = round((time.monotonic()-releasing)*1000)
             assert all(p.read_bytes()==content for p,content in saved.items())
-            results.append(dict(simulatedGiB=limit,cap=state["cap"],chat=reply["model"],bits=reply["bits"],
-                                nonempty=True,asr=WHISPER,transcript=speech["text"].strip(),released=True))
+            results.append(dict(mode="policy" if limit else "hardware",simulatedGiB=limit,
+                                schedulerBytes=size,cap=state["cap"],pressure=state["pressure"],
+                                available=state["available"],engineReadyMs=ready_ms,chat=reply["model"],
+                                bits=reply["bits"],firstMs=reply["visibleMs"],chatResidentBytes=chat_bytes,
+                                nonempty=True,asr=WHISPER,asrMs=asr_ms,keywords=["library","tomorrow"],
+                                released=True,releaseMs=release_ms))
     return dict(source=version,verified=True,settingsAndPartialUnchanged=True,
                 duplicateImportRetained=True,runs=results)
 
@@ -134,12 +152,21 @@ def main():
     if a.offline:
         from offline_test import PROFILE
         child=[arg for arg in sys.argv[1:] if arg!="--offline"]
-        subprocess.run(["/usr/bin/sandbox-exec","-p",PROFILE,sys.executable,"-B","-u",__file__,
+        subprocess.run(["/usr/bin/sandbox-exec","-p",PROFILE,sys.executable,"-I","-B","-u",__file__,
                         "--verify-denied",*child],check=True)
         return
     if a.verify_denied:
         from offline_test import verify_denial
         verify_denial()
+    machine=Mac()
+    if not machine.total or not __debug__:
+        raise RuntimeError("Cannot verify hardware or assertions disabled")
+    engine=a.engine.resolve()
+    bundle=engine.parent.parent/"Info.plist"
+    target={}
+    if bundle.is_file() and engine.parent.name=="Resources":
+        app=plistlib.loads(bundle.read_bytes())
+        target=dict(version=app["CFBundleShortVersionString"],build=app["CFBundleVersion"])
     runs=[]
     for path in a.source:
         with tempfile.TemporaryDirectory(prefix="MicaRun-Migration-") as tmp:
@@ -147,8 +174,9 @@ def main():
             runs.append(run)
             print(json.dumps(run,ensure_ascii=False),flush=True)
     if a.out:
-        a.out.write_text(json.dumps(dict(device=Mac().chip,total=Mac().total,
-                                        macOS=platform.mac_ver()[0],outboundDenied=a.verify_denied,
+        a.out.write_text(json.dumps(dict(device=machine.chip,total=machine.total,target=target,
+                                        macOS=platform.mac_ver()[0],arch=platform.machine(),
+                                        outboundDenied=a.verify_denied,
                                         upgrades=runs),indent=2)+"\n")
 
 
