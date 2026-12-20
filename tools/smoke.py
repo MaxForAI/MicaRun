@@ -82,6 +82,10 @@ def ask(bridge, task_id, content, tokens=32, model="auto"):
 
 
 def smoke(python, root, home, rounds):
+    bundled = [m for m in json.loads((root/"catalog.json").read_text()) if m["bundled"]]
+    if len(bundled) == 1 and bundled[0].get("starter"):
+        from starter_smoke import run
+        return run(python, root, home, rounds)
     b = Bridge(python, root, home)
     try:
         state = b.state()

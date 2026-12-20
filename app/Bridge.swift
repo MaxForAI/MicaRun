@@ -13,6 +13,9 @@ final class Bridge {
     var receive: ((Message) -> Void)?
     var exited: ((Int32) -> Void)?
 
+    private(set) var dataDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/MicaRun", isDirectory:true)
+
     func start(at engine: URL, cache: URL) throws {
         signal(SIGPIPE, SIG_IGN)
         process.executableURL = engine.appendingPathComponent("python/bin/python3.13")
@@ -20,6 +23,7 @@ final class Bridge {
                              "--temp", cache.path]
         #if UI_CHECKS
         let isolated = cache.appendingPathComponent("QA-data")
+        dataDirectory = isolated
         process.arguments?.append(contentsOf:["--data",isolated.path])
         if let packs = ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] {
             let fm = FileManager.default
@@ -46,6 +50,7 @@ final class Bridge {
             let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                       appropriateFor: nil, create: true)
             let isolated = support.appendingPathComponent("MicaRun Preview", isDirectory: true)
+            dataDirectory = isolated
             process.arguments?.append(contentsOf: ["--data", isolated.path])
         }
         #endif

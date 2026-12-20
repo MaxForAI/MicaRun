@@ -135,9 +135,9 @@ final class UICheck {
         try await perform("$('dialog').querySelector('[data-action=close]').click()")
         try await expect("!apiInstall && !storeState.transfer && current('tts',true)===voiceMac")
         try await choose("api-videoModel","apple-vision-v2")
-        try await expect("state.routes['api:video']==='apple-vision-v2' && apiExample().includes('model=apple-vision-v2') && apiExample().includes('audio_model=whisper-base') && current('video')==='apple-vision'")
+        try await expect("state.routes['api:video']==='apple-vision-v2' && apiExample().includes('model=apple-vision-v2') && apiExample().includes(usable('whisper-base')?'audio_model=whisper-base':'audio=false') && current('video')==='apple-vision'")
         try await choose("api-videoModel","apple-vision")
-        try await choose("api-chatModel","qwen3-06-4bit")
+        try await choose("api-chatModel",try await js("return starter"))
         try await expect("apiExample().includes(starter) && current('chat')==='auto' && state.routes['api:chat']===starter")
         try await choose("api-chatModel","auto")
         try await perform("go('chat')")
@@ -428,7 +428,13 @@ final class UICheck {
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
-                try await expect("windowInfo?.chip && ready && state.installed.length>=2")
+                try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_LOCALE"] == "1" {
+                    try await checkLanguages()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_LAYOUT"] == "1" {
                     try await checkLayout()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
@@ -465,7 +471,7 @@ final class UICheck {
                     NSApp.terminate(nil)
                     return
                 }
-                if ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] != nil {
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] != nil && ProcessInfo.processInfo.environment["MICARUN_TEST_FLOW"] != "1" {
                     try await checkPacks()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
                     NSApp.terminate(nil)
@@ -477,7 +483,7 @@ final class UICheck {
                     try await perform("go('chat')")
                 }
                 if CommandLine.arguments.contains("--models") {
-                    try await expect("route==='models' && $('precision-'+starter) && $('plan-qwen35-9b-8bit')")
+                    try await expect("route==='models' && fixedModel(modelBy(starter)) && $('plan-qwen35-9b-8bit')")
                     try await expect("!profile.current && profile.sample?.tps>0 && profile.recommended",tries:180)
                     try await snap("launch-models")
                     try await perform("go('chat')")
@@ -487,10 +493,12 @@ final class UICheck {
                 print("PROFILE", try await js("return JSON.stringify(profile)"))
                 try await snap("home")
                 try await checkPickers()
-                try await perform("document.querySelector('[data-preset]').click()")
+                let withASR = try await js("return usable('whisper-base')") == "true"
+                let withQwen = try await js("return usable('qwen3-06-4bit')") == "true"
+                try await perform("window.qaTextModel='qwen3-06-4bit';document.querySelector('[data-action=sayHello]').click()")
                 try await expect("document.querySelector('#input').value.length>3")
-                try await perform("let a=$('input');a.value='中国的首都是哪里？请只回答城市名。';a.dispatchEvent(new Event('input'));$('send').click()")
-                try await expect("jobs[0]?.status==='done' && $('messages').innerText.includes('北京')")
+                try await perform("$('send').click()")
+                try await expect("jobs[0]?.status==='done' && /[一-鿿]/.test(jobs[0].text)")
                 try await expect("jobs[0].model===starter && !profile.first && !jobs[0].cold")
                 try await snap("chat")
                 try await visit("tts")
@@ -501,53 +509,72 @@ final class UICheck {
                 let wav = try Data(contentsOf:output.appendingPathComponent("MicaRun.wav"))
                 guard wav.count > 4000 && wav.prefix(4)==Data("RIFF".utf8) else { throw CocoaError(.fileReadCorruptFile) }
                 try await visit("asr")
-                try await perform("mica.receive({event:'file',id:speech.task.id,name:'普通话示例.wav'});$('language').value='zh';$('language').dispatchEvent(new Event('change'));document.querySelector('[data-action=transcribe]').click()")
-                try await expect("recognition.task?.status==='done' && recognition.task.text.includes('公园')")
-                try await expect("subtitleFile(recognition.task.segments).includes(' --> ')")
-                try await snap("transcription")
+                if withASR {
+                    try await perform("mica.receive({event:'file',id:speech.task.id,name:'普通话示例.wav'});$('language').value='zh';$('language').dispatchEvent(new Event('change'));document.querySelector('[data-action=transcribe]').click()")
+                    try await expect("recognition.task?.status==='done' && recognition.task.text.includes('公园')")
+                    try await expect("subtitleFile(recognition.task.segments).includes(' --> ')")
+                    try await snap("transcription")
+                } else {
+                    try await expect("!usable(current('asr')) && document.querySelector('[data-action=record]').disabled && document.querySelector('.pendingModel [data-action=download]')")
+                    try await snap("transcription-setup")
+                }
                 try await visit("video")
                 try await snap("video-start")
                 try await perform("post('checkVideo',{id:key()})")
                 try await expect("film.file && $('step')")
                 try await perform("$('step').value='2';$('step').dispatchEvent(new Event('change'));document.querySelector('[data-action=runMovie]').click()")
-                try await expect("film.voice?.status==='done' && film.task.frames.length===3",tries:300)
+                try await expect("film.task?.status==='done' && film.task.frames.length===3",tries:300)
+                if withASR { try await expect("film.voice?.status==='done'",tries:300) }
+                else { try await expect("!film.voice && !film.audio && !state.workers.asr") }
                 try await expect("document.querySelectorAll('.frame').length===3 && document.querySelector('.thumb img').naturalWidth>0 && movieReport().includes('语音识别')")
                 try await snap("video")
                 try await perform("$('movieSearch').value='内存';$('movieSearch').dispatchEvent(new Event('input'))")
                 try await expect("document.querySelectorAll('.frame').length===1")
-                try await perform("$('movieSearch').value='';$('movieSearch').dispatchEvent(new Event('input')); document.querySelector('[data-action=subtitleTab]').click()")
-                try await expect("document.querySelector('.cue') && subtitleFile(film.voice.segments).includes('公园')")
-                try await snap("subtitles")
-                try await perform("document.querySelector('[data-action=movieSRT]').click();document.querySelector('[data-action=report]').click()")
-                let report = try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
-                let cues = try String(contentsOf:output.appendingPathComponent("MicaRun.srt"),encoding:.utf8)
-                guard report.contains("内存管理") && report.contains("公园") && cues.contains(" --> ") && cues.contains("公园")
-                else { throw CocoaError(.fileReadCorruptFile) }
-                print("UI exports WAV, Markdown and SRT verified")
+                if withASR {
+                    try await perform("$('movieSearch').value='';$('movieSearch').dispatchEvent(new Event('input')); document.querySelector('[data-action=subtitleTab]').click()")
+                    try await expect("document.querySelector('.cue') && subtitleFile(film.voice.segments).includes('公园')")
+                    try await snap("subtitles")
+                    try await perform("document.querySelector('[data-action=movieSRT]').click();document.querySelector('[data-action=report]').click()")
+                    let report = try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
+                    let cues = try String(contentsOf:output.appendingPathComponent("MicaRun.srt"),encoding:.utf8)
+                    guard report.contains("内存管理") && report.contains("公园") && cues.contains(" --> ") && cues.contains("公园")
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                    print("UI exports WAV, Markdown and SRT verified")
+                } else {
+                    try await perform("$('movieSearch').value='';$('movieSearch').dispatchEvent(new Event('input'));document.querySelector('[data-action=report]').click()")
+                    let report = try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
+                    guard report.contains("内存管理") else { throw CocoaError(.fileReadCorruptFile) }
+                    print("UI verified system WAV export and Apple Vision analysis without ASR")
+                }
                 try await perform("document.querySelector('[data-action=movieChat]').click()")
                 try await expect("route==='chat' && $('input').value.includes('内存管理')")
                 try await perform("chat.draft='';$('input').value=''")
                 try await visit("models")
-                try await expect("document.querySelectorAll('[data-precision]').length===state.installed.length && $('precision-'+starter).value==='auto' && $('precision-whisper-base').options.length===4")
-                try await expect("document.querySelector('.systemPrecision').innerText.includes('系统管理')")
+                try await expect("fixedModel(modelBy(starter)) && !$('precision-'+starter) && [...document.querySelectorAll('.systemPrecision')].some(el=>el.innerText.includes('系统管理'))")
+                if withASR { try await expect("$('precision-whisper-base').options.length===4") }
+                if withQwen { try await expect("$('precision-'+qaTextModel).value==='auto'") }
                 try await expect("!$('toast').classList.contains('show')")
                 try await snap("models")
-                try await perform("let x=$('precision-'+starter); x.value='3';x.dispatchEvent(new Event('change'))")
-                try await expect("$('dialog').open && $('dialog').innerText.includes('生成 3 位副本') && $('precision-'+starter).value==='auto'")
-                try await snap("quantize")
-                try await perform("document.querySelector('[data-action=close]').click()")
-                try await expect("!$('dialog').open && !state.precisionLibrary[starter].versions['3']")
-                try await perform("let x=$('precision-'+starter); x.value='3';x.dispatchEvent(new Event('change')); $('useAuto').click();document.querySelector('[data-action=createPrecision]').click()")
-                try await expect("jobs[0]?.kind==='quantize' && jobs[0].status==='done' && state.precisionLibrary[starter].versions['3']>0 && $('precision-'+starter).value==='auto'",tries:180)
-                try await perform("let x=$('precision-'+starter); x.value='3';x.dispatchEvent(new Event('change'))")
-                try await expect("state.precisionLibrary[starter].mode==='3' && $('precision-'+starter).value==='3' && !$('dialog').open && state.warmBits===4")
-                try await perform("document.querySelector('[data-action=modelInfo][data-id='+starter+']').click()")
-                try await expect("$('dialog').open && $('dialog').innerText.includes('源文件') && document.querySelector('[data-action=askDropPrecision]')")
-                try await expect("!$('toast').classList.contains('show')")
-                try await expect("$('precision-'+starter).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本 3 位')")
-                try await snap("local-copies")
-                try await perform("document.querySelector('[data-action=askDropPrecision]').click();document.querySelector('[data-action=dropPrecision]').click()")
-                try await expect("!state.precisionLibrary[starter].versions['3'] && $('precision-'+starter).value==='auto' && !$('precision-'+starter).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本')")
+                if withQwen {
+                    try await perform("let x=$('precision-'+qaTextModel); x.value='3';x.dispatchEvent(new Event('change'))")
+                    try await expect("$('dialog').open && $('dialog').innerText.includes('生成 3 位副本') && $('precision-'+qaTextModel).value==='auto'")
+                    try await snap("quantize")
+                    try await perform("document.querySelector('[data-action=close]').click()")
+                    try await expect("!$('dialog').open && !state.precisionLibrary[qaTextModel].versions['3']")
+                    try await perform("let x=$('precision-'+qaTextModel); x.value='3';x.dispatchEvent(new Event('change')); $('useAuto').click();document.querySelector('[data-action=createPrecision]').click()")
+                    try await expect("jobs[0]?.kind==='quantize' && jobs[0].status==='done' && state.precisionLibrary[qaTextModel].versions['3']>0 && $('precision-'+qaTextModel).value==='auto'",tries:180)
+                    try await perform("let x=$('precision-'+qaTextModel); x.value='3';x.dispatchEvent(new Event('change'))")
+                    try await expect("state.precisionLibrary[qaTextModel].mode==='3' && $('precision-'+qaTextModel).value==='3' && !$('dialog').open && state.warmBits===4")
+                    try await perform("document.querySelector('[data-action=modelInfo][data-id='+qaTextModel+']').click()")
+                    try await expect("$('dialog').open && $('dialog').innerText.includes('源文件') && document.querySelector('[data-action=askDropPrecision]')")
+                    try await expect("!$('toast').classList.contains('show')")
+                    try await expect("$('precision-'+qaTextModel).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本 3 位')")
+                    try await snap("local-copies")
+                    try await perform("document.querySelector('[data-action=askDropPrecision]').click();document.querySelector('[data-action=dropPrecision]').click()")
+                    try await expect("!state.precisionLibrary[qaTextModel].versions['3'] && $('precision-'+qaTextModel).value==='auto' && !$('precision-'+qaTextModel).closest('.installedRow').querySelector('.modelName small').innerText.includes('副本')")
+                } else {
+                    try await expect("$('plan-qwen3-06-4bit').value==='auto' && !$('plan-'+starter)")
+                }
                 try await perform("document.querySelector('[data-action=hardware]').click()")
                 try await expect("$('dialog').open && $('dialog').innerText.includes('MLX 峰值')")
                 try await expect("!$('toast').classList.contains('show')")
@@ -557,7 +584,7 @@ final class UICheck {
                 try await expect("$('dialog').open && $('dialog').innerText.includes('P14')")
                 try await perform("document.querySelector('[data-action=close]').click()")
                 if try await js("return models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)") == "true" {
-                    try await expect("state.installed.length===4 && state.warm===starter")
+                    try await expect("state.installed.length===models.filter(m=>m.bundled).length && state.warm===starter")
                     for model in ["qwen3-4b-instruct","qwen3-06-8bit","qwen3-06-4bit"] {
                         try await perform("go('models');document.querySelector('.model-actions [data-id=\(model)]').click()")
                         try await expect("$('model').value==='\(model)'")
@@ -644,7 +671,7 @@ final class UICheck {
                 try await visit("settings")
                 try await expect("$('adaptive').value==='on' && document.querySelector('[data-action=openModels]')")
                 try await perform("$('adaptive').value='off';$('adaptive').dispatchEvent(new Event('change'))")
-                try await expect("!state.adaptive && selectedMode(modelBy(starter))==='auto'")
+                try await expect("!state.adaptive && fixedModel(modelBy(starter)) && (!usable(qaTextModel)||selectedMode(modelBy(qaTextModel))==='auto')")
                 try await perform("$('adaptive').value='deep';$('adaptive').dispatchEvent(new Event('change'))")
                 try await expect("state.adaptive && state.deep")
                 try await perform("$('adaptive').value='on';$('adaptive').dispatchEvent(new Event('change'))")

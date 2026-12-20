@@ -76,7 +76,9 @@ def test(root, home):
         req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
         req("/v1/audio/speech", {"input":"test", "stream":True, "response_format":"wav"}, status=400)
         present = b.state()["installed"]
-        selected = "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit"
+        lightweight = "gemma3-270m-dwq" in present and len(present) == 1
+        selected = present[0] if lightweight else (
+            "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit")
         assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech","apple-vision","apple-vision-v2"}
         spec = req("/v1/openapi.json")
         assert "/v1/audio/speech" in spec["paths"] and "/v1/videos/generations" in spec["paths"]
@@ -90,14 +92,14 @@ def test(root, home):
         req(status=401)
         key = evt.pop("key")
         chat = {"model":"auto","temperature":0,"max_tokens":64,
-                "messages":[{"role":"user","content":"中国的首都是哪里？只回答城市名。"}]}
+                "messages":[{"role":"user","content":"你好！请用中文打个招呼。" if lightweight else "中国的首都是哪里？只回答城市名。"}]}
         out = req(CHAT,chat)
-        assert "北京" in out["choices"][0]["message"]["content"]
+        assert ("你好" if lightweight else "北京") in out["choices"][0]["message"]["content"]
         assert out["usage"]["total_tokens"] > 0 and out["model"]==selected
         pid = b.state(warm=out["model"])["workers"]["chat"]
-        ask(b,"desktop","What is 8 times 9?")
+        ask(b,"desktop","Say hello in English." if lightweight else "What is 8 times 9?")
         desktop = b.done("desktop")
-        assert "72" in desktop["text"] and not desktop["cold"]
+        assert ("hello" if lightweight else "72") in desktop["text"].lower() and not desktop["cold"]
         assert b.state()["workers"]["chat"] == pid
         res = req(CHAT,dict(chat,stream=True,stream_options={"include_usage":True}),raw=True)
         assert res.status==200 and "text/event-stream" in res.getheader("Content-Type")
@@ -110,10 +112,16 @@ def test(root, home):
         print("PASS key rotation, JSON, SSE, usage, UI and API shared the same worker", flush=True)
         wav = req("/v1/audio/speech", {"input":"你好，今天天气很好，我们一起去公园散步。","voice":"Tingting"})
         assert wav[:4] == b"RIFF" and wav[8:12]==b"WAVE"
-        transcript = req("/v1/audio/transcriptions", multipart(wav),
+        has_asr = "whisper-base" in present
+        transcript = req("/v1/audio/transcriptions", multipart(wav), status=200 if has_asr else 404,
                          headers={"Content-Type":'multipart/form-data; boundary="local-check"'})
-        assert "公园" in transcript["text"]
-        print("PASS WAV synthesis, multipart upload and ASR", len(wav), transcript["text"], flush=True)
+        if has_asr:
+            assert "公园" in transcript["text"]
+            print("PASS WAV synthesis, multipart upload and ASR", len(wav), transcript["text"], flush=True)
+        else:
+            assert "error" in transcript and b.state()["installed"] == present
+            assert "asr" not in b.state()["workers"]
+            print("PASS missing ASR returns 404 without downloads or new workers", flush=True)
         res = req("/v1/audio/speech", {"input":"你好，今天天气很好，我们一起去公园散步。",
                                       "response_format":"pcm"}, raw=True)
         assert res.status == 200 and res.chunked and res.getheader("Content-Type")=="audio/pcm"

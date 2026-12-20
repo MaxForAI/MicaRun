@@ -71,7 +71,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         bridge.exited = { [weak self] _ in
             self?.apiKey = nil
             self?.media.stopPlaying()
-            self?.deliver(["event":"fatal","message":"本地引擎意外退出。请重新打开 MicaRun。"])
+            self?.deliver(["event":"fatal","message":L("本地引擎意外退出。请重新打开 MicaRun。")])
         }
         let config = WKWebViewConfiguration()
         config.userContentController.addUserScript(WKUserScript(source:AppLanguage.initialScript,
@@ -95,7 +95,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Keep long checks behind other windows. Input tests address the
         // QA web view directly and never send keyboard events to the desktop.
-        let tests=["MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        let tests=["MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
         if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
@@ -123,7 +123,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         guard !booted else { bridge.send(["op":"status"]); updates.publish(); return }
         booted = true
         do { try bridge.start(at:resources.appendingPathComponent("engine"), cache:cache) }
-        catch { deliver(["event":"fatal","message":"内置运行时启动失败，请检查应用是否完整。"]); return }
+        catch { deliver(["event":"fatal","message":L("内置运行时启动失败，请检查应用是否完整。")]); return }
         pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.normal,.warning,.critical], queue: .main)
         pressure?.setEventHandler { [weak self] in
             guard let self, let flags = self.pressure?.data else { return }
@@ -146,7 +146,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         media.stopPlaying()
         bridge.send(["op":"pause"])
         let alert = NSAlert()
-        alert.messageText = "界面意外关闭，任务已暂停。请重新打开 MicaRun。"
+        alert.messageText = L("界面意外关闭，任务已暂停。请重新打开 MicaRun。")
         alert.runModal()
         NSApp.terminate(nil)
     }
@@ -165,7 +165,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "language":
             guard let code = msg["choice"] as? String, AppLanguage.select(code) else { return }
             setupMenu()
-            chrome.sidebar.objectWillChange.send()
+            chrome.sidebar.interfaceLanguage = AppLanguage.active
             deliver(AppLanguage.payload)
         case "window": chrome.update(msg)
         case "checkUpdate": updates.check()
@@ -232,17 +232,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             item.setString(key, forType:.string)
             item.setData(Data(), forType:NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
             if pasteboard.writeObjects([item]) {
-                deliver(["event":"notice","message":"已复制访问密钥，请妥善保管"])
+                deliver(["event":"notice","message":L("已复制访问密钥，请妥善保管")])
             }
         case "copy":
             if let text = msg["text"] as? String {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType:.string)
-                deliver(["event":"notice","message":"已复制"])
+                deliver(["event":"notice","message":L("已复制")])
             }
         case "modelFolder":
-            let folder = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Application Support/MicaRun/models")
+            let folder = bridge.dataDirectory.appendingPathComponent("models", isDirectory:true)
             NSWorkspace.shared.activateFileViewerSelecting([folder])
         case "openModelLink":
             // Only repository pages and pinned file views. No custom schemes,
@@ -278,8 +277,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = "选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。"
-        panel.prompt = "验证并导入"
+        panel.message = L("选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。")
+        panel.prompt = L("验证并导入")
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let folder = panel.url else {
                 self?.deliver(["event":"modelPickerCancelled"])
@@ -297,9 +296,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = tokenizer ? "选择 Qwen3.6 35B 原始模型目录，仅读取分词器和模板。"
-                                  : "选择 P14 分片目录，须包含 order.json 和 40 层专家分片。"
-        panel.prompt = tokenizer ? "验证并导入" : "下一步"
+        panel.message = tokenizer ? L("选择 Qwen3.6 35B 原始模型目录，仅读取分词器和模板。")
+                                  : L("选择 P14 分片目录，须包含 order.json 和 40 层专家分片。")
+        panel.prompt = tokenizer ? L("验证并导入") : L("下一步")
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let url = panel.url else {
                 self?.deliver(["event":"modelPickerCancelled"])
@@ -336,7 +335,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 item.state = selected==key || inChat ? .on : .off
             }
         case #selector(findInPage):
-            item.title = chrome.sidebar.selection=="video" ? "查找视频结果或模型…" : "查找模型…"
+            item.title = chrome.sidebar.selection=="video" ? L("查找视频结果或模型…") : L("查找模型…")
         case #selector(newChat), #selector(preferences), #selector(checkUpdates):
             break
         default: return true
@@ -366,26 +365,26 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             return sub
         }
         let app = submenu("MicaRun")
-        app.addItem(withTitle:"关于 MicaRun", action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent:"")
+        app.addItem(withTitle:L("关于 MicaRun"), action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent:"")
         if Bundle.main.object(forInfoDictionaryKey: "MicaRunEdition") as? String != "preview" {
-            app.addItem(withTitle:"检查更新…", action:#selector(checkUpdates), keyEquivalent:"").target = self
+            app.addItem(withTitle:L("检查更新…"), action:#selector(checkUpdates), keyEquivalent:"").target = self
         }
-        app.addItem(withTitle:"设置…", action:#selector(preferences), keyEquivalent:",").target = self
+        app.addItem(withTitle:L("设置…"), action:#selector(preferences), keyEquivalent:",").target = self
         app.addItem(.separator())
-        app.addItem(withTitle:"隐藏 MicaRun", action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")
-        app.addItem(withTitle:"退出 MicaRun", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
-        let file = submenu("文件")
-        file.addItem(withTitle:"新对话", action:#selector(newChat), keyEquivalent:"n").target = self
-        file.addItem(withTitle:"关闭窗口", action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
-        let edit = submenu("编辑")
-        for (name, action, key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),
-                                    ("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
+        app.addItem(withTitle:L("隐藏 MicaRun"), action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")
+        app.addItem(withTitle:L("退出 MicaRun"), action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
+        let file = submenu(L("文件"))
+        file.addItem(withTitle:L("新对话"), action:#selector(newChat), keyEquivalent:"n").target = self
+        file.addItem(withTitle:L("关闭窗口"), action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
+        let edit = submenu(L("编辑"))
+        for (name, action, key) in [(L("撤销"),"undo:","z"),(L("重做"),"redo:","Z"),(L("剪切"),"cut:","x"),
+                                    (L("复制"),"copy:","c"),(L("粘贴"),"paste:","v"),(L("全选"),"selectAll:","a")] {
             edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
         }
         edit.addItem(.separator())
-        edit.addItem(withTitle:"查找模型…", action:#selector(findInPage), keyEquivalent:"f").target = self
-        let view = submenu("显示")
-        let sidebar = view.addItem(withTitle:"切换侧栏", action:#selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent:"s")
+        edit.addItem(withTitle:L("查找模型…"), action:#selector(findInPage), keyEquivalent:"f").target = self
+        let view = submenu(L("显示"))
+        let sidebar = view.addItem(withTitle:L("切换侧栏"), action:#selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent:"s")
         sidebar.keyEquivalentModifierMask = [.command,.control]
         sidebar.target = chrome.split
         view.addItem(.separator())
@@ -395,11 +394,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             item.target=self
         }
         view.addItem(.separator())
-        let fullscreen=view.addItem(withTitle:"进入全屏幕",action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
+        let fullscreen=view.addItem(withTitle:L("进入全屏幕"),action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
         fullscreen.keyEquivalentModifierMask = [.command,.control]
-        let win = submenu("窗口")
-        win.addItem(withTitle:"最小化", action:#selector(NSWindow.performMiniaturize(_:)), keyEquivalent:"m")
-        win.addItem(withTitle:"缩放", action:#selector(NSWindow.performZoom(_:)), keyEquivalent:"")
+        let win = submenu(L("窗口"))
+        win.addItem(withTitle:L("最小化"), action:#selector(NSWindow.performMiniaturize(_:)), keyEquivalent:"m")
+        win.addItem(withTitle:L("缩放"), action:#selector(NSWindow.performZoom(_:)), keyEquivalent:"")
         NSApp.windowsMenu = win
         NSApp.mainMenu = bar
     }

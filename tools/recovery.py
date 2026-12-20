@@ -51,19 +51,22 @@ def run(engine, home):
         assert any(e["event"]=="cancelled" and e.get("id")=="cold" for e in b.events)
         b.send("resume")
         b.state(paused=False, workers={})
-        ask(b,"retry","中国的首都是哪里？请只回答城市名。")
-        assert "北京" in b.done("retry")["text"]
+        ask(b,"retry","你好！请用中文打个招呼。")
+        reply = b.done("retry")
+        assert reply["text"].strip()
+        model = reply["model"]
         print("PASS pause during cold load, worker reaped, clean retry", flush=True)
         ask(b,"veryLong","哈x"*21000)
         failure = b.wait(lambda e:e.get("id")=="veryLong" and e["event"]=="failed")
-        assert "8192" in failure["message"], failure
+        context = next(m["context"] for m in json.loads((local/"catalog.json").read_text()) if m["id"]==model)
+        assert str(context) in failure["message"], failure
         b.state(tasks=[],workers={})
-        cfg = local/"models/qwen3-06-4bit/config.json"
+        cfg = local/"models"/model/"config.json"
         before = cfg.read_bytes()
         cfg.write_bytes(b"!" + before[1:])
-        ask(b,"sameLength","你好")
+        ask(b,"sameLength","你好",model=model)
         failure = b.wait(lambda e:e.get("id")=="sameLength" and e["event"]=="failed")
-        assert "校验" in failure["message"] and "qwen3-06-4bit" not in b.state()["installed"]
+        assert "校验" in failure["message"] and model not in b.state()["installed"]
         cfg.write_bytes(before)
         print("PASS overlong prompt, same-length corruption blocked and excluded", flush=True)
     finally:

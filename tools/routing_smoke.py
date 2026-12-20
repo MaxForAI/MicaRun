@@ -210,17 +210,27 @@ def check(client,fixture,dest,parts,wait_memory=0):
             print("PASS chat override retained default",flush=True)
         if c.snapshot()["workers"]:
             c.b.wait(lambda e:e["event"]=="state" and not e["workers"] and not e["tasks"])
+    available_asr=[k for k,v in catalog.items() if v=="asr"]
     if "video" in parts:
         clip=(fixture/"演示 01.mov").read_bytes()
         results["video"]=[]
-        caption="whisper-small" if "whisper-small" in catalog else WHISPER
+        caption="whisper-small" if "whisper-small" in catalog else next(iter(available_asr),WHISPER)
+        alternate=WHISPER if WHISPER in catalog else caption
         c.defaults(video=VISION_V2, videoAsr=caption)
         for model in (VISION_V2,VISION):
-            params={} if model==VISION_V2 else dict(model=model,audio_model=WHISPER)
+            params={} if model==VISION_V2 else dict(model=model,audio_model=alternate)
+            if not available_asr:
+                params.pop("audio_model",None)
+                params["audio"]="false"
             response=c.request("videos/analysis",form(file=clip,step=2,**params), expected=model)
             assert response["model"]==model and len(response["frames"])==3
             assert "本地智能" in response["frames"][0]["text"],response["frames"][0]["text"]
-            assert response["audio_model"]==(caption if not params else WHISPER)
+            if not available_asr:
+                assert response["audio"]=="skipped" and "text" not in response
+                results["video"].append(dict(model=model,frames=len(response["frames"])))
+                print("PASS visual analysis without speech weights",model,flush=True)
+                continue
+            assert response["audio_model"]==(caption if not params else alternate)
             assert "公园" in response["text"],response["text"]
             assert not any(s in str(response) for s in ("thumbnail",str(fixture),"path"))
             item=dict(model=model,asr=response["audio_model"],frames=len(response["frames"]),
@@ -233,7 +243,10 @@ def check(client,fixture,dest,parts,wait_memory=0):
         results["asr"]={}
         wav=c.request("audio/speech",{"model":SYSTEM,"input":CN},expected=SYSTEM)
         en=c.request("audio/speech",{"model":SYSTEM,"input":EN},expected=SYSTEM)
-        available_asr=[k for k,v in catalog.items() if v=="asr"]
+        if not available_asr:
+            assert spec["paths"]["/v1/audio/transcriptions"]["post"]["x-micarun-ready"] is False
+            c.request("audio/transcriptions",form(file=wav,language="zh"),status=404)
+            print("PASS unavailable transcription advertised, missing model stays uninstalled",flush=True)
         for model in available_asr:
             since=len(c.b.events)
             c.defaults(asr=model)
@@ -246,7 +259,8 @@ def check(client,fixture,dest,parts,wait_memory=0):
             assert c.request("models")["defaults"]["asr"]==WHISPER
             results["asr"][model]["english"]=explicit["text"]
             print("PASS ASR",model,trans["text"],explicit["text"],flush=True)
-        c.defaults(asr=available_asr[-1])
+        if available_asr:
+            c.defaults(asr=available_asr[-1])
     if "tts" in parts:
         results["tts"]={}
         speech=[k for k,v in catalog.items() if v=="tts"]
@@ -267,9 +281,10 @@ def check(client,fixture,dest,parts,wait_memory=0):
                 assert samples["sampleRate"]=={SYSTEM:24000, VOX:48000, FISH:44100}[model]
                 if dest:
                     (dest/(model+"-"+language+".wav")).write_bytes(wav)
-                info=c.request("audio/transcriptions",form(file=wav,language=language,model=WHISPER),expected=WHISPER)
-                check_words(info["text"],language)
-                samples.update(transcript=info["text"])
+                if WHISPER in available_asr:
+                    info=c.request("audio/transcriptions",form(file=wav,language=language,model=WHISPER),expected=WHISPER)
+                    check_words(info["text"],language)
+                    samples.update(transcript=info["text"])
                 results["tts"][model+"-"+language]=samples
                 print("PASS speech",model,language,samples,flush=True)
         if len(speech)>1:

@@ -20,7 +20,7 @@
 .recommended{color:var(--accent);background:var(--wash);padding:1px 6px;border-radius:5px;font-weight:500}
 .model-actions{justify-content:flex-end;gap:13px;flex:none}
 .installedRow .model-actions{gap:12px}
-.useModel,.getModel,.infoButton,.hardwareLink,.link{color:var(--accent);font-size:13px;border-radius:var(--capsule)}
+.useModel,.getModel,.infoButton,.hardwareLink,.link{color:var(--accent);font-size:13px;border-radius:var(--control-radius)}
 .useModel{min-height:var(--control-h);padding:0 8px}
 .infoButton,.moreSpace{width:var(--hit);height:var(--hit);color:var(--muted)}
 .infoButton svg{width:17px;height:17px}
@@ -42,7 +42,8 @@
 .installPlan label[hidden]{display:none}
 .installPlan select,.installPlan .precisionPicker{width:152px}
 .installPlan+.quantSummary{margin-top:10px}
-.downloadRow .model-actions small{font-variant-numeric:tabular-nums}
+.downloadRow .model-actions small{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.library:is(:lang(en),:lang(ko),:lang(ja)){--links:184px}
 .getModel{min-height:var(--control-h);padding:0 11px;color:var(--accent);background:var(--wash);font-weight:500}
 .getModel:hover:not(:disabled){background:var(--tint)}
 .getModel svg{width:15px;height:15px}
@@ -57,7 +58,7 @@
 .quantSummary>div+div,.versionFiles>div+div{border-top:1px solid var(--line)}
 .versionFiles button{margin-right:-5px;min-height:var(--hit)}
 .autoOption{margin:4px 0 23px}
-.autoOption input{accent-color:var(--action)}
+.autoOption input{accent-color:var(--accent)}
 .quantProgress{gap:14px;padding:9px 0 0 46px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .quantProgress .track{flex:1}
 .quantProgress .flat{min-height:var(--hit);color:var(--accent);padding:0 3px}

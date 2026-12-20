@@ -45,8 +45,22 @@ def run(python, root, home, rounds=3):
                 if n == 0 and lang == "zh":
                     b.send("greeted")
                     b.wait(lambda i:i["event"]=="profile" and not i.get("first"))
-        b.submit("speaker", "tts", model="macos-speech", text="Hello from this Mac.")
-        assert b.done("speaker")["duration"] > 0
+        voices = next(i["apple"] for i in b.events if i["event"] == "voices")
+        spoken = {}
+        for code, text in (("en", "Hello from this Mac."), ("zh", "你好，世界。"),
+                           ("ja", "こんにちは。今日は晴れです。"), ("ko", "안녕하세요. 반갑습니다.")):
+            matches = {v["voice"]: v["name"] for v in voices if v["language"].startswith(code + "-")}
+            if not matches and code in ("ja", "ko"):
+                print("SKIP system voice unavailable", code)
+                continue
+            key = "speaker-" + code
+            b.submit(key, "tts", model="macos-speech", text=text)
+            voice = b.done(key)
+            assert voice["duration"] > 0 and Path(voice["path"]).is_file()
+            if code in ("ja", "ko"):
+                assert voice["voice"] in matches, code
+            spoken[code] = dict(voice=matches.get(voice["voice"], voice["voice"]), seconds=voice["duration"])
+            print("PASS speech file", code, spoken[code], flush=True)
         b.send("pause")
         b.wait(lambda i: i["event"]=="released")
         b.state(warm="",workers={},tasks=[],paused=True)
@@ -58,7 +72,7 @@ def run(python, root, home, rounds=3):
         print("PASS system voice, no weight downloads, pause, resume, immediate idle eviction")
         for lang in PROMPTS:
             print(lang, "median ms", statistics.median(r["ms"] for r in rows if r["lang"]==lang))
-        return dict(chip=e["chip"], total=e["total"], sample=e["sample"], results=rows)
+        return dict(chip=e["chip"], total=e["total"], sample=e["sample"], results=rows, systemVoices=spoken)
     finally:
         b.close()
 

@@ -6,7 +6,13 @@ from .language import simplify
 
 def read_segments(path, duration, simplified):
     try:
-        source = json.loads(path.read_text())["transcription"]
+        payload = json.loads(path.read_text())
+        source = payload["transcription"]
+        # Whisper reports a file-level language even with automatic detection.
+        # A Chinese script preference must not change Japanese kanji.
+        language = (payload.get("result") or {}).get("language")
+        if language and language not in ("zh", "auto"):
+            simplified = False
         if not isinstance(source, list):
             raise ValueError
         segments = []

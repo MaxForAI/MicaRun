@@ -29,12 +29,15 @@ final class SidebarState: ObservableObject {
     struct Meter: Equatable {
         var chip = "Apple Silicon"
         var total = ""
-        var status = "连接中"
+        var status = L("连接中")
         var used = ""
         var fill = 0.0
         var count = 0
         var live = false
     }
+    // SwiftUI can reuse static ForEach rows when only a global dictionary changes.
+    // Rebuild just this List on an explicit language change, keeping its selection.
+    @Published var interfaceLanguage = AppLanguage.active
     @Published var selection = "chat"
     @Published var threads = [Thread]()
     @Published var badge = ""
@@ -81,8 +84,8 @@ struct Sidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { state.overMeter = $0 }
-        .help("查看运行状态与模型内存占用")
-        .accessibilityLabel("查看运行状态，" + meter.chip + "，" + meter.total + "，" + meter.status + "，" + meter.used)
+        .help(L("查看运行状态与模型内存占用"))
+        .accessibilityLabel([L("运行状态"), meter.chip, meter.total, meter.status, meter.used].joined(separator: " · "))
     }
 
     var body: some View {
@@ -90,13 +93,13 @@ struct Sidebar: View {
             List(selection: Binding<String?>(get: { state.selection }, set: { id in
                 if let id, id != state.selection { state.select(id) }
             })) {
-                Section("工作区") {
+                Section(L("工作区")) {
                     ForEach(SidebarState.pages.prefix(5)) { page in
                         Label(L(page.title), systemImage: page.symbol)
                             .tag(page.id)
                     }
                 }
-                Section("管理") {
+                Section(L("管理")) {
                     ForEach(SidebarState.pages.dropFirst(5)) { page in
                         Label(L(page.title), systemImage: page.symbol)
                             .badge(page.id == "queue" ? state.meter.count : 0)
@@ -104,7 +107,7 @@ struct Sidebar: View {
                     }
                 }
                 if !state.threads.isEmpty {
-                    Section("本次会话") {
+                    Section(L("本次会话")) {
                         ForEach(state.threads) { chat in
                             Label(chat.title, systemImage: "text.bubble")
                                 .lineLimit(1).truncationMode(.tail)
@@ -113,17 +116,17 @@ struct Sidebar: View {
                     }
                 }
             }
+            .id(state.interfaceLanguage)
             .listStyle(.sidebar)
             .environment(\.defaultMinListRowHeight, 30)
-            .tint(.primary)
-            .accessibilityLabel("侧栏")
+            .accessibilityLabel(L("侧栏"))
             VStack(spacing: 6) {
                 Divider().padding(.horizontal, 8)
                 meterButton
                 Button(action: { state.select("settings") }) {
                     HStack(spacing: 8) {
                         Image(systemName: "gearshape").imageScale(.large)
-                        Text("设置")
+                        Text(L("设置"))
                         Spacer()
                         if !state.badge.isEmpty {
                             Text(state.badge).font(.caption).monospacedDigit()
@@ -136,7 +139,7 @@ struct Sidebar: View {
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).onHover { state.overSettings = $0 }.help("设置 (⌘,)")
+                .buttonStyle(.plain).onHover { state.overSettings = $0 }.help(L("设置 (⌘,)"))
                 .accessibilityAddTraits(state.selection == "settings" ? .isSelected : [])
             }
             .padding(.horizontal, 10).padding(.bottom, 10)

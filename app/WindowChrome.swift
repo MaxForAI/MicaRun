@@ -24,7 +24,7 @@ final class WindowChrome: NSObject, NSToolbarDelegate {
     private var route = "chat"
     private var canManage = false
     private var memoryAction = "pause"
-    private var memoryTitle = "内存管理"
+    private var memoryTitle = L("内存管理")
     private var playback = ""
     private var readingTitle = ""
     private let scene = ID("scenes"), create = ID("new"), memory = ID("memory"), stop = ID("stop")
@@ -35,7 +35,7 @@ final class WindowChrome: NSObject, NSToolbarDelegate {
 
     func attach(window: NSWindow, editor: WKWebView) {
         self.window = window
-        window.title = "本地对话"
+        window.title = L("本地对话")
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .automatic
         window.isReleasedWhenClosed = false
@@ -114,7 +114,7 @@ final class WindowChrome: NSObject, NSToolbarDelegate {
         let locked=message["locked"] as? Bool ?? false
         if sidebar.locked != locked { sidebar.locked = locked }
         canManage = message["manage"] as? Bool ?? false
-        memoryTitle = message["memoryTitle"] as? String ?? "内存管理"
+        memoryTitle = message["memoryTitle"] as? String ?? L("内存管理")
         memoryAction = message["memoryAction"] as? String ?? "pause"
         playback = message["playback"] as? String ?? ""
         readingTitle = message["readingTitle"] as? String ?? ""
@@ -149,8 +149,8 @@ final class WindowChrome: NSObject, NSToolbarDelegate {
         let id=item.itemIdentifier
         let description: (String,String)
         switch id {
-        case scene: description=("场景","square.grid.2x2")
-        case create: description=("新对话","square.and.pencil")
+        case scene: description=(L("场景"),"square.grid.2x2")
+        case create: description=(L("新对话"),"square.and.pencil")
         case stop: description=(readingTitle,"stop.circle")
         default: description=(memoryTitle,memoryAction == "resume" ? "play.circle" : "memorychip")
         }
@@ -160,7 +160,7 @@ final class WindowChrome: NSObject, NSToolbarDelegate {
             item.paletteLabel=name
             item.title=name
             item.image=NSImage(systemSymbolName:symbol,accessibilityDescription:name)
-            item.toolTip = id == create ? "新对话 (⌘N)" : id == scene ? "按场景配置模型" : name
+            item.toolTip = id == create ? L("新对话 (⌘N)") : id == scene ? L("按场景配置模型") : name
             if #available(macOS 26,*) { item.style = id == memory && memoryAction == "resume" ? .prominent : .plain }
         }
         item.isEnabled = !sidebar.locked && (id != memory || canManage)

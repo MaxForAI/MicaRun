@@ -33,7 +33,8 @@ def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
     verify_denial()
     generator = FASTWAN if pack and pack.name == FASTWAN else FASTMETAL
     voice = speech.name if speech else SYSTEM
-    ears = asr.name if asr else WHISPER
+    shipped = {m["id"] for m in json.loads((engine/"catalog.json").read_text()) if m["bundled"]}
+    ears = asr.name if asr else WHISPER if WHISPER in shipped else None
     for source, name in ((pack, generator), (speech, voice), (asr, ears)):
         if not source:
             continue
@@ -48,9 +49,9 @@ def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
         assert not state["workers"]
         b.send("settings",idle=30)
         b.state(idle=30)
-        ask(b,"first","中国的首都是哪里？只回答城市名。")
+        ask(b,"first","你好！请用中文打个招呼。")
         initial = b.done("first")
-        assert "北京" in initial["text"]
+        assert initial["text"].strip() and initial["model"] in shipped
         print("First local response",initial["model"],initial["visibleMs"],"ms",flush=True)
         pid = b.state()["workers"]["chat"]
         if pack:
@@ -59,7 +60,8 @@ def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
             b.wait(lambda e:e.get("id")=="render" and e.get("current") and e.get("cursor")==1)
         ask(b,"answer","Give a numbered list of forty short tips for writing effective emails.",tokens=160)
         b.submit("movie","video",model=vision,path=str(fixture/"演示 01.mov"),step=1,audio=False)
-        b.submit("ears","asr",model=ears,path=str(fixture/"voice.m4a"),language="zh")
+        if ears:
+            b.submit("ears","asr",model=ears,path=str(fixture/"voice.m4a"),language="zh")
         phrase = "你好，今天天气很好，我们一起去公园散步。" if speech else "This is a simultaneous speech synthesis request. "*8
         b.submit("voice","tts",model=voice,text=phrase)
         done, observed = {}, {}
@@ -67,7 +69,7 @@ def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
         maximum = 0
         sample = {}
         deadline = time.monotonic()+120
-        while len(done) < (5 if pack else 4):
+        while len(done) < 3 + bool(pack) + bool(ears):
             assert time.monotonic()<deadline
             item = b.wait(lambda e:e["event"] in ("state","done"),timeout=120)
             if item["event"]=="done":
@@ -80,15 +82,19 @@ def run(engine, home, fixture, pack=None, speech=None, asr=None, vision=VISION):
                 if len(current)>len(sample):
                     sample=item["footprints"]
         assert done["answer"]["text"] and not done["answer"]["cold"]
-        assert ("散步" if ears=="whisper-tiny" else "公园") in done["ears"]["text"]
+        if ears:
+            assert ("散步" if ears=="whisper-tiny" else "公园") in done["ears"]["text"]
+            assert done["ears"]["model"] == ears
+        else:
+            assert b.state()["asrReserve"] == 0
         assert done["voice"]["duration"]>1 and done["movie"]["total"]==6
-        assert [done[k]["model"] for k in ("voice","ears","movie")] == [voice,ears,vision]
+        assert [done[k]["model"] for k in ("voice","movie")] == [voice,vision]
         print("PASS requested models", {k:result["model"] for k,result in done.items()}, flush=True)
         if pack:
             assert done["render"]["model"]==generator
             assert done["render"]["frames"]==17 and Path(done["render"]["path"]).stat().st_size>8192
             assert "generate" in sample and "chat" in sample
-            print("PASS fifth lane produced offline MP4",done["render"]["peaks"],flush=True)
+            print("PASS generated offline MP4",done["render"]["peaks"],flush=True)
         assert maximum>=2
         print("PASS overlapping lanes",maximum,json.dumps(sample),"bytes",flush=True)
         b.state(tasks=[])

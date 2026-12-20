@@ -8,13 +8,13 @@
 .deviceDetail{font-size:12px;color:var(--sub);margin-top:3px;line-height:18px}
 .deviceMore{border-top:1px solid var(--edge);padding-top:9px;margin-top:12px;color:var(--muted);font-size:12px}
 .deviceMore button{min-height:var(--hit);font-size:12px}
-.smallCard{margin:22px auto 0;max-width:520px;padding:15px 17px}
-.welcome:has(.smallCard) .welcomeMark{width:49px;height:49px;margin-bottom:15px}
-.welcome:has(.smallCard) .prompts{margin-top:18px}
 .deviceRow button{flex:none}
+.smallCard{margin:16px 0 0;max-width:none;padding:13px 15px;background:var(--faint);border:0;border-radius:8px}
+.smallCard .deviceRow{gap:16px}
+.smallCard .deviceText strong{font-weight:550;margin-top:4px}
+.smallCard .deviceDetail{margin-top:2px}
+.smallCard button.control{background:var(--paper);border-color:var(--edge)}
 @media(max-height:625px){
- .welcome:has(.smallCard) .welcomeMark{display:none}
- .smallCard{margin-top:14px;padding:10px 14px}
- .welcome:has(.smallCard){padding-bottom:8px}
- .welcome:has(.smallCard) .prompts{margin-top:14px}
+ .smallCard{margin-top:10px;padding:10px 14px}
+ .welcome:has(.smallCard) .prompts{margin-top:8px}
 }

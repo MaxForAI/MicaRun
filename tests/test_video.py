@@ -46,6 +46,21 @@ class Media(unittest.TestCase):
             with self.assertRaises(RunError):
                 read_segments(src,1.5,False)
 
+    def test_auto_transcription_preserves_japanese_kanji(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "result.json"
+            phrase = "東京駅です"
+            data = dict(result={"language": "ja"},
+                        transcription=[dict(text=phrase, offsets={"from": 0, "to": 500})])
+            src.write_text(json.dumps(data))
+            with patch("micarun.subtitles.simplify", return_value="converted") as convert:
+                self.assertEqual(read_segments(src, 1, True)[0]["text"], phrase)
+                convert.assert_not_called()
+                data["result"]["language"] = "zh"
+                src.write_text(json.dumps(data))
+                self.assertEqual(read_segments(src, 1, True)[0]["text"], "converted")
+
     def test_admission_limits(self):
         video = Task("video","video",{})
         def eval_plan(**kwargs):

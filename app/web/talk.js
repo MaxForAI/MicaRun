@@ -7,24 +7,26 @@ function syncTalk(){
   const b=$("pushTalk");
   if(b){
     const busy=!!(recording||requesting);
+    const hidden=!usable(current("asr"))&&!holding;
+    if(b.hidden!==hidden)b.hidden=hidden;
     setDisabled(b,!ready||state.paused||(!holding&&busy));
     b.classList.toggle("holding",holding);
     if(b.getAttribute("aria-pressed")!==String(holding))b.setAttribute("aria-pressed",String(holding));
-    const action=holding?"松开发送":turn||reading?"按住插话":"按住说话";
+    const action=holding?L("松开发送"):turn||reading?L("按住插话"):L("按住说话");
     setText(b,action);
-    const description=holding?action:action+"，松开发送";
+    const description=holding?action:action+L("，松开发送");
     if(b.getAttribute("aria-label")!==description)b.setAttribute("aria-label",description);
-    const title="松开自动发送并朗读 · "+currentVoiceName()+" · 按 Esc 停止";
+    const title=(L("松开自动发送并朗读 ·")+" ")+currentVoiceName()+(" "+L("· 按 Esc 停止"));
     if(b.title!==title)b.title=title;
     if(!busy&&(turn||reading)){
       const t=turn?.asr, pending=state.tasks.find(j=>j.id===(running(t)?t?.id:turn?.answer?.id));
-      const phase=running(t)?"转写中":reading?.task?"朗读中":turn?"回答中":"准备朗读";
-      setText($("dictation"),pending&&!pending.running&&pending.stage||phase);
+      const phase=running(t)?L("转写中"):reading?.task?L("朗读中"):turn?L("回答中"):L("准备朗读");
+      setText($("dictation"),pending&&!pending.running&&statusText(pending.stage)||phase);
     }
   }
-  if(!reading&&$("voiceHint")?.textContent.startsWith("正在试听"))$("voiceHint").textContent="选择喜欢的音色，保存后也能在对话里使用。";
+  if(!reading&&$("voiceHint")?.textContent.startsWith(L("正在试听")))$("voiceHint").textContent=L("选择喜欢的音色，保存后也能在对话里使用。");
   const el=document.querySelector("[data-action=tryVoice]");
-  if(el)setMarkup(el,reading?.preview?icon("stop",15)+"停止":icon("volume",15)+"试听");
+  if(el)setMarkup(el,reading?.preview?icon("stop",15)+L("停止"):icon("volume",15)+L("试听"));
 }
 function cancelTurn(){
   const old=turn;
@@ -36,12 +38,12 @@ function cancelTurn(){
 function beginTalk(){
   if(holding||recording||requesting||state.paused||!ready)return;
   if(!usable(current("asr"))||!hasVoice(speechParams())||!usable(chat.selected)){
-    return toast("请在场景中选择可用的转写、对话和朗读模型");
+    return toast(L("请在场景中选择可用的转写、对话和朗读模型"));
   }
   const old=turn?.answer;
   cancelTurn();
   post("stop");
-  if(activeChat()&&activeChat()!==old&&!activeChat().background)toast("对话仍在进行，语音提问将排队。可将原对话转到后台。");
+  if(activeChat()&&activeChat()!==old&&!activeChat().background)toast(L("对话仍在进行，语音提问将排队。可将原对话转到后台。"));
   holding=true;
   turn={thread:chat,model:chat.selected,params:speechParams()};
   record("talk");
@@ -53,7 +55,7 @@ function releaseTalk(discard=false){
     delete recordedFor[requesting||recording];
     post("discardRecord");
     cancelTurn();
-    if(!discard)toast("麦克风准备中，请在授权后重新按住说话");
+    if(!discard)toast(L("麦克风准备中，请在授权后重新按住说话"));
   }else{
     if(turn)turn.released=performance.now();
     post("stopRecord");
@@ -90,13 +92,13 @@ function heard(t){
   if(ctx!==turn)return;
   const text=t.text.trim();
   if(t.status!=="done"||!text){
-    if(t.status==="done")toast("没有听清，请重新按住说话。");
+    if(t.status==="done")toast(L("没有听清，请重新按住说话。"));
     return cancelTurn();
   }
   if(deferSpeech(()=>heard(t)))return;
   if(chat!==ctx.thread||route!=="chat"||text.length>3200||state.paused){
     cancelTurn();
-    return handoff(text,"chat","语音提问",{confirm:true});
+    return handoff(text,"chat",L("语音提问"),{confirm:true});
   }
   // A pending text answer and a typed draft stay in their original chat.
   if(activeChat()||chat.draft){
@@ -165,8 +167,8 @@ function enqueueSpeech(text,params){
   }
 }
 function speakDirect(text,params=speechParams(),preview=false){
-  if(!ready||state.paused)return toast("请先恢复任务");
-  if(!hasVoice(params))return toast("请先在语音合成中选择可用的模型与音色");
+  if(!ready||state.paused)return toast(L("请先恢复任务"));
+  if(!hasVoice(params))return toast(L("请先在语音合成中选择可用的模型与音色"));
   if(turn)cancelTurn();
   startReading(params,null,preview);
   enqueueSpeech(spokenText(text,true),params);
@@ -187,7 +189,7 @@ function pumpSpeech(){
   const {params,text}=entry;
   if(r.comparing&&$("voiceHint")){
     const table=params.model===voiceQwen?voiceBook.qwen:voiceBook.kokoro;
-    $("voiceHint").textContent="正在试听 · "+table[params.voice]+"（"+(r.compareCount-r.queue.length)+" / "+r.compareCount+"）";
+    $("voiceHint").textContent=(L("正在试听 ·")+" ")+table[params.voice]+"（"+(r.compareCount-r.queue.length)+" / "+r.compareCount+"）";
   }
   r.task=submit("tts",{...params,text,stream:true,voiceTurn:true,direct:true},
                 {direct:true,stream:true,requestedAt:performance.now()});
@@ -199,7 +201,7 @@ function readerEvent(job,phase){
   if(phase==="drained"){
     r.task=null;pumpSpeech();
   }else if(["stopped","unavailable","cancelled","failed"].includes(phase)){
-    if(phase==="unavailable")toast("无法播放，请检查音频输出设备。");
+    if(phase==="unavailable")toast(L("无法播放，请检查音频输出设备。"));
     stopReading();
   }
 }
@@ -215,7 +217,7 @@ const talkActions={
     const task=jobBy(b.dataset.id);
     if(!running(task))return;
     task.background=true;post("background",{id:task.id});
-    updateAnswer(task);toast("已转到后台，语音提问可以优先处理");
+    updateAnswer(task);toast(L("已转到后台，语音提问可以优先处理"));
   },
   readReply:b=>{
     const t=chat.history[b.dataset.i].task;
@@ -223,5 +225,5 @@ const talkActions={
     speakDirect(t.text.split("</think>").at(-1));
     if(reading)reading.reply=t;
   },
-  editReply:b=>handoff(chat.history[b.dataset.i].task.text,"tts","对话回答")
+  editReply:b=>handoff(chat.history[b.dataset.i].task.text,"tts",L("对话回答"))
 };

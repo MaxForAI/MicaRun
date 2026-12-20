@@ -75,6 +75,22 @@ class Voices:
         with self.lock:
             self.system = local
 
+    def automatic_system_voice(self, text):
+        """Prefer an installed voice when kana or Hangul disambiguates CJK.
+        Keep the existing Mandarin/English path for other input. A saved
+        explicit voice always wins. Personal voices are excluded by the worker.
+        """
+        kana = len(re.findall(r"[\u3041-\u3096\u30a1-\u30fa\uff66-\uff9d]", text))
+        hangul = len(re.findall(r"[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]", text))
+        if not (kana or hangul):
+            return "auto"
+        language, preferred = ("ja", "Kyoko") if kana > hangul else ("ko", "Yuna")
+        with self.lock:
+            choices = [v for v in self.system.values() if v["language"].split("-")[0] == language]
+        if not choices:
+            raise RunError("未安装对应语言的系统音色，请在 macOS 中添加或手动选择声音。")
+        return max(choices, key=lambda v:(v.get("quality", 1), v.get("name") == preferred))["voice"]
+
     def available(self, row, installed):
         if row["model"] == SYSTEM:
             return not row["voice"].startswith("apple:") or row["voice"] in self.system

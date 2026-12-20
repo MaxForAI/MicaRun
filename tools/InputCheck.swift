@@ -167,8 +167,8 @@ extension UICheck {
         client.insertText("通义",replacementRange:range)
         try await expect("libraryFilters.query==='通义' && $('modelQuery').value==='通义' && !pagePending")
         try await perform("actions.resetFilters()")
-        try await checkMenu("precision-"+(try await js("return starter")),seconds:1.45,change:"post('refreshProfile')")
-        for (route,id) in [("asr","asrModel"),("tts","ttsModel"),("video","videoModel"),("generate","generateModel"),("api","api-chatModel"),("settings","idle")] {
+        try await checkMenu("plan-qwen3-06-4bit",seconds:1.45,change:"post('refreshProfile')")
+        for (route,id) in [("asr","asrModel"),("tts","ttsModel"),("video","videoModel"),("generate","generateModel"),("api","api-chatModel"),("settings","idle"),("settings","interfaceLanguage")] {
             try await perform("go('\(route)')")
             try await checkMenu(id,seconds:1.25)
         }
@@ -185,6 +185,6 @@ extension UICheck {
             window.manuscriptTop=manuscript.scrollTop;refreshPage()
             """)
         try await expect("$('script')===manuscript && $('script').value===speech.text && $('script').selectionStart===82 && $('script').selectionEnd===87 && $('script').selectionDirection==='backward' && $('script').scrollTop===manuscriptTop && document.activeElement===$('script')")
-        print("PASS native marked text, middle insertion, Return, dictation, drafts, search and 8 pop-ups")
+        print("PASS native marked text, middle insertion, Return, dictation, drafts, search and 9 pop-ups")
     }
 }

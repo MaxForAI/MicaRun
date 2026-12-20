@@ -4,7 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source_app=dist/MicaRun.app
 variant=""
-if [[ "${1:-}" == full ]]; then
+app_name="MicaRun"
+if [[ "${1:-}" == preview ]]; then
+  app_name="MicaRun Preview"
+  source_app="dist/preview/$app_name.app"
+  variant=-local-preview
+elif [[ "${1:-}" == full ]]; then
   source_app=dist/full/MicaRun.app
   variant=-full
 fi
@@ -13,9 +18,11 @@ version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$sourc
 name="MicaRun-${version}${variant}-arm64"
 tmp=$(mktemp -d .build/image.XXXXXXXX)
 mkdir -p "$tmp/volume"
-ditto "$source_app" "$tmp/volume/MicaRun.app"
-ln -s /Applications "$tmp/volume/Applications"
-hdiutil create -quiet -volname "MicaRun $version" -srcfolder "$tmp/volume" -fs HFS+ \
+ditto "$source_app" "$tmp/volume/$app_name.app"
+if [[ "$variant" != -local-preview ]]; then
+  ln -s /Applications "$tmp/volume/Applications"
+fi
+hdiutil create -quiet -volname "$app_name $version" -srcfolder "$tmp/volume" -fs HFS+ \
   -format UDZO -imagekey zlib-level=6 "$tmp/$name.dmg"
 hdiutil verify -quiet "$tmp/$name.dmg"
 mv "$tmp/$name.dmg" dist/

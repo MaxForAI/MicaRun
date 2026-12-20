@@ -9,7 +9,7 @@
 .updateActions .flat{font-size:13px;color:var(--accent)}
 #updateSwitch{background:var(--muted);border-radius:20px;width:36px;height:21px;position:relative;transition:background .15s;flex:none}
 #updateSwitch:before{content:"";position:absolute;inset:-4px 0}
-#updateSwitch[aria-checked=true]{background:var(--action)}
+#updateSwitch[aria-checked=true]{background:var(--accent)}
 #updateSwitch:after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .15s}
 #updateSwitch[aria-checked=true]:after{transform:translateX(15px)}
 @media (max-width:780px){.updateActions{max-width:145px;gap:3px}.versionInfo{gap:10px}}

@@ -10,7 +10,7 @@ from .catalog import Cancelled, valid
 from .elastic import DENSE, ELASTIC_ID, policy
 from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
-from .routing import updated_routes
+from .routing import SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
@@ -242,6 +242,9 @@ class Controller:
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
+        if (kind == "tts" and job.args["model"] == SYSTEM and job.args["voice"] == "auto"
+                and getattr(self, "voices", None) is not None):
+            job.args["voice"] = self.voices.automatic_system_voice(job.args["text"])
         if kind=="tts" and sink is None and job.args["stream"] and args.get("direct") is True:
             job.args["direct"] = True
         job.interactive = sink is None and kind in ("chat","tts","asr") and args.get("voiceTurn") is True

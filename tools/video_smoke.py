@@ -24,7 +24,14 @@ def check(root, home, fixture):
     silent = fixture/"silent.mov"
     try:
         before = film.read_bytes()
-        b.submit("movie","video",path=str(film),step=1,audio=True)
+        initial = b.state()
+        with_audio = "whisper-base" in initial["installed"]
+        if not with_audio:
+            b.submit("needs-subs","video",path=str(film),step=1,audio=True)
+            failed = b.wait(lambda e:e.get("id")=="needs-subs" and e["event"]=="failed")
+            assert "字幕模型" in failed["message"]
+            assert b.state()["installed"]==initial["installed"]
+        b.submit("movie","video",path=str(film),step=1,audio=with_audio)
         info = b.wait(lambda e:e["event"]=="videoInfo")
         assert info["hasAudio"] and info["total"] == 6
         s = b.state()
@@ -52,18 +59,22 @@ def check(root, home, fixture):
         assert all(f["tags"] for f in frames)
         text = "".join(f["text"] for f in frames)
         assert all(x in text for x in ("本地智能","语音识别","内存管理")),text
-        assert out["audio"]=="ready" and out["resumed"]==1
+        assert out["audio"]==("ready" if with_audio else "skipped") and out["resumed"]==1
         print("PASS new process continued without duplicates",[(f["timeMs"],f["tags"][:1]) for f in frames],flush=True)
-        b.submit("subs","asr",path=out["path"],language="zh")
-        asr = b.done("subs")
-        segments = asr["segments"]
-        assert "公园" in asr["text"] and len(segments)>=1,asr
-        assert all(0<=s["from"]<s["to"]<=round(asr["duration"]*1000) for s in segments)
-        print("PASS extracted track, Mandarin ASR and timestamps",segments,flush=True)
-        b.submit("silent","video",path=str(silent),step=5)
+        if with_audio:
+            b.submit("subs","asr",path=out["path"],language="zh")
+            asr = b.done("subs")
+            segments = asr["segments"]
+            assert "公园" in asr["text"] and len(segments)>=1,asr
+            assert all(0<=s["from"]<s["to"]<=round(asr["duration"]*1000) for s in segments)
+            print("PASS extracted track, Mandarin ASR and timestamps",segments,flush=True)
+        else:
+            assert "path" not in out and s["asrReserve"]==0
+            print("PASS analysis without subtitles, no automatic installation",flush=True)
+        b.submit("silent","video",path=str(silent),step=5,audio=with_audio)
         blank = b.done("silent")
         assert blank["audio"]=="silent" and "path" not in blank
-        b.submit("manual","video",path=str(film),step=1)
+        b.submit("manual","video",path=str(film),step=1,audio=with_audio)
         b.wait(lambda e:e["event"]=="videoInfo" and e["id"]=="manual")
         b.send("pause")
         b.wait(lambda e:e["event"]=="released")
@@ -73,14 +84,15 @@ def check(root, home, fixture):
         b.state(tasks=[],workers={},paused=False)
         bad = home/"bad.mp4"
         bad.write_bytes(b"not a movie")
-        b.submit("malformed","video",path=str(bad))
+        b.submit("malformed","video",path=str(bad),audio=with_audio)
         b.wait(lambda e:e.get("id")=="malformed" and e["event"]=="failed")
         assert before==film.read_bytes()
         print("PASS silent movie, manual cancellation, invalid file, source unchanged",flush=True)
     finally:
         b.close()
-    assert not Path(out["path"]).exists()
-    print("PASS temporary audio removed",flush=True)
+    if with_audio:
+        assert not Path(out["path"]).exists()
+        print("PASS temporary audio removed",flush=True)
 
 
 if __name__ == "__main__":

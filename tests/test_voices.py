@@ -29,6 +29,20 @@ class VoiceLibrary(unittest.TestCase):
             speech_request(json.dumps(data).encode(), SYSTEM, self.v, installed)
         self.assertEqual(caught.exception.code, code)
 
+    def test_system_voice_auto_uses_available_languages(self):
+        self.assertEqual(self.v.automatic_system_voice("今天见。"), "auto")
+        self.assertEqual(self.v.automatic_system_voice("Hello."), "auto")
+        with self.assertRaises(RunError):
+            self.v.automatic_system_voice("こんにちは。")
+        for language, name in (("ja-JP", "Flo"), ("ja-JP", "Kyoko"), ("ko-KR", "Yuna")):
+            key = "apple:" + name
+            self.v.system[key] = dict(language=language, name=name, quality=1, voice=key)
+        self.assertEqual(self.v.automatic_system_voice("今日は晴れです。"), "apple:Kyoko")
+        self.assertEqual(self.v.automatic_system_voice("안녕하세요. 오늘 날씨는?"), "apple:Yuna")
+        self.assertEqual(self.v.automatic_system_voice("今日は晴れ。 한국어로 답하세요."), "apple:Yuna")
+        self.v.system["apple:Flo"]["quality"] = 2
+        self.assertEqual(self.v.automatic_system_voice("こんにちは"), "apple:Flo")
+
     def test_private_by_default_and_no_manuscript(self):
         key = self.create(text="sensitive manuscript", voice="Tingting", rate=166)
         self.assertRegex(key, r"^preset_[0-9a-f]{16}$")

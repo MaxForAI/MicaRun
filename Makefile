@@ -109,7 +109,20 @@ offline-app:
 extras:
 	$(PYTHON) -B tools/stage.py --fetch-extras
 
-.PHONY: preview preview-app
+.PHONY: preview preview-app preview-ui-test preview-smoke preview-image
+preview-image: preview-app
+	./tools/dmg.sh preview
+
+preview-smoke:
+	$(PYTHON) -B tools/starter_smoke.py
+
+preview-ui-test:
+	$(PYTHON) -B tools/stage.py --qa --preview
+	@set -e; out=$$(mktemp -d "$$PWD/.build/locale.XXXXXXXX"); \
+	 echo "Screenshots: $$out"; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_LOCALE=1 ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
+	 grep -qx PASS "$$out/result.txt"
+
 preview: deps test preview-app
 
 preview-app:

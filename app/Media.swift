@@ -46,7 +46,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
                                           : [.audio, .wav, .mp3, .mpeg4Audio, .aiff]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = movie ? "选择在本机分析的视频" : "选择在本机转写的音频文件"
+        panel.message = movie ? L("选择在本机分析的视频") : L("选择在本机转写的音频文件")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.choose(url, id:id, movie:movie)
@@ -57,7 +57,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         var request = message
         guard var args = message["args"] as? Message, let file = args["file"] as? String,
               let url = files[file], movies.contains(file) == (message["kind"] as? String == "video") else {
-            send?(["event":"failed", "id":message["id"] as? String ?? "", "message":"请重新选择媒体文件。"])
+            send?(["event":"failed", "id":message["id"] as? String ?? "", "message":L("请重新选择媒体文件。")])
             return
         }
         args["path"] = url.path
@@ -91,7 +91,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
                 self.wantsRecording = false
                 guard granted else {
                     self.send?(["event":"recordStopped"])
-                    self.failure("麦克风不可用。可在系统设置的隐私与安全性中允许 MicaRun 使用麦克风，也可以导入音频。")
+                    self.failure(L("麦克风不可用。可在系统设置的隐私与安全性中允许 MicaRun 使用麦克风，也可以导入音频。"))
                     return
                 }
                 let url = self.cache.appendingPathComponent(UUID().uuidString + ".m4a")
@@ -105,7 +105,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
                 } catch {
                     self.recorder = nil
                     self.send?(["event":"recordStopped"])
-                    self.failure("无法开始录音。请检查麦克风设备后重试。")
+                    self.failure(L("无法开始录音。请检查麦克风设备后重试。"))
                 }
             }
         }
@@ -135,9 +135,9 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         recordingID = ""
         send?(["event":"recordStopped","discarded":!flag || id.isEmpty])
         guard !id.isEmpty else { return }
-        guard flag else { failure("录音没有保存，请重试。"); return }
+        guard flag else { failure(L("录音没有保存，请重试。")); return }
         files[id] = recorder.url
-        send?(["event":"file", "id":id, "name":"麦克风录音.m4a", "recorded":true])
+        send?(["event":"file", "id":id, "name":L("麦克风录音.m4a"), "recorded":true])
     }
 
     func beginSpeech(_ id: String, text: String, smooth: Bool, speed: Double) {
@@ -152,14 +152,14 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
 
     func play(_ id: String) {
         stopPlaying()
-        guard let url = files[id] else { failure("音频已失效，请重新合成。"); return }
+        guard let url = files[id] else { failure(L("音频已失效，请重新合成。")); return }
         do {
             player = try AVAudioPlayer(contentsOf: url)
             player?.delegate = self
             guard player?.play() == true else { throw CocoaError(.fileReadUnknown) }
             send?(["event":"playing","id":id])
         } catch {
-            failure("音频播放失败，请检查输出设备。")
+            failure(L("音频播放失败，请检查输出设备。"))
         }
     }
 
@@ -206,27 +206,27 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     func exportText(_ request:Message, in window:NSWindow) {
         guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 2*1024*1024,
               let ext = request["format"] as? String, ["srt","md"].contains(ext) else {
-            failure("没有可保存的内容。")
+            failure(L("没有可保存的内容。"))
             return
         }
         destination(in:window, ext:ext) { [weak self] target in
             do {
                 try text.write(to:target,atomically:true,encoding:.utf8)
-                self?.send?(["event":"notice","message":"文件已保存"])
-            } catch { self?.failure("文本保存失败，请检查目录权限和磁盘空间。") }
+                self?.send?(["event":"notice","message":L("文件已保存")])
+            } catch { self?.failure(L("文本保存失败，请检查目录权限和磁盘空间。")) }
         }
     }
 
     func previewMovie(_ id: String) {
         guard let url = generated[id], FileManager.default.fileExists(atPath:url.path)
-        else { failure("短片已不可用。"); return }
+        else { failure(L("短片已不可用。")); return }
         preview?.close()
         let player = AVPlayerView(frame:NSRect(x:0, y:0, width:768, height:432))
         player.controlsStyle = .inline
         player.player = AVPlayer(url:url)
         let panel = NSWindow(contentRect:player.frame, styleMask:[.titled,.closable,.resizable],
                              backing:.buffered, defer:false)
-        panel.title = "MicaRun · 短片预览"
+        panel.title = L("MicaRun · 短片预览")
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.contentView = player
@@ -245,13 +245,13 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     func export(_ id: String, in window: NSWindow) {
         let isVideo = generated[id] != nil
         guard let url = generated[id] ?? files[id], isVideo || url.pathExtension == "wav"
-        else { failure("没有可以保存的文件。"); return }
-        let title = isVideo ? "视频" : "音频"
+        else { failure(L("没有可以保存的文件。")); return }
+        let title = isVideo ? L("视频") : L("音频")
         destination(in:window, ext:isVideo ? "mp4" : "wav") { [weak self] target in
             do {
                 try Data(contentsOf: url, options: .mappedIfSafe).write(to: target, options: .atomic)
-                self?.send?(["event":"notice","message":title + "已保存"])
-            } catch { self?.failure("无法保存" + title + "。") }
+                self?.send?(["event":"notice","message":title + L("已保存")])
+            } catch { self?.failure(L("无法保存") + title + "。") }
         }
     }
 }

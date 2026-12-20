@@ -4,7 +4,7 @@
 let windowInfo=null,sidebarThreads=[];
 function recent(){
   const threads=chats.filter(c=>c.history.length>0||c.draft).map(c=>({
-    id:c.id,title:Array.from((c.history[0]?.text||"草稿 · "+c.draft).replace(/\s+/g," ")).slice(0,60).join("")
+    id:c.id,title:Array.from((c.history[0]?.text||(L("草稿 ·")+" ")+c.draft).replace(/\s+/g," ")).slice(0,60).join("")
   }));
   if(!sameData(threads,sidebarThreads)){
     sidebarThreads=threads;
@@ -21,11 +21,11 @@ function syncWindow(){
     badge:updateBadge(),locked:$("dialog").open,
     chip:state.chip||"Apple Silicon",total:GiB(state.total),used:mb(used),count:n,live:!!(ready&&!stop),
     fill:Math.min(1,used/(state.cap||1)),
-    status:stop?"已暂停":!ready?"连接中":queued?"排队中":n?"运行中":state.warmVoice?"语音已就绪":state.warm?"模型已就绪":"按需加载",
+    status:stop?L("已暂停"):!ready?L("连接中"):queued?L("排队中"):n?L("运行中"):state.warmVoice?L("语音已就绪"):state.warm?L("模型已就绪"):L("按需加载"),
     playback:turn||reading?"stopReading":route!=="tts"&&livePlaying(speech.task)?"stopLive":"",
-    readingTitle:turn?"停止本轮":reading?"停止朗读":"停止播放",
+    readingTitle:turn?L("停止本轮"):reading?L("停止朗读"):L("停止播放"),
     manage:!!(ready&&!state.releasing),memoryAction:stop?"resume":"pause",
-    memoryTitle:state.releasing?"正在释放…":stop?(state.suspended?"继续任务":"恢复接单"):"内存管理"
+    memoryTitle:state.releasing?L("正在释放…"):stop?(state.suspended?L("继续任务"):L("恢复接单")):L("内存管理")
   };
   if(!sameData(info,windowInfo)){
     windowInfo=info;
@@ -34,7 +34,7 @@ function syncWindow(){
 }
 function navigateTo(id){
   if($("dialog").open)return;
-  if(recording||requesting)return toast("请先结束录音");
+  if(recording||requesting)return toast(L("请先结束录音"));
   if(composing)composing.blur();
   if(Object.hasOwn(views,id)){
     if(id!==route)go(id);

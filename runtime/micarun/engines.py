@@ -377,7 +377,8 @@ class Engines:
                           "-t", "4", "-ng", "-np", "-oj", "-of", str(work/"captions"), "-f", str(wav)],
                    max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
         from .subtitles import read_segments
-        segments = read_segments(work/"captions.json", duration, task.args["simplified"])
+        convert_text = task.args["simplified"] and task.args["language"] in ("auto", "zh")
+        segments = read_segments(work/"captions.json", duration, convert_text)
         text = "\n".join(segment["text"] for segment in segments)
         if not text:
             raise RunError("未识别到语音，请换一段更清晰的音频。")

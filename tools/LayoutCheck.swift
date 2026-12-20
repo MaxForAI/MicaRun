@@ -26,7 +26,7 @@ extension UICheck {
         if !ok { throw NSError(domain:"Layout",code:1,userInfo:[NSLocalizedDescriptionKey:detail]) }
     }
 
-    private func sidebarList(in node:NSView) -> NSTableView? {
+    func sidebarList(in node:NSView) -> NSTableView? {
         if let table=node as? NSTableView { return table }
         for child in node.subviews {
             if let table=sidebarList(in:child) { return table }
@@ -34,7 +34,7 @@ extension UICheck {
         return nil
     }
 
-    private func checkSurface(_ name:String) async throws {
+    func checkSurface(_ name:String) async throws {
         guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
         try await sleep(160)
         let viewport=view.convert(view.bounds,to:nil)
