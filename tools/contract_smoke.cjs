@@ -8,6 +8,56 @@ const client=new OpenAI({baseURL,apiKey,maxRetries:0,timeout:120000});
 const make=(opts)=>client.chat.completions.create({
   model,temperature:0,max_tokens:100,messages:question,...opts
 });
+async function textEndpoints(){
+  const input=[{role:"user",content:question[0].content.map(p=>({...p,type:"input_text"}))}];
+  const options={model,temperature:0,max_output_tokens:100,store:false};
+  const text={format:{type:"json_schema",...format.json_schema}};
+  const tools=[{type:"function",...tool.function}];
+  const stream=client.responses.stream({...options,input,text});
+  const chunks=[];
+  for await(const e of stream) if(e.type==="response.output_text.delta") chunks.push(e.delta);
+  const final=await stream.finalResponse();
+  assert.equal(final.output_text,chunks.join(""));
+  assert.match(JSON.parse(final.output_text).city,/paris/i);
+  assert.equal(final.status,"completed");
+  const calls=client.responses.stream({...options,input,tools,tool_choice:{type:"function",name:"weather"}});
+  const deltas=[];
+  for await(const e of calls) if(e.type==="response.function_call_arguments.delta") deltas.push(e.delta);
+  const call=(await calls.finalResponse()).output[0];
+  assert.equal(call.type,"function_call");
+  assert.equal(call.name,"weather");
+  assert.equal(call.arguments,deltas.join(""));
+  assert.ok(deltas.length>=2);
+  assert.match(JSON.parse(call.arguments).city,/paris/i);
+  const again=await client.responses.create({...options,tools,tool_choice:"none",input:[...input,call,
+    {type:"function_call_output",call_id:call.call_id,output:"Temperature: 23 degrees Celsius. Report 23."}]});
+  assert.match(again.output_text,/23/);
+  for(const [status,opts] of [[400,{store:true}],[404,{model:"absent"}],[422,{text,max_output_tokens:1}]]){
+    await assert.rejects(client.responses.create({...options,input,...opts}),err=>err.status===status);
+  }
+  const longStream=await client.responses.create({model,input:long[0].content,max_output_tokens:2048,stream:true});
+  let cancelled=false;
+  for await(const e of longStream){
+    if(e.type==="response.output_text.delta"){
+      longStream.controller.abort();
+      cancelled=true;
+      break;
+    }
+  }
+  assert.ok(cancelled);
+  const vectors=await client.embeddings.create({model,input:["Paris","本机向量","Paris"],encoding_format:"float"});
+  assert.equal(vectors.model,model);
+  assert.ok(vectors.usage.total_tokens>0);
+  const [a,b,c]=vectors.data.map(row=>row.embedding);
+  assert.deepEqual(a,c);
+  assert.notDeepEqual(a,b);
+  assert.ok(a.length>0 && a.length===b.length && Math.abs(Math.hypot(...a)-1)<.0001);
+  const encoded=await client.embeddings.create({model,input:"Paris",encoding_format:"base64"});
+  assert.deepEqual(Buffer.from(encoded.data[0].embedding,"base64"),Buffer.from(new Float32Array(a).buffer));
+  await assert.rejects(client.embeddings.create({model,input:" hello".repeat(600)}),err=>err.status===422);
+  return {textParts:chunks.length,toolParts:deltas.length,roundTrip:true,errors:[400,404,422],
+    disconnected:true,embeddingDimensions:a.length,sameVector:true};
+}
 async function main(){
   const structured=await make({response_format:format});
   const {city}=JSON.parse(structured.choices[0].message.content);
@@ -53,7 +103,8 @@ async function main(){
   }
   assert.ok(cancelled);
   const version=JSON.parse(fs.readFileSync(process.env.NODE_PATH+"/openai/package.json","utf8")).version;
-  console.log(JSON.stringify({version,city,toolParts:parts.length,roundTrip:true,
+  const responses=await textEndpoints();
+  console.log(JSON.stringify({version,city,toolParts:parts.length,roundTrip:true,responses,
     errors:[400,404,422],disconnected:true}));
 }
 main().catch(error=>{

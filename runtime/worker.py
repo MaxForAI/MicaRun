@@ -166,6 +166,12 @@ def main():
         task = requests.get()
         if task is None:
             return
+        if task.get("embedding"):
+            from micarun.embeddings import embed
+            if adapter is not None and adapter.level:
+                emit("precision",**switch(adapter,0))
+            embed(model,tokenizer,task,int(sys.argv[2]),emit)
+            continue
         request = task.get("calibration")
         if task.get("adaptive") and request:
             if calibration is None or calibration["status"]=="deferred":

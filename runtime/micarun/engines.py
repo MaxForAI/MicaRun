@@ -226,6 +226,9 @@ class Chat:
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        vectors=[]
+        if task.args.get("embedding"):
+            request["embedding"]=True
         if task.args.get("contract"):
             from .chat_contract import guidance
             request["grammar"] = guidance(task.args["contract"])
@@ -250,6 +253,17 @@ class Chat:
             elif event["event"] == "calibration":
                 emit("stage", label="正在恢复上下文" if rebuilding else "生成中",
                      calibration=event["report"])
+            elif event["event"]=="vector" and request.get("embedding"):
+                if event["index"]!=len(vectors) or len(vectors)>=len(request["messages"]):
+                    raise RunError("文本向量顺序无效。")
+                vectors.append(event["data"])
+            elif event["event"]=="embedded" and request.get("embedding"):
+                if len(vectors)!=len(request["messages"]):
+                    raise RunError("文本向量不完整。")
+                self.last=time.monotonic()
+                self.charge=task.charge
+                self.active_bytes=event["activeBytes"]
+                return dict(model=self.model,bits=self.bits,promptTokens=event["promptTokens"],vectors=vectors)
             elif event["event"] == "piece":
                 if not task.first_decode:
                     task.first_decode = time.monotonic()

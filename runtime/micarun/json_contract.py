@@ -155,7 +155,16 @@ def grammar(schema):
     ws = r"[ \t\r\n]{0,8}"
     comma = ws+","+ws
 
+    # Nested arrays duplicate their item's fragment. Bound expansion at
+    # every node before the parent constructs another copy. Falling back
+    # only disables token guidance, never final schema validation.
     def build(s):
+        fragment=expand(s)
+        if len(fragment)>24000:
+            raise ValueError()
+        return fragment
+
+    def expand(s):
         if "anyOf" in s:
             return "(?:"+"|".join(build(x) for x in s["anyOf"])+")"
         if "enum" in s:
@@ -168,8 +177,14 @@ def grammar(schema):
             pairs = comma.join(literal(name)+ws+":"+ws+build(part) for name,part in props.items())
             return r"\{"+ws+pairs+(ws if pairs else "")+r"\}"
         if k=="array":
+            if s.get("maxItems")==0:
+                return r"\["+ws+r"\]"
             item = build(s["items"])
-            return r"\["+ws+"(?:"+item+"(?:"+comma+item+")*"+ws+r")?\]"
+            if len(item)>12000:
+                raise ValueError()
+            tail = "(?:"+comma+item+")*" if s.get("maxItems")!=1 else ""
+            optional = "?" if not s.get("minItems",0) else ""
+            return r"\["+ws+"(?:"+item+tail+ws+")"+optional+r"\]"
         return {"integer":integer,"number":integer+r"(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?",
                 "boolean":r"(?:true|false)", "null":"null",
                 "string":r'"(?:[^\x00-\x1f"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"'}[k]

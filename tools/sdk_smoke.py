@@ -20,6 +20,7 @@ from smoke import Bridge
 from video_smoke import generate
 from micarun.catalog import read_catalog
 from micarun.openapi import schema
+from micarun.planner import DEFAULT_MODEL
 from micarun.routing import FASTMETAL, FASTWAN, SYSTEM, VOX, FISH, WHISPER, api_defaults, available_models
 
 
@@ -40,6 +41,27 @@ def validate_selections():
                 content = spec["paths"]["/v1/"+path]["post"]["requestBody"]["content"]
                 return Draft202012Validator(next(iter(content.values()))["schema"]).is_valid(body)
 
+            if DEFAULT_MODEL in installed:
+                question=[dict(role="user",content=[dict(type="input_text",text="Hello")])]
+                assert accepts("responses",input=question,store=False,model="auto")
+                assert accepts("responses",input="Hi",text={"format":{"type":"json_schema",
+                                "name":"sample","schema":{"type":"object"}}})
+                assert accepts("embeddings",input=["Hello","你好"],encoding_format="float")
+                assert not accepts("responses",input=question,previous_response_id="test")
+                assert not accepts("responses",input=question,background=True)
+                assert not accepts("responses",input=question,store=True)
+                assert not accepts("responses",input=[dict(role="user",content=[
+                            dict(type="output_text",text="wrong role")])])
+                assert not accepts("embeddings",input=[[1,2]])
+                assert not accepts("embeddings",input=["x"]*17)
+                assert not accepts("embeddings",input="x",dimensions=100)
+                validate_output(spec,"embeddings",dict(model=DEFAULT_MODEL,object="list",
+                                data=[dict(index=0,object="embedding",embedding=[.0,1.])],
+                                usage=dict(prompt_tokens=2,total_tokens=2)))
+                validate_output(spec,"responses",dict(id="resp_1",model=DEFAULT_MODEL,store=False,
+                                object="response",status="completed",usage={},output=[
+                                    dict(id="msg_1",type="message",role="assistant",status="completed",
+                                        content=[dict(type="output_text",annotations=[],logprobs=[],text="Hi")])]))
             for model in (*voices, None):
                 active = model or voice
                 fields = dict(input="hi")

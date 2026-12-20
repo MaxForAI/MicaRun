@@ -258,6 +258,8 @@ class Controller:
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
+        if kind=="chat" and sink is not None and args.get("embedding") is True:
+            job.args.update(embedding=True,precision="source")
         if kind=="chat" and sink is not None and args.get("contract"):
             # This is a validated API contract, never an executable client callback.
             job.args["contract"] = args["contract"]
@@ -561,7 +563,7 @@ class Controller:
             if status=="failed" and job.record and job.cursor and job.kind!="quantize":
                 job.record.retry_later()
             job.discard()
-            if status=="done" and job.kind=="chat" and self.timings:
+            if status=="done" and job.kind=="chat" and self.timings and not job.args.get("embedding"):
                 self.timings.record(job,result)
             self._send(job, status, **result)
             self.condition.notify_all()

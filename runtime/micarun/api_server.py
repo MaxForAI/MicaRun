@@ -17,6 +17,7 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request)
 from .api_jobs import route as job_route, submission
+from . import responses, embeddings
 from .engines import RunError
 from .chat_contract import Output, ContractError
 from .routing import api_defaults, available_models
@@ -167,12 +168,18 @@ class Handler(BaseRequestHandler):
             elif target == SCHEMA:
                 from .openapi import schema
                 shared = any(row["available"] for row in self.control.voices.public(state["installed"]))
-                self.json(schema(self.available, defaults, self.server.port, shared=shared))
+                entry=self.control.engines.models.get(embeddings.DEFAULT_MODEL)
+                automatic=bool(entry and embeddings.DEFAULT_MODEL in self.available["chat"] and embeddings.member(entry))
+                self.json(schema(self.available, defaults, self.server.port, shared=shared, embedding_auto=automatic))
             elif target == MODELS:
                 self.list_models()
             elif target == VOICE_LIST:
                 self.json({"object":"list","data":self.control.voices.public(
                     state["installed"], voices_filter(self.query))})
+            elif target == embeddings.PATH:
+                self.embeddings(*embeddings.request(body,defaults["chat"],self.control.engines.models))
+            elif target == responses.PATH:
+                self.responses(*responses.parse_request(body,defaults["chat"]))
             elif target == CHAT:
                 self.chat(*chat_request(body, defaults["chat"]))
             elif target == SPEECH:
@@ -235,7 +242,7 @@ class Handler(BaseRequestHandler):
                 if self.job_route:
                     has_body,upload = self.job_route[:2]
                 else:
-                    need(target in READ_ONLY or target in ENDPOINTS, "接口不存在。", 404)
+                    need(target in READ_ONLY or target in ENDPOINTS or target in (responses.PATH,embeddings.PATH), "接口不存在。", 404)
                     need(req.method == (b"GET" if target in READ_ONLY else b"POST"), "方法不支持。", 405)
                     has_body,upload = target not in READ_ONLY,target in UPLOADS
                 need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
@@ -383,6 +390,45 @@ class Handler(BaseRequestHandler):
             self.control.cancel(self.task_id)
             with s.lock:
                 s.jobs.discard(self.task_id)
+
+    def embeddings(self,args,encoding):
+        with self.events("chat",args) as events:
+            for ev in events:
+                if ev["event"]=="started":
+                    self.output_model=ev["model"]
+                    self.initial_bits=ev.get("bits",0)
+                elif ev["event"]=="done":
+                    self.json(embeddings.output(ev,encoding))
+
+    def responses(self,args,stream,request):
+        def emit(item):
+            self.send(b"event: "+item["type"].encode("ascii")+b"\ndata: "+encode(item)+b"\n\n")
+        result=responses.Response(request,args,emit if stream else None)
+        try:
+            first=True
+            with self.events("chat",args) as events:
+                for ev in events:
+                    if ev["event"]=="started" and first:
+                        first=False
+                        self.output_model=ev["model"]
+                        self.initial_bits=ev.get("bits",0)
+                        if stream:
+                            self.begin(b"text/event-stream; charset=utf-8")
+                            self.streaming=True
+                        result.start(self.output_model)
+                    elif ev["event"]=="delta" and stream:
+                        result.feed(ev["text"])
+                    elif ev["event"]=="done":
+                        body=result.done(ev)
+                        if stream:
+                            self.end()
+                        else:
+                            self.json(body)
+        except Problem as exc:
+            if not self.started or not self.streaming:
+                raise
+            result.failed(exc)
+            self.end()
 
     def chat(self, args, stream, include_usage):
         base = {"id": "chatcmpl-" + self.task_id, "created": int(time.time()),

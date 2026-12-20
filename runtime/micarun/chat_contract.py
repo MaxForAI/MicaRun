@@ -150,6 +150,7 @@ def prepare(p):
     if turns[0]["role"]=="system":
         turns[0]["content"] += "\n"+prompt
     else:
+        check(len(turns)<80,"请将工具或结构化请求缩短到 79 条消息，或将首条消息设为系统指令。")
         turns.insert(0,dict(role="system",content=prompt))
     return turns, contract
 

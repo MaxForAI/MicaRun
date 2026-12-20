@@ -1,10 +1,10 @@
 # 本机接口使用指南
 
-**v0.13.0 本地预览**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。预览版独立保存设置，与已安装版同时使用时请选不同端口。
+**v0.14.0 本地构建**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。本节介绍本地构建。GitHub 上的 v0.13.0 不含新增的结构化输出、Responses、向量和持久作业。
 
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥只影响新的请求。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 
-接口只面向同一台 Mac 上的非浏览器客户端，支持下列 OpenAI 风格的请求子集。无管理、任意文件路径、远程 URL、插件、工具调用或浏览器跨域接口。请勿通过代理将端口转发到公网。API 和界面共享任务队列、模型、取消、空闲回收与暂停状态。关闭接口会取消它自己的任务。「只释放闲置模型」不会断开调用。「暂停并保留进度」时，API 客户端需保持连接并注意自身超时。退出应用时，接口请求会结束，重新打开后不会重放请求或接续旧连接。桌面任务另有[本机断点恢复](v0.13-runtime.md)。「停止任务并释放」取消所有推理任务，保留本地监听，直到恢复接单。用户数据只在处理期间进入工作进程，状态页显示接口任务的类型和阶段。
+接口只面向同一台 Mac 上的非浏览器客户端。它提供部分 OpenAI 风格接口，使用模型和语音的本机能力。MicaRun 不执行客户端声明的函数，也不接受任意文件路径、远程 URL 或插件。请勿通过代理把端口转发到公网。普通请求与桌面任务共用调度和内存预算。关闭接口或退出应用会结束普通请求。显式提交的作业有独立的[恢复与清理机制](#需要跨重启保留时)。
 
 ## 为每项功能选模型
 
@@ -14,7 +14,7 @@
 
 构建 1302 在[模型库](v0.13-models.md)增加 0.5B–72B 的可选文本模型。点击名称查看 API 模型 ID。例如安装 Qwen2.5 0.5B 4 位后，可在 `POST /v1/chat/completions` 中传 `"model": "qwen25-0-5b-4bit"`，或在「本地 API」页面将其设为默认值。未安装的目录条目不会出现在 `/v1/models` 和 `/v1/openapi.json` 的可用列表中。显式指定未安装的 ID 返回 404。请求不会自动下载权重。
 
-在「模型库 → 导入 MLX 文件夹…」添加的文件若完整匹配本版新增的已固定版本，沿用目录 ID。其他兼容的本机模型使用以 `mlx-` 开头的稳定 ID，目录名仅供显示。请从本机模型列表读取实际 ID。新增模型需要手动选择，对话的 `model="auto"` 不会自动选用它们。模型本身的精度 Auto 仍可独立使用，具体取决于权重结构和校准结果。
+在「模型库 → 导入 MLX 文件夹…」添加的文件若完整匹配本版新增的已固定版本，沿用目录 ID。其他兼容的本机模型使用以 `mlx-` 开头的稳定 ID，目录名仅供显示。请从本机模型列表读取实际 ID。新增模型默认手动选择。可在「模型库」检查语言表现并加入自动候选，已检查的语言需达到 2/5。明确指定模型时优先使用该模型。模型本身的精度 Auto 仍可独立使用，具体取决于权重结构和校准结果。
 
 - 客户端明确传入 `model` 时，仅本次请求使用该模型。省略此字段时使用收到请求时的 API 默认值。视频字幕同理，用 `audio_model` 覆盖。只有对话支持 `model="auto"`。语音的 `voice="auto"` 用于音色选择。
 - 访问 `GET /v1/models` 可读到当前已安装 ID、`kind` 和各项 `defaults`。默认值可指向已移除或尚未下载的版本。用 `data` 检查它是否可用。指定了缺失模型时会报告 404，不会偷偷换成别的模型。
@@ -140,6 +140,100 @@ curl -fsS "$base/videos/analysis" \
   -F model=apple-vision-v2 -F step=1 -F audio=false -F "file=@$voice_dir/clip.mp4"
 ```
 
+## 结构化输出与函数调用
+
+以下示例使用 Python 客户端和本机地址。先把 `MICARUN_MODEL` 设成已下载的模型 ID。下面的例子在 Qwen3 0.6B 和 4B 上实测过。内置小模型只适合试用，严格格式、参数内容和多轮理解都可能失败。
+
+```python
+import json
+import os
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:11439/v1", api_key=os.environ["MICARUN_API_KEY"])
+model = os.environ["MICARUN_MODEL"]
+messages = [{"role": "user", "content": [
+    {"type": "text", "text": "Get the current weather in "},
+    {"type": "text", "text": "Paris. Use Paris as the city."},
+]}]
+schema = {"type": "object", "properties": {"city": {"type": "string"}},
+          "required": ["city"], "additionalProperties": False}
+result = client.chat.completions.create(
+    model=model, messages=messages, temperature=0,
+    response_format={"type": "json_schema",
+                     "json_schema": {"name": "Place", "strict": True, "schema": schema}})
+print(json.loads(result.choices[0].message.content))
+```
+
+`response_format` 接受 `text`、`json_object` 或以对象为根的 `json_schema`。支持常用标量、数组、枚举、常量、必填项、额外字段开关、长度和数值范围、`anyOf` 与无环本地 `$defs`。不支持网络引用、自定义正则和任意 JSON Schema 扩展。结构复杂时可退回生成后校验，未通过时会返回 422 或流中失败事件。验证只确认格式，应用还需检查事实与参数权限。
+
+函数由客户端执行，每轮最多返回一次调用。下面用固定测试数据演示回传，不访问气象服务。`tool_choice` 可以是 `auto`、`none`、`required` 或指定函数名。一次请求请在工具调用和结构化输出中选择一种。
+
+```python
+tools = [{"type": "function", "function": {
+    "name": "weather", "description": "Look up current weather for a city.",
+    "strict": True, "parameters": schema}}]
+stream = client.chat.completions.create(
+    model=model, messages=messages, temperature=0, tools=tools,
+    tool_choice="required", parallel_tool_calls=False, stream=True)
+call_id = name = reason = None
+pieces = []
+for chunk in stream:
+    if not chunk.choices:
+        continue
+    choice = chunk.choices[0]
+    reason = choice.finish_reason or reason
+    for part in choice.delta.tool_calls or []:
+        call_id = part.id or call_id
+        name = part.function.name or name
+        pieces.append(part.function.arguments or "")
+raw = "".join(pieces)
+if reason != "tool_calls" or name != "weather" or not call_id or json.loads(raw) != {"city":"Paris"}:
+    raise ValueError("Unexpected function or arguments")
+messages.extend([
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": call_id, "type": "function", "function": {"name": name, "arguments": raw}}]},
+    {"role": "tool", "tool_call_id": call_id,
+     "content": "Temperature: 23 degrees Celsius. Report 23."}])
+answer = client.chat.completions.create(
+    model=model, messages=messages, temperature=0, tools=tools, tool_choice="none")
+print(answer.choices[0].message.content)
+```
+
+## Responses 与向量
+
+`POST /v1/responses` 支持文本、`input_text` 数组、`instructions`、`text.format`、函数调用与 `function_call_output`。使用 `store=false`。需要后续轮次时将前面的输入、`response.output` 及匹配 `call_id` 的工具结果一起传回。接口不接受 `previous_response_id`、后台模式、内置工具或图像输入。流式返回具名事件，按 `sequence_number` 拼接文字或参数，只在 `response.completed` 后采用结果。处理 `response.incomplete`、`response.failed` 和断线。
+
+`POST /v1/embeddings` 提取兼容 MLX 文本模型最后一层的平均隐藏状态，按 L2 范数归一化。这是一种通用特征，没有用专门的检索数据调优。建索引和查询应固定相同的模型、版本与分词器。使用原始精度，`auto` 固定选仍在候选中的内置模型。内置模型退出候选后需指定 ID。支持 1 至 16 段非空文本，每段最多 8192 个字符和 512 个 token，合计最多 48000 个字符和 4096 个 token。超限时拒绝请求。不支持 token ID 列表或自定义维度。返回 `float` 或小端 float32 的 `base64`。
+
+```python
+response = client.responses.create(model=model, input="Say hello.", store=False)
+print(response.output_text)
+vectors = client.embeddings.create(model=model, input=["会议纪要", "Meeting notes"])
+print(vectors.model, len(vectors.data[0].embedding))
+```
+
+## 需要跨重启保留时
+
+仅显式提交给 `/v1/jobs` 的作业会在本机保存请求、输入文件、进度和结果。普通聊天、Responses、向量和媒体调用不会进入这个列表。能使用当前访问密钥的客户端均可操作已保存作业，包括重启前的作业。请只向信任的本机程序提供密钥。
+
+```sh
+curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"chat","request":{"model":"auto","messages":[{"role":"user","content":"写一份简短的周报模板。"}]}}'
+```
+
+成功返回 HTTP 202 和 `job_` 开头的 ID。`kind` 还可选 `tts` 和 `generate`，`request` 沿用相应普通接口的请求体，作业请关闭流式并使用完整 WAV。上传录音或视频时沿用原 multipart 表单，改用 `POST /v1/jobs/audio/transcriptions` 或 `POST /v1/jobs/videos/analysis`。
+
+| 请求 | 作用 |
+|---|---|
+| `GET /v1/jobs` 或 `GET /v1/jobs/{id}` | 列表或状态，可见模型、阶段、进度和过期时间 |
+| `POST /v1/jobs/{id}/resume` | 空请求体，继续已暂停的作业 |
+| `POST /v1/jobs/{id}/cancel` | 空请求体，取消运行中或已暂停的作业 |
+| `GET /v1/jobs/{id}/result` | 完成后取回 JSON、WAV 或 MP4，尚未完成返回 409 |
+| `DELETE /v1/jobs/{id}` | 清除已暂停或已结束的作业，运行中需先取消 |
+
+断开客户端或关闭 API 不会取消已接收的持久作业。退出应用后重开，用新密钥查状态并手动继续，也可以在应用中操作。按最近一次状态写入保留七天，启动和访问列表时清除过期的非运行作业。最多 32 项。完成后只留结果与元数据，取消或失败后清理输入与临时进度。系统语音一次合成整份文件，恢复时可能重做整段。文本按已提交的 token 重建上下文，录音按片段，视频分析按画面，生成按可恢复的步骤继续。使用已授权音色的作业在恢复时重新检查授权。
+
 ## 请求范围
 
 | 请求 | 契约 |
@@ -147,12 +241,15 @@ curl -fsS "$base/videos/analysis" \
 | GET /v1/models | 列出本机可用的 chat、tts、asr、video、generate 模型和默认值。视频字幕使用 asr 模型，默认值见 `defaults.videoAsr` |
 | GET /v1/audio/voices | 读取授权音色列表，可用 `?model=模型ID` 筛选 |
 | GET /v1/openapi.json | 读取当前可用模型、字段和接口说明 |
-| POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 `auto`、`gemma3-270m-dwq` 或其他已安装的对话模型 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
+| POST /v1/responses | 无状态文本或函数结果，可选具名 SSE |
+| POST /v1/embeddings | 单段文本或文本列表，输出归一化特征 |
+| POST /v1/jobs | 显式提交可恢复作业，完整路径见上表 |
+| POST /v1/chat/completions | JSON。messages 支持 system、developer、user、assistant、tool，支持文本数组、函数结果和结构化输出。模型可选 `auto`、`gemma3-270m-dwq` 或其他已安装的对话模型 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
 | POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。默认返回 WAV，流式 PCM 用 `response_format="pcm"` 或 `stream=true`。VoxCPM2 和 Fish 可加 `lightweight=true`。不同模型的限制见上表 |
 | POST /v1/audio/transcriptions | multipart/form-data。model 可选 `whisper-tiny`、`whisper-base`、`whisper-small`、`whisper-large-v3-turbo-q5`。file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回文本与实际模型 ID |
 | POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。只做画面分析时请传 `audio=false`，否则未安装转写模型会返回 404。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
 
-每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。预览版内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
+每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。Chat Completions 的 SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
 
 请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频或视频上传含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。

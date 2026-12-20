@@ -89,7 +89,7 @@ def job_routes(paths, error):
                  **{m:{"schema":{"type":"string","format":"binary"}} for m in ("audio/wav","video/mp4")}})
 
 
-def schema(available, defaults, port, shared=False):
+def schema(available, defaults, port, shared=False, *, embedding_auto=None):
     def selector(kind, slot=None):
         ids, choice = available[kind], defaults[slot or kind]
         item = {"type":"string", "description":"传入已安装模型 ID。省略时使用本地 API 的独立默认值。"}
@@ -259,6 +259,9 @@ def schema(available, defaults, port, shared=False):
             ok["headers"]["X-MicaRun-Sample-Rate"] = {
                 "description":"仅流式 PCM 返回，单位为 Hz。",
                 "schema":{"type":"integer","enum":[24000,44100,48000]}}
+    from .openapi_text import text_routes
+    from .planner import DEFAULT_MODEL
+    text_routes(paths,DEFAULT_MODEL in available["chat"] if embedding_auto is None else embedding_auto)
     job_routes(paths,error)
     return {"openapi":"3.1.0", "info":{"title":"MicaRun","version":VERSION},
             "servers":[{"url":f"http://127.0.0.1:{port}"}],

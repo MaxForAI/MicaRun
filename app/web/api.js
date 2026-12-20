@@ -10,12 +10,22 @@ function receiveAPI(e){
   apiState=e;
   if(route==="api")refreshPage();
 }
+function exampleOptions(){
+  return {chat:endpoints.chat,responses:["Responses","responses"],
+    embeddings:[L("文本向量"),"embeddings"],...endpoints};
+}
+function exampleModel(){
+  const model=current(["responses","embeddings"].includes(apiTab)?"chat":apiTab,true);
+  return apiTab==="embeddings"&&model==="auto"&&autoMember(modelBy(starter))?starter:model;
+}
 function apiExample(){
-  const model=current(apiTab,true),path=endpoints[apiTab][1];
+  const model=exampleModel(),path=exampleOptions()[apiTab][1];
   const base=apiState.base||"http://127.0.0.1:"+(apiPort||"PORT")+"/v1";
   const args=[`curl -fsS "${base}/${path}"`,'  -H "Authorization: Bearer $MICARUN_API_KEY"'];
   const json=data=>args.push("  -H 'Content-Type: application/json'",`  -d '${JSON.stringify({model,...data})}'`);
   if(apiTab==="chat")json({messages:[{role:"user",content:L("你好")}]});
+  if(apiTab==="responses")json({input:[{role:"user",content:[{type:"input_text",text:L("你好")}]}],store:false});
+  if(apiTab==="embeddings")json({input:[L("你好"),"Hello"],encoding_format:"float"});
   if(apiTab==="tts"){
     json({input:L("你好，欢迎使用本地语音。"),...(model===voiceQwen?{voice:"vivian"}:model===voiceKokoro?{voice:"zf_xiaobei"}:model===voiceMac?{voice:"auto"}:{instructions:L("自然、轻松的语气"),...(apiLite?{lightweight:true}:{})}),response_format:apiStream?"pcm":"wav"});
     args.push(apiStream?"  --no-buffer -D - -o speech.pcm":"  -o speech.wav");
@@ -32,9 +42,10 @@ function apiExample(){
   return args.join(" \\\n");
 }
 function examplePanel(){
-  const selected=current(apiTab,true), extra=apiTab==="video"&&usable(current("videoAsr",true))?current("videoAsr",true):"";
-  const valid=usable(selected)&&(!extra||usable(extra));
-  const pick=opt("exampleKind",apiTab,Object.entries(endpoints).map(([k,v])=>[k,v[0]]));
+  const selected=exampleModel(), extra=apiTab==="video"&&usable(current("videoAsr",true))?current("videoAsr",true):"";
+  const needsSelection=apiTab==="embeddings"&&selected==="auto";
+  const valid=usable(selected)&&(!extra||usable(extra))&&!needsSelection;
+  const pick=opt("exampleKind",apiTab,Object.entries(exampleOptions()).map(([k,v])=>[k,v[0]]));
   const format=apiTab==="tts"?opt("speechFormat",apiStream?"pcm":"wav",[["wav",L("完整 WAV")],["pcm",L("流式 PCM")]]):"";
   const lite=apiTab==="tts"&&[voiceFish,voiceVox].includes(selected)?`<label class="liveChoice"><input id="apiLite" type="checkbox" ${apiLite?"checked":""}>${L("轻量推理")}</label>`:"";
   const copyId=(model)=>button("copyModel",L("复制 ID"),"copy","flat",`data-model="${esc(model)}"`);
@@ -44,9 +55,12 @@ function examplePanel(){
      ${valid?button("copyExample",L("复制命令"),"copy","flat",apiState.enabled?"":"disabled"):""}</div>${ids}`+
      (valid?`<pre class="command">${esc(apiExample())}</pre>
         <p class="description apiHint">${apiState.enabled?L("将访问密钥设置为环境变量 MICARUN_API_KEY。命令中不含实际密钥。"):L("开启接口后可复制命令。")}
+        ${apiTab==="responses"?L("与对话共用默认模型。此接口不保存会话，多轮时请回传历史和函数结果。"):""}
+        ${apiTab==="embeddings"?L("使用对话模型的原始精度提取通用文本特征。自动模式使用内置模型。建立索引请固定同一版本。"):""}
         ${apiTab==="tts"&&apiStream?L("流式 PCM 为单声道 16 位小端音频，采样率见 X-MicaRun-Sample-Rate。")+(selected===voiceMac?L("系统声音需先完成合成。"):""):""}
         ${apiTab==="video"||apiTab==="asr"?L("请替换示例中的文件名，含表单最大 25 MiB。"):""}
         ${apiTab==="video"&&!extra?L("未安装字幕模型，示例只分析画面。"):""}</p>`:
+      needsSelection?`<p class="description apiHint">${L("已从自动候选移除内置模型，请在上方的对话选项中指定模型。")}</p>`:
       `<div class="box controls">${field(L("模型未安装"),L("请先在模型库中下载，或选择已安装的版本。"),button("openModels",L("模型库"),"models"))}</div>`);
 }
 function apiView(){
@@ -93,7 +107,7 @@ function apiView(){
         return modelDialog(id,false,slot);
       }
       remember(slot,id,true);
-      apiTab=slot==="videoAsr"?"video":slot;
+      if(slot!=="chat"||!["responses","embeddings"].includes(apiTab))apiTab=slot==="videoAsr"?"video":slot;
       apiView();
       $(select.id)?.focus({preventScroll:true});
     };

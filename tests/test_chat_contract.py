@@ -97,3 +97,27 @@ class Contracts(unittest.TestCase):
         self.assertEqual(out.finish('{"n":3,"unit":"s"}')[1],"stop")
         with self.assertRaises(ContractError):
             Output(request(response_format={"type":"json_object"})["contract"]).finish("null")
+
+    def test_nested_array_guidance_is_bounded_and_validation_stays_on(self):
+        node=dict(type="string",enum=["a"*2600])
+        val="a"*2600
+        for _ in range(8):
+            node=dict(type="array",items=node)
+            val=[val]
+        spec=normalize(dict(type="object",properties={"a":node},required=["a"]))
+        self.assertFalse(grammar(spec))
+        self.assertTrue(accepts(spec,{"a":val}))
+        self.assertFalse(accepts(spec,{"a":["wrong"]}))
+        for lower,upper,valid,invalid in ((0,0,"[]","[1]"),(1,1,"[1]","[1,2]"),(1,8,"[1,2]","[]")):
+            node=dict(type="array",items={"type":"integer"},minItems=lower,maxItems=upper)
+            pattern=grammar(normalize(dict(type="object",properties={"a":node},required=["a"])))
+            self.assertTrue(re.fullmatch(pattern,'{"a":'+valid+'}'))
+            self.assertFalse(re.fullmatch(pattern,'{"a":'+invalid+'}'))
+
+    def test_expanded_turn_limit(self):
+        self.assertEqual(len(request(messages=[Q]*80)["messages"]),80)
+        self.assertEqual(len(request(messages=[Q]*79,tools=[WEATHER])["messages"]),80)
+        with self.assertRaises(Problem):
+            request(messages=[Q]*80,tools=[WEATHER])
+        msg=dict(role="system",content="Answer concisely.")
+        self.assertEqual(len(request(messages=[msg]+[Q]*79,tools=[WEATHER])["messages"]),80)
