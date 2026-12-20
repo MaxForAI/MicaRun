@@ -7,6 +7,7 @@ import argparse
 from contextlib import closing
 import json
 from pathlib import Path
+import platform
 import plistlib
 import subprocess
 import sys
@@ -126,8 +127,19 @@ def main():
     parser.add_argument("--engine",required=True,type=Path)
     parser.add_argument("--source",action="append",required=True,type=Path)
     parser.add_argument("--limits",action="store_true")
+    parser.add_argument("--offline",action="store_true",help="Deny IP egress in the test tree")
+    parser.add_argument("--verify-denied",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--out",type=Path)
     a=parser.parse_args()
+    if a.offline:
+        from offline_test import PROFILE
+        child=[arg for arg in sys.argv[1:] if arg!="--offline"]
+        subprocess.run(["/usr/bin/sandbox-exec","-p",PROFILE,sys.executable,"-B","-u",__file__,
+                        "--verify-denied",*child],check=True)
+        return
+    if a.verify_denied:
+        from offline_test import verify_denial
+        verify_denial()
     runs=[]
     for path in a.source:
         with tempfile.TemporaryDirectory(prefix="MicaRun-Migration-") as tmp:
@@ -136,6 +148,7 @@ def main():
             print(json.dumps(run,ensure_ascii=False),flush=True)
     if a.out:
         a.out.write_text(json.dumps(dict(device=Mac().chip,total=Mac().total,
+                                        macOS=platform.mac_ver()[0],outboundDenied=a.verify_denied,
                                         upgrades=runs),indent=2)+"\n")
 
 

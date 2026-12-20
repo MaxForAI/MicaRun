@@ -4,9 +4,15 @@ from http.client import HTTPConnection
 import json
 from pathlib import Path
 import tempfile
+import sys
+import plistlib
 
 from smoke import Bridge, ask
 from update_feed import sha256
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"runtime"))
+from micarun.migration import migrate
+from micarun.catalog import read_catalog
 
 
 def snapshot(directory):
@@ -45,12 +51,18 @@ def check_follow_precision(bridge):
     bridge.wait(lambda e:e["event"]=="api" and not e["enabled"])
 
 
-def run(old, new, model, expanded=False):
+def run(old, new, model, expanded=False, preserve=None):
     name = "qwen3-06-8bit"
     routes = {"chat": name, "api:chat": name, "asr": "whisper-base"}
     with tempfile.TemporaryDirectory(prefix="MicaRun-data-check-") as folder:
         home = Path(folder)
         support = home / "support"
+        previous_minor=int(plistlib.loads((old/"Contents/Info.plist").read_bytes())["CFBundleShortVersionString"].split(".")[1])
+        catalog=read_catalog(new/"Contents/Resources/engine/catalog.json") if preserve else {}
+        if preserve and previous_minor>=13:
+            # Model a v0.13 installation where the user already retained older weights.
+            migrate(preserve.resolve(),support,catalog)
+        prior_voice=None
         before = bridge(old, home)
         try:
             previous = next(e["version"] for e in before.events if e["event"] == "ready")
@@ -64,7 +76,13 @@ def run(old, new, model, expanded=False):
                 before.submit("make", "quantize", model="qwen3-06-4bit", bits=3)
                 assert before.done("make")["bits"] == 3
                 before.send("settings", preference="compact")
-                before.state(preference="compact")
+                if previous_minor<12:
+                    before.state(preference="compact")
+                else:
+                    before.state(preference="balanced",conserve=True)
+                    before.send("voices",action="create",name="Private voice",shared=False,
+                                params=dict(model="macos-speech",voice="Samantha",rate=187))
+                    prior_voice=before.wait(lambda e:e["event"]=="voices" and e["selected"])["selected"]
             before.send("greeted")
             original = before.state(idle=300, routes=routes, adaptive=False)
             assert name in original["installed"] and original["precisionLibrary"][name]["mode"] == "8"
@@ -72,12 +90,26 @@ def run(old, new, model, expanded=False):
             before.close()
         files = snapshot(support)
         assert any(str(f).startswith("models/" + name + "/") for f in files)
+        copied=[]
+        if preserve:
+            result=migrate(preserve.resolve(),support,catalog)
+            copied=result["added"]
+            keys={"qwen3-06-4bit","whisper-base"}
+            assert set(result["retained"] if previous_minor>=13 else copied)==keys
+            unchanged=snapshot(support)
+            assert all(unchanged[k]==v for k,v in files.items())
+            files=unchanged
         after = bridge(new, home)
         try:
             ready = next(e for e in after.events if e["event"] == "ready")
             latest = ready["version"]
             assert not ready["first"]
+            if prior_voice:
+                library = after.wait(lambda e:e["event"]=="voices")
+                assert library["selected"]==prior_voice and not library["presets"][0]["shared"]
             state = after.state()
+            if preserve:
+                assert {"qwen3-06-4bit","whisper-base"} <= set(state["installed"])
             if expanded:
                 assert state["preference"] == "balanced" and state["conserve"] and not state["followPrecision"]
                 assert state["precisionLibrary"]["qwen3-06-4bit"]["mode"] == "3"
@@ -111,7 +143,10 @@ def run(old, new, model, expanded=False):
             final = bridge(new,home)
             try:
                 library = final.wait(lambda e:e["event"]=="voices")
-                assert library["selected"] == preset and library["presets"][0]["shared"]
+                saved={item["id"]:item for item in library["presets"]}
+                assert library["selected"]==preset and saved[preset]["shared"]
+                if prior_voice:
+                    assert not saved[prior_voice]["shared"]
                 final.state(followPrecision=True,conserve=True,routes=routes)
                 assert not final.wait(lambda e:e["event"]=="api")["enabled"]
                 print("Preserved quantized copy, compact mode, preset ID/consent. API remained off."
@@ -120,6 +155,9 @@ def run(old, new, model, expanded=False):
                 final.close()
         print(f"{previous} -> {latest}: {len(files)} unchanged files, preserved defaults and precision,"
               " busy relaunch deferred, 8-bit inference passed.")
+        return dict(source=previous,target=latest,unchanged=len(files),migrated=copied,
+                    verified8bit=True,deferredBusy=True,privateVoice=bool(prior_voice),
+                    verifiedCopyAndRoutes=expanded)
 
 
 if __name__ == "__main__":
@@ -128,5 +166,6 @@ if __name__ == "__main__":
     parser.add_argument("--new", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True, help="Local qwen3-06-8bit directory")
     parser.add_argument("--expanded", action="store_true", help="v0.11 -> v0.12 copy, API, and voice checks")
+    parser.add_argument("--preserve", type=Path, help="Retain bundled Qwen and Whisper from this old .app")
     args = parser.parse_args()
-    run(args.old, args.new, args.model, args.expanded)
+    run(args.old, args.new, args.model, args.expanded, args.preserve)
