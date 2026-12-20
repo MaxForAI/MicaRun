@@ -204,7 +204,8 @@ function library(){
   if(!$("libraryResults")){
     panel(`<section class="library">
         <div class="box controls libraryPolicy"></div>
-        <div class="localImport"><span>${L("本机模型")}</span><div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}</div></div>
+        <div class="localImport"><span>${L("本机模型")}</span>
+         <div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}${button("qualityReference",L("实测对比"),"chart","flat link")}</div></div>
         ${catalogBar()}<div id="libraryResults"></div></section>`);
     bindCatalog();
   }
@@ -316,8 +317,9 @@ function calibrationNote(m,detail=false){
   const {inspection:a,calibration:c}=packInfo(m.id);
   if(!a?.architecture)return "";
   const status=c?.status||a.status;
-  const steps={calibrated:()=>L("已校准 {0} 层，自动调整 {1} 或 {2} 层",c.checked,c.counts[1],c.counts[2]),
-    protected:()=>L("试算波动较大，保留原始层精度"),deferred:()=>L("内存充足时再校准"),
+  const steps={calibrated:()=>c.counts[1]===c.counts[2]?L("已校准 {0} 层，自动调整 {1} 层",c.checked,c.counts[1]):
+      L("已校准 {0} 层，自动调整 {1} 或 {2} 层",c.checked,c.counts[1],c.counts[2]),
+    protected:()=>c.reason==="probe_failed"?L("校准未完成，保留原始层精度"):L("试算波动较大，保留原始层精度"),deferred:()=>L("内存充足时再校准"),
     fixed:()=>L("当前格式保留原始层精度"),pending:()=>L("首次 Auto 推理时校准"),
     ready:()=>L("支持本地量化")};
   const summary=steps[status]?.()||"";
@@ -428,6 +430,7 @@ function modelDialog(name,remove,apiSlot=""){
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${m.localOnly?L("本地导入"):L("安装模型")}</small><h3>${esc(m.title)}</h3></div></div>
     <div class="installPlan" ${fixedModel(m)?"hidden":""}><label>${L("推理精度")}${planPicker(m,true)}</label>${auto}</div>
     <div class="quantSummary" id="installSizes"></div><p id="installDetails"></p>
+    ${referenceSummary(m)}
     <div class="model-source">${esc(repo)} · ${esc(m.license.toUpperCase())} ${license}</div>${repoLinks(m)}
     <div class="row">${local}<div class="spacer"></div>${button("close",L("取消"))}
     ${button(m.localOnly?"chooseBank":"confirmInstall",L("继续"),"","primary",attr+' id="beginInstall"')}</div>`);

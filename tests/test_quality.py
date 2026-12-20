@@ -1,3 +1,4 @@
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -69,6 +70,32 @@ class LanguagePolicy(unittest.TestCase):
         self.assertTrue(correct("zh","writing","周四例会改为 15：30，地点 B2。"))
         grades["zh"]["eligible"]=True
         self.assertFalse(_clean(grades))
+
+    def test_corrupt_or_private_fields_cannot_become_a_local_grade(self):
+        for patch in ({"score":True},{"peak":None},{"firstMs":float("nan")},
+                      {"tps":10**310},{"passed":[["follow"]]}, {"errors":["instruction"]},
+                      {"reply":"private words"},{"eligible":1},{"score":1.0}):
+            grades={lang:sample(1) for lang in LANGUAGES}
+            grades["en"].update(patch)
+            self.assertFalse(_clean(grades),patch)
+
+    def test_reference_is_bound_to_revision_and_contains_only_valid_numbers(self):
+        from tools.quality_reference import FILE, HEADER, render
+        data=FILE.read_text()
+        reports=json.loads(data.removeprefix(HEADER).removesuffix(";\n"))
+        self.assertEqual(data,render(reports))
+        self.assertTrue({"qwen3-4b-instruct","qwen3-8b-4bit","qwen36-35b-p14"}<=
+                        {entry["model"] for entry in reports})
+        for key,value in (("device","/Users/private"),("revision","0"*40),
+                          ("time",True),("bits",True),("sensitive","prompt")):
+            with self.assertRaises(ValueError):
+                render([dict(reports[0],**{key:value})])
+        for key,value in (("firstMs",None),("tps",None),("peak",0),
+                          ("coldMs",float("inf")),("prompt","never publish")):
+            altered=deepcopy(reports[0])
+            altered["languages"]["ko"][key]=value
+            with self.assertRaises(ValueError):
+                render([altered])
 
     def test_new_models_can_win_without_known_names(self):
         one=dict(id="my-local",sizeB=2,bits=4,_probes={"4":dict(languages=dict(en=sample(5)))})

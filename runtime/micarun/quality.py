@@ -82,18 +82,24 @@ def aggregate(samples):
 def _clean(group):
     if not isinstance(group, dict) or set(group) != set(LANGUAGES):
         return False
+    fields = {"tested", "passed", "errors", "score", "eligible", "firstMs", "coldMs", "tps", "peak"}
     for x in group.values():
-        if not isinstance(x, dict) or x.get("tested") != list(TASKS):
+        if not isinstance(x, dict) or set(x) != fields or x["tested"] != list(TASKS):
             return False
         for key in ("passed", "errors"):
-            if not isinstance(x.get(key), list) or len(x[key]) != len(set(x[key])) or not set(x[key]) <= set(TASKS):
+            items = x[key]
+            if (not isinstance(items, list) or len(items) > len(TASKS)
+                    or any(item not in TASKS for item in items) or len(items) != len(set(items))):
                 return False
-        if (x["score"] != len(x["passed"]) or
-                x.get("eligible") is not (not x["errors"] and x["score"] >= 2)):
+        if (type(x["score"]) is not int or x["score"] != len(x["passed"])
+                or set(x["passed"]).intersection(x["errors"])
+                or x["eligible"] is not (not x["errors"] and x["score"] >= 2)):
+            return False
+        if type(x["peak"]) is not int:
             return False
         for key in ("firstMs", "coldMs", "tps", "peak"):
             n = x[key]
-            if n is not None and (type(n) not in (int,float) or not math.isfinite(n) or not 0 <= n < 2**52):
+            if n is not None and (type(n) not in (int, float) or not 0 <= n < 2**52 or not math.isfinite(n)):
                 return False
     return True
 
@@ -117,11 +123,12 @@ class Quality:
             if self.file.is_symlink() or self.file.stat().st_size > 4*1024*1024:
                 return
             raw = json.loads(self.file.read_bytes())
-            if raw.get("schema") != SCHEMA or not isinstance(raw.get("models"), dict):
+            if not isinstance(raw,dict) or type(raw.get("schema")) is not int or raw.get("schema") != SCHEMA or not isinstance(raw.get("models"), dict):
                 return
             for name, record in raw["models"].items():
                 if (name not in control.engines.models or not isinstance(record, dict)
-                        or type(record.get("enabled")) is not bool or not isinstance(record.get("reports"),dict)):
+                        or type(record.get("enabled")) is not bool or not isinstance(record.get("reports"),dict)
+                        or type(record.get("checked",False)) is not bool or set(record)-{"enabled","checked","reports"}):
                     continue
                 self.rows[name] = record
                 self.refresh(name)
@@ -144,8 +151,10 @@ class Quality:
         for key, report in list(item["reports"].items()):
             try:
                 if (key not in ("0","2","3","4","5","6","8","16","32") or name not in self.c.installed
-                        or not isinstance(report,dict) or report.get("bits") != int(key)
-                        or type(report.get("time")) is not int or report.get("revision") != row["revision"]
+                        or not isinstance(report,dict) or set(report) != {"bits", "key", "time", "revision", "languages"}
+                        or type(report["bits"]) is not int or report["bits"] != int(key)
+                        or type(report["time"]) is not int or not 0 < report["time"] < 2**40
+                        or report["revision"] != row["revision"]
                         or report["key"] != self._stamp(name,int(key)) or not _clean(report["languages"])):
                     continue
                 reports[key] = report

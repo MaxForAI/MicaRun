@@ -1,5 +1,6 @@
 "use strict";
 const glyphs = {
+ chart:'M4 4v16h16M8 15v-4M13 15V6m5 9V9',
  search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0 M15.5 15.5 21 21',
  quantize:'M4 5h6M14 5h6M4 12h10M18 12h2M4 19h2M10 19h10M10 3v4h4V3zM14 10v4h4v-4zM6 17v4h4v-4z',
  generate:'M3 9h18v10a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M3 9l-1-4 18-3 1 4-18 3M7 4l4 3M14 3l4 3M10 12l5 3-5 3z',

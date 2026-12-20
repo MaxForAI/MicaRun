@@ -21,6 +21,7 @@ function qualityDialog(m){
       <div class="spacer"></div>${picker}</div>
     <small class="qualityRevision">${esc(state.chip)} · ${esc(m.revision.slice(0,10))} · ${esc(calibrationNote(m,true)||L("使用模型原始精度。"))}</small>
     <div id="qualityBody"></div>
+    <div id="calibrationInfo"></div>
     <small class="qualityFoot">${m.starter?L("入门模型用于首次对话和测速。保留在自动候选时，即使检查分数较低也能作为备用。"):L("每种语言用 5 个内置任务检查提取、计算、追问、代码和改写。通过至少 2 项才参与该语言的自动选择。")}</small>
     <small class="qualityFoot">${L("只记录分数和性能。首字为热启动中位数，峰值为推理进程采样值。手动指定始终优先。")}</small>
     <div class="row dialogEnd"><div id="qualityControls" class="row"></div><div class="spacer"></div>${button("close",L("完成"))}</div>
@@ -47,10 +48,11 @@ function refreshQuality(){
       <td>${x.firstMs==null?"—":Math.round(x.firstMs)+" ms"}</td><td>${x.tps?x.tps.toFixed(1):"—"}</td>
       <td>${x.peak?mb(x.peak):"—"}</td></tr>`).join("")}</tbody></table>
     <details><summary>${L("查看未通过的项目")} · ${esc(new Date(report.time*1000).toLocaleDateString(languageTag()))}</summary>
-    ${Object.entries(report.languages).map(([lang,x])=>`<small>${labels[lang]} · ${x.tested.filter(t=>!x.passed.includes(t)).map(t=>task[t]).join(" / ")||L("全部通过")}${x.coldMs==null?"":" · "+L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`).join("")}</details>`:
+    ${Object.entries(report.languages).map(([lang,x])=>`<small>${labels[lang]} · ${x.tested.filter(t=>!x.passed.includes(t)).map(t=>task[t]+(x.errors.includes(t)?" · "+L("检查未完成"):"")).join(" / ")||L("全部通过")}${x.coldMs==null?"":" · "+L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`).join("")}</details>`:
     busy?"":`<p>${L("还没有这个精度的实测数据。可在后台运行检查，不会下载模型。")}</p>`;
   const note=loaded.problem?`<p class="danger">${esc(statusText(loaded.problem))}</p>`:"";
   setMarkup($("qualityBody"),line+table+note);
+  setMarkup($("calibrationInfo"),calibrationDetails(m,bits)+referenceSummary(m,bits));
   const valid=modelBy(id)?.starter||report&&Object.values(report.languages).some(lang=>lang.eligible);
   const lock=state.paused||active?" disabled":"";
   const toggle=loaded.enabled?L("移出自动候选"):valid?L("加入自动候选"):L("检查并加入");
@@ -73,9 +75,89 @@ function receiveQuality(e){
   refreshQuality();
 }
 const qualityActions={
+  qualityReference:()=>showReference(),
+  referenceLang:b=>refreshReference(b.dataset.lang),
   qualityPanel:b=>qualityDialog(modelBy(b.dataset.id)),
   testModel:b=>post("checkQuality",{model:b.dataset.id,bits:Number(b.dataset.bits)}),
   stopQuality:()=>post("stopQuality"),
   toggleCandidate:b=>post("autoCandidate",{model:b.dataset.id,bits:Number(b.dataset.bits),
     enabled:!autoMember(modelBy(b.dataset.id))})
 };
+
+const reportLanguages={zh:"中文",en:"English",ja:"日本語",ko:"한국어"};
+function applicableReports(){
+  return referenceReports.filter(r=>{
+    const m=modelBy(r.model);
+    return m&&r.revision===m.revision&&r.bits===qualityBits(m);
+  });
+}
+function qualityRules(){
+  return {
+    instruction:L("提取 · 只返回已送达的包裹编号"),
+    general:L("计算 · 只返回正确的剩余数量"),
+    follow:L("追问 · 原样返回上一轮的取件码"),
+    code:L("代码 · 只返回程序的输出值"),
+    writing:L("改写 · 仅检查星期、时间、地点及句长等约束")
+  };
+}
+function reportChecks(r,x){
+  const rules=qualityRules(), date=new Date(r.time*1000).toLocaleDateString(languageTag());
+  return `<details class="reportChecks"><summary>${L("判定条件")} · ${esc(date)} · ${esc(r.revision.slice(0,10))}</summary>
+    ${x.tested.map(t=>`<small class="reportRule"><span class="${x.passed.includes(t)?"pass":""}">${x.passed.includes(t)?L("通过"):L("未通过")}</span>${rules[t]}</small>`).join("")}
+    ${x.coldMs==null?"":`<small>${L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`}
+    </details>`;
+}
+function referenceSummary(m,bits=qualityBits(m)){
+  const r=applicableReports().find(rec=>rec.model===m.id&&rec.bits===bits);
+  if(!r)return "";
+  const locale=language.active==="zh-Hans"?"zh":language.active;
+  const x=r.languages[locale]||r.languages.zh;
+  return `<details class="referenceSummary"><summary>${L("参考实测")} · ${esc(r.device)} · ${GiB(r.total)} · ${reportLanguages[locale]} ${x.score}/5</summary>
+    <small>${L("首字")} ${Math.round(x.firstMs)} ms · ${x.tps.toFixed(1)} tok/s · ${L("内存峰值")} ${mb(x.peak)}</small>
+    <small>${L("仅供比较。自动选择使用这台 Mac 的检查结果。")}</small></details>`;
+}
+function calibrationDetails(m,bits){
+  const info=packInfo(m.id), c=info.calibration;
+  if(bits!==qualityBits(m))return `<small class="qualityFoot">${L("本地副本按所选精度检查，原始模型的逐层校准不适用于此副本。")}</small>`;
+  if(m.planes)return `<small class="qualityFoot">${L("使用预制专家补偿层，质量检查固定为完整档。")}</small>`;
+  if(!c)return "";
+  if(c.reason==="probe_failed")return `<small class="qualityFoot">${L("无法完成校准试算，继续使用原始精度。")}</small>`;
+  if(c.status==="deferred"&&c.required)return `<small class="qualityFoot">${L("还需预留 {0} 校准空间，下次加载时重试。",mb(c.required))}</small>`;
+  if(!c.quality?.length)return "";
+  const entries=c.quality.map((row,i)=>{
+    if(i===1&&c.counts?.[2]===c.counts?.[1])return `<small>${L("极简档未通过更大范围试算，沿用轻量档。")}</small>`;
+    const limit=c.limits?.[i];
+    const ok=c.status==="calibrated"&&(!limit||(row.kl<=limit[0]&&row.agreement>=limit[1]));
+    const diff=limit?` / ${limit[0]}`:"";
+    const same=limit?` / ${Math.round(limit[1]*100)}%`:"";
+    return `<small>${i?L("极简档"):L("轻量档")} · ${ok?L("通过"):L("保留原精度")} · KL ${row.kl.toFixed(3)}${diff}
+      · ${L("首选词一致率")} ${(100*row.agreement).toFixed(1)}%${same}</small>`;
+  });
+  return `<details class="referenceSummary"><summary>${L("逐层校准保护")}</summary>
+    <small>${L("数值为试算值与限值。KL 越小越好，一致率越高越好。超出范围时不启用该方案。")}</small>
+    ${entries.join("")}</details>`;
+}
+function showReference(){
+  const ref=applicableReports()[0];
+  if(!ref)return;
+  modal(`<section id="referencePanel"><div class="dialogHeading">${icon("chart",22)}<div>
+    <small>${esc(ref.device)} · ${GiB(ref.total)}</small><h3>${L("实测对比")}</h3></div></div>
+    <div class="row reportLangs">${Object.entries(reportLanguages).map(([id,title])=>button("referenceLang",title,"","flat",`data-lang="${id}"`)).join("")}</div>
+    <div id="referenceRows"></div><p>${L("每种语言各 5 个短任务。首字为热启动中位数，内存为推理进程物理峰值采样。")}</p>
+    <p>${L("仅供比较。自动选择使用这台 Mac 的检查结果。")}</p>
+    <div class="row dialogEnd"><div class="spacer"></div>${button("close",L("完成"),"","primary")}</div></section>`);
+  refreshReference(language.active==="zh-Hans"?"zh":language.active);
+}
+function refreshReference(lang){
+  if(!Object.hasOwn(reportLanguages,lang))return;
+  const el=$("referenceRows");
+  document.querySelectorAll("#referencePanel [data-lang]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lang===lang)));
+  setMarkup(el,applicableReports().map(r=>{
+    const x=r.languages[lang],m=modelBy(r.model);
+    return `<div class="referenceItem"><div class="row">
+      <strong>${esc(m.title)} · ${r.bits?bitsLabel(m,r.bits):L("混合精度")}</strong><div class="spacer"></div>
+      <span>${x.score} / 5</span></div>
+      <small>${L("首字")} ${Math.round(x.firstMs)} ms · ${x.tps.toFixed(1)} tok/s · ${L("内存峰值")} ${mb(x.peak)}</small>
+      ${reportChecks(r,x)}</div>`;
+  }).join(""));
+}

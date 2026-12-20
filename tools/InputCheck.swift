@@ -84,6 +84,13 @@ extension UICheck {
             if event == .leftMouseDown { view.mouseDown(with:mouse) } else { view.mouseUp(with:mouse) }
         }
         try await sleep(Int(seconds*1000)+480)
+        // WebKit can dispatch the final NSMenu notification later than the
+        // cancellation timer when the QA window is in the background. Only
+        // wait for a cancellation already initiated by the test. Retain the
+        // actual measured duration and the existing early-dismissal checks.
+        for _ in 0..<60 where monitor.closedByTest && monitor.duration == 0 {
+            try await sleep(50)
+        }
         print("Native menu",id,"duration",monitor.duration,"dismissed by test",monitor.closedByTest)
         let trace=try await js("clearInterval(monitorMenu);watchMenu.disconnect();return JSON.stringify(traceMenu.slice(0,12))")
         guard monitor.closedByTest && monitor.duration>seconds-0.35 else {

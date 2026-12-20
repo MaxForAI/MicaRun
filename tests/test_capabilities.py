@@ -225,6 +225,10 @@ class Recognition(unittest.TestCase):
         self.assertTrue(apply_cached(adapter,note))
         for override in (dict(order=[2,2]),dict(counts=[0,1,3]),dict(low=2),dict(workspace=0),
                          dict(quality=[dict(kl=.9,agreement=.3)]*2),dict(savings=[0,4000,7000]),
+                         dict(quality=[dict(kl=False,agreement=True)]*2),
+                         dict(quality=[dict(kl=0,agreement=float("nan"))]*2),
+                         dict(quality=[dict(kl=0,agreement=.9)]*3),
+                         dict(quality=[dict(kl=.01,agreement=.91)]),
                          dict(quality=[dict(kl=.01,agreement=.9,selection=dict(kl=.5,agreement=.4))]*2)):
             self.assertFalse(apply_cached(adapter,dict(note,**override)))
 

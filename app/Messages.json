@@ -1,4 +1,7 @@
 {
+  "已校准 {0} 层，自动调整 {1} 层": ["{0} layers calibrated, {1} adaptive","{0} 層を較正済み、{1} 層を自動調整","{0}개 레이어 보정 완료, {1}개 자동 조정"],
+  "校准未完成，保留原始层精度": ["Calibration incomplete. Using original layer precision","較正未完了。元の層精度を維持","보정 미완료로 원래 레이어 정밀도 유지"],
+  "极简档未通过更大范围试算，沿用轻量档。": ["The smallest tier could not reduce more layers safely. It uses the light tier.","最小構成ではさらに層を削減できないため、軽量構成を使います。","최소 모드에서 더 많은 레이어를 줄일 수 없어 경량 모드를 사용합니다."],
   "保留设置": ["Retention","保存設定","보관 설정"],
   "保持现有期限": ["Keep current expiry","現在の期限を維持","현재 기한 유지"],
   "修改期限后从今天重新计算。": ["New periods start today.","変更後の期間は本日から数えます。","변경한 보관 기간은 오늘부터 시작됩니다."],

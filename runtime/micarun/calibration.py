@@ -56,7 +56,7 @@ def read_cache(file, key):
 def summary(note, cached):
     return dict(status="calibrated" if note["counts"][1] else "protected",
                 checked=len(note["order"]), counts=note["counts"], savings=note["savings"],
-                quality=note["quality"], workspace=note["workspace"], elapsedMs=note["elapsedMs"],
+                quality=note["quality"], limits=LIMITS, workspace=note["workspace"], elapsedMs=note["elapsedMs"],
                 cached=cached, low=note["low"])
 
 
@@ -106,9 +106,15 @@ def measure(adapter, sample, ref, indices, groups=1):
         mx.clear_cache()
 
 
+def _score(result):
+    return (isinstance(result, dict)
+            and all(type(result.get(k)) in (int, float) for k in ("kl", "agreement"))
+            and 0 <= result["kl"] < 2**52 and 0 <= result["agreement"] <= 1)
+
+
 def acceptable(result, tier):
     kl, agreement = LIMITS[tier-1]
-    return 0 <= result["kl"] <= kl and agreement <= result["agreement"] <= 1
+    return _score(result) and result["kl"] <= kl and agreement <= result["agreement"]
 
 
 def layouts(scores, savings, depth, prefix, size):
@@ -217,8 +223,10 @@ def apply_cached(adapter,note):
         order,counts = note["order"],note["counts"]
         if (not isinstance(order,list) or not all(type(n) is int for n in order)
                 or sorted(order)!=sorted(adapter.blocks) or note["low"]!=adapter.low
-                or len(counts)!=3 or any(type(n) is not int for n in counts)
+                or not isinstance(counts, list) or len(counts)!=3 or any(type(n) is not int for n in counts)
                 or not 0==counts[0]<=counts[1]<=counts[2]<=len(order)
+                or not isinstance(note["quality"], list) or len(note["quality"])!=(2 if counts[1] else 1)
+                or any(not _score(q) for q in note["quality"])
                 or (not counts[1] and (counts[2] or acceptable(note["quality"][0],1)))
                 or (counts[1] and any(not acceptable(note["quality"][t-1],t) for t in (1,2)))
                 or (counts[1] and any("selection" in q and not acceptable(q["selection"],t)
@@ -247,16 +255,17 @@ def configure(model, tok, folder, request, tick):
     if note and note.get("runtime")==version and apply_cached(adapter,note):
         return (adapter if adapter.counts[1] else None),summary(note,True)
     # Never start a probe while already short of swap workspace.
-    if request["headroom"] < max(512*MIB,adapter.workspace*2 + 256*MIB):
-        return None,dict(status="deferred")
+    required=max(512*MIB,adapter.workspace*2 + 256*MIB)
+    if request["headroom"] < required:
+        return None,dict(status="deferred",required=required)
     try:
         note = calibrate(adapter,tok,tick)
     except (ValueError,TypeError,AttributeError,RuntimeError,IndexError,OSError,KeyError):
         if adapter.level or adapter.reduced:
             raise  # fail the worker closed if a restoration itself failed
-        return None,dict(status="protected")
+        return None,dict(status="protected",reason="probe_failed")
     if not note:
-        return None,dict(status="protected")
+        return None,dict(status="protected",reason="probe_failed")
     note.update(key=key, runtime=version)
     try:
         file.parent.mkdir(exist_ok=True,mode=0o700)

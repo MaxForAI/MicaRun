@@ -15,3 +15,20 @@ dialog:has(#qualityPanel){width:min(520px,90%);max-height:88vh;overflow:auto}
 #qualityBody details small,.qualityRevision,.qualityFoot{display:block;font-size:12px;line-height:1.55;margin-top:6px}
 .qualityProgress{display:flex;justify-content:space-between;color:var(--sub);font-size:13px}
 #qualityBody progress{width:100%;height:6px;accent-color:var(--accent)}
+dialog:has(#referencePanel){width:min(534px,92%);max-height:88vh;overflow:auto}
+#referencePanel .dialogHeading{gap:12px}
+#referencePanel .reportLangs{gap:8px;margin:13px 0 3px;flex-wrap:wrap}
+#referencePanel .reportLangs [aria-pressed=true]{color:var(--accent);background:var(--wash)}
+.referenceItem{border-bottom:1px solid var(--line);padding:10px 0 11px;font-size:13px;font-variant-numeric:tabular-nums}
+.referenceItem .row{flex-wrap:wrap;gap:6px}
+.referenceItem .row strong{font-weight:560;overflow-wrap:anywhere}
+.referenceItem .row span{font-size:14px;color:var(--text);white-space:nowrap}
+.referenceItem small,.referenceSummary small{display:block;font-size:12px;line-height:1.55;color:var(--muted);margin-top:4px}
+.referenceItem .reportRule{display:flex;gap:10px}
+.reportRule span{flex-shrink:0;min-width:48px}
+.reportRule span.pass{color:var(--green)}
+.referenceItem summary,.referenceSummary summary{font-size:12px;color:var(--accent);cursor:pointer;line-height:1.55;margin-top:5px}
+.referenceSummary{margin:10px 0 12px}
+#referencePanel p{margin:10px 0 2px;font-size:12px;line-height:1.55}
+.localImport>span{white-space:nowrap;flex-shrink:0}
+@media(max-width:680px){.localImport{align-items:flex-start;flex-direction:column;gap:6px}.importTools{justify-content:flex-start;gap:5px}}
