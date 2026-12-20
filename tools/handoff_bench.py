@@ -196,28 +196,40 @@ def main():
     p.add_argument("--engine", type=Path, default=Path("dist/full/MicaRun.app/Contents/Resources/engine"))
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--previous",type=Path,help="Alternate desktop handoffs with this older engine directory")
+    p.add_argument("--pack",type=Path,help="Also install this Auto-ready catalog model in the test library")
     p.add_argument("--jobs",action="store_true",help="Also interrupt a submitted /v1/jobs task each round")
     p.add_argument("--tokens", type=int, default=512)
     p.add_argument("--output", type=Path, default=Path(".build/handoffs.json"))
     args = p.parse_args()
     root = args.engine.resolve()
     if args.previous:
-        if args.jobs or args.rounds<1:
-            p.error("Use --previous with positive desktop rounds only")
+        if args.jobs or args.pack or args.rounds<1:
+            p.error("Use --previous with positive desktop rounds and only bundled weights")
         return compare_bundles(args.previous.resolve(),root,args.rounds,args.tokens,args.output)
     rows = []
     with tempfile.TemporaryDirectory(prefix="MicaRun-Handoff-") as tmp, closing(
             Bridge(root/"python/bin/python3.13", root, Path(tmp))) as b:
+        if args.pack:
+            pack=args.pack.resolve(strict=True)
+            b.send("importModel",model=pack.name,folder=str(pack))
+            installed=b.wait(lambda e:e["event"]=="store" and "result" in e,timeout=180)
+            assert installed["result"]=="installed",installed.get("message")
         state = b.state()
         report = dict(environment={k:state[k] for k in ("chip","total","cap","installed","pressure")}, rows=rows)
         from jobs_smoke import Client
         client=Client(b)
         api=dict(port=client.port,key=client.key)
+        report.update(tokens=args.tokens,rounds=args.rounds)
         for texts in TEXTS.values():
-            streamed(api, texts[1], 16)
+            warm=streamed(api, texts[1], 16)
+            assert warm["model"]==report["environment"].setdefault("model",warm["model"])
+            if args.pack:
+                assert warm["model"]==pack.name
         for i in range(args.rounds):
             for lang in (("zh","en") if i % 2 == 0 else ("en","zh")):
-                alone = streamed(api, TEXTS[lang][1], 16)["firstMs"]
+                warm=streamed(api, TEXTS[lang][1], 16)
+                assert warm["model"]==report["environment"]["model"]
+                alone=warm["firstMs"]
                 for mode in (("serial","desktop") if i % 2 == 0 else ("desktop","serial")):
                     sample = pair(b, api, lang+"-"+str(i), mode, *TEXTS[lang], args.tokens)
                     rows.append(dict(lang=lang, trial=i+1, mode=mode, soloMs=alone, **sample))
