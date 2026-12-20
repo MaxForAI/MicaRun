@@ -84,7 +84,7 @@ class LanguagePolicy(unittest.TestCase):
         data=FILE.read_text()
         reports=json.loads(data.removeprefix(HEADER).removesuffix(";\n"))
         self.assertEqual(data,render(reports))
-        self.assertTrue({"qwen3-4b-instruct","qwen3-8b-4bit","qwen36-35b-p14"}<=
+        self.assertTrue({"gemma3-270m-dwq","qwen3-4b-instruct","qwen3-8b-4bit","qwen3-14b-4bit","qwen36-35b-p14"}<=
                         {entry["model"] for entry in reports})
         for key,value in (("device","/Users/private"),("revision","0"*40),
                           ("time",True),("bits",True),("sensitive","prompt")):

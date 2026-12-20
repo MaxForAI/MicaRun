@@ -156,7 +156,7 @@ extension UICheck {
         try await choose("recommendUse","all")
         try await expect("profile.language==='zh' && profile.purpose==='all' && chat.selected===priorModel")
         try await perform("$('dialog').close();document.querySelector('[data-action=qualityReference]').click()")
-        try await expect("$('referencePanel') && document.querySelectorAll('.referenceItem').length>=4 && document.querySelector('.reportLangs [data-lang=zh]').getAttribute('aria-pressed')==='true'")
+        try await expect("$('referencePanel') && document.querySelectorAll('.referenceItem').length>=5 && document.querySelector('.reportLangs [data-lang=zh]').getAttribute('aria-pressed')==='true'")
         try await expect("$('referenceRows').scrollWidth<=$('referenceRows').clientWidth+1 && $('referencePanel').querySelector('.dialogEnd').getBoundingClientRect().bottom<=innerHeight")
         try await snap("quality-zh")
         try await perform("document.querySelector('.referenceName').click()")
