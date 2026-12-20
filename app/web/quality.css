@@ -30,5 +30,12 @@ dialog:has(#referencePanel){width:min(534px,92%);max-height:88vh;overflow:auto}
 .referenceItem summary,.referenceSummary summary{font-size:12px;color:var(--accent);cursor:pointer;line-height:1.55;margin-top:5px}
 .referenceSummary{margin:10px 0 12px}
 #referencePanel p{margin:10px 0 2px;font-size:12px;line-height:1.55}
+.hardwarePickers{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0}
+.hardwarePickers label{display:block;font-size:12px;color:var(--muted);min-width:0}
+.hardwarePickers select{display:block;margin-top:6px;width:100%;min-width:0;font-size:13px;color:var(--text)}
+#hardwareSuggestion{min-height:92px;margin:10px 0 15px;border-bottom:1px solid var(--line);padding-bottom:10px;font-size:13px}
+#hardwareSuggestion .row{gap:6px;flex-wrap:wrap}
+#hardwareSuggestion strong{font-weight:550;overflow-wrap:anywhere}
+#hardwareSuggestion p{margin:6px 0 0;color:var(--muted);line-height:1.5;font-size:12px;text-wrap:pretty}
 .localImport>span{white-space:nowrap;flex-shrink:0}
 @media(max-width:680px){.localImport{align-items:flex-start;flex-direction:column;gap:6px}.importTools{justify-content:flex-start;gap:5px}}

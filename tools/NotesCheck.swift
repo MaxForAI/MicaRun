@@ -104,7 +104,16 @@ extension UICheck {
 
     private func checkQualityPanel() async throws {
         try await visit("models")
-        try await perform("document.querySelector('[data-action=qualityReference]').click()")
+        try await perform("window.priorModel=chat.selected;document.querySelector('[data-action=hardware]').click()")
+        try await expect("$('recommendLang') && $('recommendUse') && $('hardwareSuggestion').querySelector('strong')")
+        try await choose("recommendLang","ko")
+        try await choose("recommendUse","code")
+        try await expect("profile.language==='ko' && profile.purpose==='code' && $('hardwareSuggestion').querySelector('strong') && chat.selected===priorModel")
+        try await snap("hardware-use")
+        try await choose("recommendLang","zh")
+        try await choose("recommendUse","all")
+        try await expect("profile.language==='zh' && profile.purpose==='all' && chat.selected===priorModel")
+        try await perform("$('dialog').close();document.querySelector('[data-action=qualityReference]').click()")
         try await expect("$('referencePanel') && document.querySelectorAll('.referenceItem').length>=3 && document.querySelector('.reportLangs [data-lang=zh]').getAttribute('aria-pressed')==='true'")
         try await perform("document.querySelector('.reportLangs [data-lang=en]').click()")
         try await expect("document.querySelector('.reportLangs [data-lang=en]').getAttribute('aria-pressed')==='true' && document.querySelector('.referenceItem').innerText.includes('tok/s')")

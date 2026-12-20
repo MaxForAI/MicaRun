@@ -1,5 +1,7 @@
 "use strict";
 const starter="gemma3-270m-dwq";
+let recommendLanguage="";
+const profileLanguage=()=>recommendLanguage||(language.active==="zh-Hans"?"zh":language.active);
 let profile={sample:{},first:true,current:"",recommended:"",alternatives:[]};
 
 function deviceCard(compact=false){
@@ -17,7 +19,7 @@ function deviceCard(compact=false){
   const summary=busy?L("正在用内置 270M 实测…"):
     measured?((L("270M 实测")+" ")+Math.round(sample.tps)+" tok/s"):L("暂未测速");
   const title=busy?L("检测本机推理性能"):!measured?L("内置模型随时可用"):
-    name===starter?L("建议继续使用内置模型"):(L("推荐")+" ")+esc(modelLabel(name));
+    name===starter?L("建议继续使用内置模型"):(L("推荐")+" ")+esc(modelLabel(name,profile.recommendedBits));
   const detail=busy?L("全程离线，可直接发送消息。"):
     esc(L(profile.message||profile.reason||""));
   const info=!compact&&measured?("<div class=\"deviceMore\"><span>"+L("最近一次检测 ·")+" ")+sample.tokens+
@@ -42,6 +44,7 @@ function renderProfile(){
 }
 function receiveProfile(e){
   profile=e;
+  if($("dialog").open&&$("hardwareSuggestion"))refreshSuggestion();
   if(route==="models")refreshPage();
   if(route==="chat"){renderProfile();syncComposer();}
 }

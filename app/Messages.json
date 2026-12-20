@@ -1,4 +1,13 @@
 {
+  "综合": ["General","総合","종합"],
+  "多轮对话": ["Conversation","複数ターンの会話","여러 턴 대화"],
+  "信息提取": ["Extraction","情報抽出","정보 추출"],
+  "主要语言": ["Primary language","主な言語","주 사용 언어"],
+  "正在匹配…": ["Finding a model…","候補を検索中…","모델 찾는 중…"],
+  "优先推荐该语言本机检查得分较高、符合内存预算的版本。": ["This version scored well locally in the selected language and fits the memory budget.","選択した言語のローカルテストで高得点を取り、メモリに収まるバージョンです。","선택한 언어의 로컬 테스트에서 좋은 점수를 받았으며 메모리 한도에 맞습니다."],
+  "这个精度通过了所选语言的对应样例，当前内存也足够。": ["This precision passed the requested task in the selected language. Enough memory is available.","この精度は選択した言語と用途の例題に合格し、現在のメモリに収まります。","이 정밀도는 선택한 언어와 용도에 맞는 예시를 통과했으며 현재 메모리로 실행할 수 있습니다."],
+  "这个精度满足所选语言的总分要求，对应用途样例未通过。": ["This precision met the language threshold but missed this task.","この精度は言語の合格基準を満たしましたが、今回の用途の例題には不合格でした。","해당 언어의 기준 점수는 충족했으나 이 용도의 예시는 통과하지 못했습니다."],
+  "目录中的代码专用模型。下载后可以手选，也可以检查后加入自动候选。": ["A coding model from the catalog. After download, select it manually or run local checks to include it in Auto.","カタログのコード専用モデルです。ダウンロード後は手動で選択するか、テストして自動選択の候補に追加します。","카탈로그의 코드 전용 모델입니다. 다운로드 후 직접 선택하거나 로컬 테스트를 거쳐 자동 선택 후보에 추가할 수 있습니다."],
   "已校准 {0} 层，自动调整 {1} 层": ["{0} layers calibrated, {1} adaptive","{0} 層を較正済み、{1} 層を自動調整","{0}개 레이어 보정 완료, {1}개 자동 조정"],
   "校准未完成，保留原始层精度": ["Calibration incomplete. Using original layer precision","較正未完了。元の層精度を維持","보정 미완료로 원래 레이어 정밀도 유지"],
   "极简档未通过更大范围试算，沿用轻量档。": ["The smallest tier could not reduce more layers safely. It uses the light tier.","最小構成ではさらに層を削減できないため、軽量構成を使います。","최소 모드에서 더 많은 레이어를 줄일 수 없어 경량 모드를 사용합니다."],

@@ -41,6 +41,7 @@ function languageField(){
 function receiveLanguage(next){
   if(!languageNames.some(([id])=>id===next.active)||!next.words)return;
   language=next;
+  if(ready&&!recommendLanguage)post("refreshProfile",{language:profileLanguage()});
   document.documentElement.lang=languageTag();
   localeBindings.forEach(update=>update());
   document.querySelector("main").setAttribute("aria-label",names[route]);

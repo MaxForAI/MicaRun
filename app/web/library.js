@@ -360,16 +360,45 @@ function dropDialog(m,bits){
     <p>${L("将移除")} ${esc(m.title)} ${L("的本地副本，释放约")} ${mb(info.versions[bits])}。${switching?L("精度改为 Auto。"):""}${L("源文件和其他副本都会保留。")}</p>
     ${dialogEnd(button("dropPrecision",L("移除副本"),"","destructive",`data-id="${m.id}" data-bits="${bits}"`))}`);
 }
+function refreshSuggestion(){
+  const slot=$("hardwareSuggestion");
+  if(!slot)return;
+  const name=profile.recommended, model=modelBy(name);
+  if(!model||profile.language!==$("recommendLang").value||profile.purpose!==$("recommendUse").value){
+    setText(slot,L("正在匹配…"));
+    return;
+  }
+  const score=profile.passed==null?"":" · "+profile.passed+"/5";
+  const extra=state.installed.includes(name)?
+    button("qualityPanel",L("本机质量检查"),"","flat link",`data-id="${name}"`):
+    button("download",L("下载")+" "+mb(model.bytes),"download","control",`data-id="${name}" ${storeState.transfer||state.paused?"disabled":""}`);
+  slot.innerHTML=`<div class="row"><strong>${esc(modelLabel(name,profile.recommendedBits))}${score}</strong><div class="spacer"></div>${extra}</div>
+    <p>${esc(L(profile.message||profile.reason||""))}</p>`;
+}
 function hardwareDialog(){
-  const sample=profile.sample||{}, name=profile.recommended;
+  const sample=profile.sample||{};
+  const purposes=[["all",L("综合")],["follow",L("多轮对话")],["writing",L("改写")],["code",L("代码")],
+    ["instruction",L("信息提取")],["general",L("计算")]];
   const summary=profile.current?L("正在测试内置模型…"):sample.tps?`270M · ${sample.tokens} tokens · ${Math.round(sample.tps)} tok/s`:L("尚未完成测速");
   const action=profile.current?button("skipProbe",L("停止检测"),"","control"):
     button("measure",L("重新检测"),"refresh","control",state.paused?"disabled":"");
   modal(`<h3>${esc(profile.chip||state.chip)} · ${GiB(profile.total||state.total)}</h3>
     <div class="quantSummary"><div>${L("本机实测")}<span>${summary}</span></div>
     ${sample.tps?`<div>${L("首字耗时")}<span>${sample.ms} ms</span></div><div>${L("MLX 峰值")}<span>${mb(sample.peak)}</span></div>`:""}
-    </div><p>${name?(L("建议使用")+" ")+esc(modelLabel(name,modelBy(name)?.bits))+sentenceEnd():""}${esc(L(profile.message||profile.reason||""))}</p>
+    </div>
+    <div class="hardwarePickers">
+      <label>${L("主要语言")}${opt("recommendLang",profileLanguage(),Object.entries(reportLanguages))}</label>
+      <label>${L("模型用途")}${opt("recommendUse",profile.purpose||"all",purposes)}</label>
+    </div>
+    <section id="hardwareSuggestion" aria-live="polite"></section>
     <div class="row">${action}<div class="spacer"></div>${button("close",L("完成"),"","primary")}</div>`);
+  function suggest(){
+    post("refreshProfile",{language:$("recommendLang").value,purpose:$("recommendUse").value});
+  }
+  $("recommendLang").onchange=e=>{recommendLanguage=e.target.value;suggest();};
+  $("recommendUse").onchange=suggest;
+  refreshSuggestion();
+  suggest();
 }
 function installIntent(m){
   const mode=planned.get(m.id)||selectedMode(m);

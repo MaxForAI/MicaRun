@@ -11,7 +11,7 @@ import uuid
 from .engines import RunError
 from .machine import GIB, MIB
 from .planner import DEFAULT_MODEL
-from .selection import member, strength
+from .selection import LANGUAGES, member, measured, eligible, strength
 
 PROBE = "从一数到一百，按顺序写出每个整数和对应的中文大写，每行写一组。"
 SCHEMA = 2
@@ -24,7 +24,7 @@ def provisional(sample, total):
     return 0 < rate < (48 if total >= 12*GIB else 25)
 
 
-def rank(models, state, sample, disk):
+def rank(models, state, sample, disk, language="zh", purpose="all"):
     """Conservative interactive default + optional capacity-oriented alternatives."""
     speech = state.get("asrReserve", models["whisper-base"]["estimateMiB"] * MIB)
     available = state["available"]
@@ -38,30 +38,63 @@ def rank(models, state, sample, disk):
     def size(row):
         return row.get("sizeB") or (row["bytes"] / 1e9) * 8 / (row["bits"] or 4)
 
-    def fits(key):
+    def versions(key):
+        # Do not recommend a grade from another precision. A locked copy
+        # follows the same constraint as the scheduler for the next request.
+        source = models[key]["bits"]
+        source = source if type(source) is int else 0
+        info = state.get("precisionLibrary",{}).get(key,{})
+        mode = info.get("mode")
+        if mode and mode.isdigit():
+            return [int(mode)] if int(mode)==source or mode in info.get("versions",{}) else []
+        manual = info.get("manualCopies", [])
+        extras = [int(k) for k in info.get("versions",{}) if k not in manual]
+        return [source, *extras] if state.get("adaptive",True) or mode in ("auto","auto4") else [source]
+
+    def fits(key,bits):
         row = models[key]
-        return (normal and row["estimateMiB"] * MIB <= headroom
+        bank = state.get("precisionLibrary",{}).get(key,{})
+        charge = bank.get("reservations",{}).get(str(bits),row["estimateMiB"]*MIB)
+        return (normal and charge <= headroom
                 and (key in installed or not row.get("localOnly") and not row.get("imported")
                      and row["bytes"] + GIB <= disk))
 
-    def ranking(key):
+    def ranking(choice):
+        key,bits = choice
         row = models[key]
-        scores = [lang["score"] for report in row.get("_probes", {}).values()
-                  for lang in report["languages"].values() if lang["eligible"]]
-        return (max(scores,default=0), strength(row,row["bits"] if type(row["bits"]) is int else 0),
-                key in installed)
+        result = measured(row,bits,language) if key in installed else None
+        match = purpose in result["passed"] if result else False
+        return (match, result["score"] if result else 0, strength(row,bits), key in installed)
 
-    choices = [key for key,row in models.items() if row["kind"] == "chat" and fits(key) and not row.get("starter")]
-    # Keep first-run downloads small. Larger and local imports qualify for the
-    # main recommendation after this user opts them in and runs task probes.
+    choices = {key:[b for b in versions(key) if fits(key,b)] for key,row in models.items()
+               if row["kind"]=="chat" and not row.get("starter")}
+    # A special-purpose download can be suggested explicitly, but does
+    # not join Auto. Never suggest a removed, failed or disabled candidate.
     ceiling = 4.5 if rate >= 48 and state["total"] >= 12*GIB else 1 if rate >= 25 else 0
-    candidates = [key for key in choices if member(models[key]) and
-                  (size(models[key]) <= ceiling or key in installed and models[key].get("_probes") and rate >= 48)]
-    pick = max(candidates, key=ranking, default=DEFAULT_MODEL)
+    candidates = [(key,b) for key,bits in choices.items() for b in bits
+                  if eligible(models[key],b,language)
+                  and (size(models[key]) <= ceiling or key in installed and
+                       measured(models[key],b,language) and rate >= 48)]
+    pick, bits = max(candidates, key=ranking, default=(DEFAULT_MODEL, models[DEFAULT_MODEL]["bits"]))
+    result = measured(models[pick],bits,language) if pick in installed and pick!=DEFAULT_MODEL else None
+    specialty = [(k,b) for k,versions_here in choices.items() for b in versions_here
+                 if k not in installed and "autoCandidate" not in models[k]
+                 and purpose=="code" and models[k].get("specialty")=="code" and size(models[k])<=ceiling]
+    if specialty and (not result or purpose not in result["passed"]):
+        pick,bits = max(specialty,key=ranking)
+        result = None
     if not normal:
         reason = "当前内存压力偏高或读数不可用，建议先用内置模型。"
     elif pick == DEFAULT_MODEL:
         reason = "优先保证响应速度和系统余量，先用内置模型即可。"
+    elif result and purpose=="all":
+        reason = "优先推荐该语言本机检查得分较高、符合内存预算的版本。"
+    elif result and purpose in result["passed"]:
+        reason = "这个精度通过了所选语言的对应样例，当前内存也足够。"
+    elif result:
+        reason = "这个精度满足所选语言的总分要求，对应用途样例未通过。"
+    elif not member(models[pick]):
+        reason = "目录中的代码专用模型。下载后可以手选，也可以检查后加入自动候选。"
     elif size(models[pick]) <= 1:
         reason = "适合基础对话，给其他应用留出内存。"
     else:
@@ -76,10 +109,12 @@ def rank(models, state, sample, disk):
         return (7.5 <= n <= 16 and rate >= speed and state["total"] >= minimum * GIB
                 and row.get("specialty") not in ("code", "reasoning"))
     # Prefer models with known local conversion sizes or an installed copy.
-    extra = sorted((key for key in choices if key != pick and scale(key)),
+    extra = sorted((key for key in choices if choices[key] and key != pick and scale(key)
+                    and (key not in installed or any(eligible(models[key],b,language) for b in choices[key]))),
                    key=lambda k:(k not in installed, not models[k].get("precisionBytes"),
                                  size(models[k]), models[k]["bytes"]))[:3]
-    return dict(recommended=pick, reason=reason, provisional=provisional_rate,
+    return dict(recommended=pick, recommendedBits=bits, reason=reason, provisional=provisional_rate,
+                language=language, purpose=purpose, passed=result["score"] if result else None,
                 alternatives=extra, disk=disk,
                 available=available, reserve=reserve, pressure=state["pressure"])
 
@@ -90,6 +125,7 @@ class Profile:
         self.path = Path(data) / "profile.json"
         self.current = ""
         self.sample = {}
+        self.language, self.purpose = "zh", "all"
         self.first = True
         machine = control.machine
         self.identity = {"schema":SCHEMA,"chip":machine.chip,"total":machine.total,
@@ -119,12 +155,21 @@ class Profile:
         except OSError:
             self.control.emit({"event":"notice","message":"检测已完成，但本次结果无法保存。"})
 
+    def intent(self, msg):
+        # These are session-only filters for the device sheet. They never
+        # infer preferences from chat history or modify a pinned route.
+        with self.control.condition:
+            if msg.get("language") in LANGUAGES:
+                self.language=msg["language"]
+            if msg.get("purpose") in ("all","general","writing","code","follow","instruction"):
+                self.purpose=msg["purpose"]
+
     def show(self, message=""):
         c=self.control
         with c.condition:
             state=c.snapshot()
             disk=shutil.disk_usage(self.path.parent).free
-            recommendation=rank(c.engines.models,state,self.sample,disk)
+            recommendation=rank(c.engines.models,state,self.sample,disk,self.language,self.purpose)
             c.emit(dict(event="profile", sample=self.sample, current=self.current, first=self.first,
                         message=message, chip=state["chip"], total=state["total"], **recommendation))
 

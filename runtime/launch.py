@@ -143,8 +143,10 @@ def main():
                         control.quality.toggle(msg.get("model"), msg.get("enabled"), msg.get("bits"))
                         profile.show()
                     elif op == "profile":
+                        profile.intent(msg)
                         profile.start(msg.get("force") is True)
                     elif op == "refreshProfile":
+                        profile.intent(msg)
                         profile.show()
                     elif op == "greeted":
                         profile.finished_first()

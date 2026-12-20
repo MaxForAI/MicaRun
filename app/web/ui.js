@@ -35,6 +35,7 @@ const button = (act,label,ico="",style="control",extra="") =>
     `<button type="button" class="${style}" data-action="${act}" ${extra}>${ico?icon(ico,16):""}${label}</button>`;
 let pickerNames;
 localized(()=>{pickerNames={
+  recommendLang:L("主要语言"),recommendUse:L("模型用途"),
   interfaceLanguage:L("界面语言"),noteModel:L("对话模型"),noteDays:L("保留时间"),
   voice:L("系统声音"),voiceLanguage:L("声音语言"),presetChoice:L("我的音色"),language:L("源语言"),playback:L("播放方式"),
   vendor:L("模型厂商"),kind:L("模型用途"),support:L("安装状态"),scene:L("场景"),autoCopy:L("自动生成精度"),
@@ -652,7 +653,7 @@ function receive(e){
     defaults=e.defaults;systemModels=e.systemModels;localChoices={...e.routes};
     initialVideoAudio();
     if(!chat.history.length)chat.selected=current("chat");
-    post("profile");
+    post("profile",{language:profileLanguage()});
     // The scheduler can publish its first state before the registry arrives.
     refreshPage();
     post("status");shell();return;
