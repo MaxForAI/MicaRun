@@ -59,13 +59,46 @@ def schema(available, defaults, port, shared=False):
     file = {"type":"string", "format":"binary", "description":"本机媒体文件。含表单最多 25 MiB。"}
     boolean = {"type":"boolean"}
     tokens = {"type":"integer","minimum":1,"maximum":2048}
-    message = {"type":"object", "required":["role","content"], "additionalProperties":False,
-               "properties":{"role":enum(("system","user","assistant")), "content":text(48000),
-                             "name":{"type":"string"}}}
+    name = {"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"}
+    ident = {"type":"string","pattern":"^[A-Za-z0-9_-]{1,160}$"}
+    function = {"type":"object","required":["name"],"additionalProperties":False,
+                "properties":{"name":name,"description":{"type":"string","maxLength":2048},
+                              "strict":boolean,"parameters":{"type":"object"}}}
+    tool = {"type":"object","required":["type","function"],"additionalProperties":False,
+            "properties":{"type":{"const":"function"},"function":function}}
+    call = dict(tool,required=["id","type","function"],properties={
+        "type":{"const":"function"},"id":ident,
+        "function":{"type":"object","required":["name","arguments"],"additionalProperties":False,
+                    "properties":{"name":name,"arguments":{"type":"string"}}}})
+    part = {"type":"object","required":["type","text"],"additionalProperties":False,
+            "properties":{"type":{"const":"text"},"text":{"type":"string"}}}
+    body_text = {"oneOf":[text(48000),{"type":"array","items":part,"minItems":1,"maxItems":128}]}
+    plain = {"type":"object", "required":["role","content"], "additionalProperties":False,
+             "properties":{"role":enum(("system","developer","user","assistant")),
+                           "content":body_text,"name":name}}
+    message = {"oneOf":[plain, dict(plain,required=["role","tool_call_id","content"],
+        properties={"role":{"const":"tool"},"tool_call_id":ident,"name":name,"content":body_text}),
+        dict(plain,required=["role","tool_calls"],properties={"role":{"const":"assistant"},
+             "content":{"anyOf":[body_text,{"type":"null"}]},"name":name,
+             "tool_calls":{"type":"array","items":call,"minItems":1,"maxItems":16}})]}
+    output_format = {"oneOf":[
+        {"type":"object","required":["type"],"additionalProperties":False,
+         "properties":{"type":enum(["text","json_object"])}},
+        {"type":"object","required":["type","json_schema"],"additionalProperties":False,
+         "properties":{"type":{"const":"json_schema"},"json_schema":{"type":"object",
+             "required":["name","schema"],"additionalProperties":False,
+             "properties":{"name":name,"strict":boolean,"description":{"type":"string"},
+                           "schema":{"type":"object","description":"对象根节点。支持本地 $defs、anyOf、数组、枚举及基础数值与长度限制。"}}}}}]}
     speakers = [key for m in available["tts"] for key in SPEAKERS.get(m,{})]
     properties = {
         "chat": {"messages":{"type":"array","items":message,"minItems":1,"maxItems":80},
                  "precision":dict(enum(["source","desktop"]),description="source 使用原始精度，desktop 跟随桌面已安装的副本和精度设置，不触发量化。"),
+                 "tools":{"type":"array","items":tool,"maxItems":16,
+                          "description":"每轮返回至多一次函数调用。由客户端校验并执行，流式参数需拼接并等待结束标志。"},
+                 "tool_choice":{"oneOf":[enum(["none","auto","required"]),dict(tool,
+                     properties={"type":{"const":"function"},"function":{"type":"object","required":["name"],
+                         "properties":{"name":name},"additionalProperties":False}})]},
+                 "parallel_tool_calls":{"const":False},"response_format":output_format,
                  "stream":boolean, "temperature":{"type":"number","minimum":0,"maximum":2},
                  "max_tokens":tokens,"max_completion_tokens":tokens,
                  "stream_options":{"type":"object","properties":{"include_usage":boolean}},
@@ -110,7 +143,9 @@ def schema(available, defaults, port, shared=False):
     video = fields(model=string, duration=number, interval=number, frames=array(frame),
                    audio=enum(["ready","skipped","silent","failed"]))
     video["properties"].update(audio_model=string, text=string, segments=array(cue))
-    choice = fields(index=integer, message=fields(role=string,content=string), finish_reason=string)
+    assistant = fields(role={"const":"assistant"},content={"type":["string","null"]})
+    assistant["properties"]["tool_calls"] = array(call)
+    choice = fields(index=integer, message=assistant, finish_reason=enum(["stop","tool_calls","length"]))
     chat = fields(id=string, created=integer, model=string, object=string, choices=array(choice),
                   usage=fields(prompt_tokens=integer, completion_tokens=integer, total_tokens=integer))
     responses = {"chat":chat, "asr":fields(model=string,text=string), "video":video}
@@ -161,6 +196,7 @@ def schema(available, defaults, port, shared=False):
                          "503":{"description":"暂停、排队超时或服务暂时不可用。"},
                          "default":error}}}
         if kind == "chat":
+            paths[path.decode()]["post"]["responses"]["422"]={"description":"本机推理或输出校验未通过。流式响应通过 error 帧报告错误。"}
             paths[path.decode()]["post"]["responses"]["200"]["headers"]["X-MicaRun-Initial-Bits"]={
                 "description":"启动时权重位宽。混合精度不以单一值表示。","schema":{"type":"integer"}}
         if kind == "tts":

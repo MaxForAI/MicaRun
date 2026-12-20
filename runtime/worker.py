@@ -92,8 +92,12 @@ def complete(model, tokenizer, adapter, task, context):
                 emit("precision", at=len(committed), **stats)
             # Rebuild KV (and recurrent state) from the exact committed IDs.
             # Closing the iterator also discards MLX-LM's one-token lookahead.
+            active_sampler = sampler
+            if task.get("grammar") and turn.stop and not turn.header:
+                from micarun.guided import GuidedSampler
+                active_sampler = GuidedSampler(sampler, tokenizer, task["grammar"], turn.stop, committed)
             stream = generate_step(mx.array(prompt + committed), model,
-                                   max_tokens=limit-len(committed), sampler=sampler,
+                                   max_tokens=limit-len(committed), sampler=active_sampler,
                                    prefill_step_size=256)
             try:
                 for token, _logprobs in stream:

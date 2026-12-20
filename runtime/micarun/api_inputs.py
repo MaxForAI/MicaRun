@@ -6,6 +6,8 @@ import math
 import re
 
 from .engines import RunError
+from .chat_contract import prepare
+from .json_contract import parse, ContractError
 from .planner import validate
 from .routing import DEFAULTS, FISH, SYSTEM, VOX, WHISPER, SPEAKERS, QWEN_TTS
 
@@ -37,7 +39,7 @@ def need(ok, message="参数无效。", code=400):
 
 def object_from(raw, allowed):
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = parse(raw.decode("utf-8"))
     except (ValueError, UnicodeError, RecursionError):
         raise Problem(400, "请求需使用有效的 UTF-8 JSON。") from None
     need(isinstance(data, dict) and data.keys() <= allowed, "请求包含不支持的参数。")
@@ -57,20 +59,24 @@ def safe_data(kind, **params):
 
 def chat_request(raw, default="auto"):
     p = object_from(raw, {"model", "messages", "stream", "temperature", "max_tokens",
-                          "max_completion_tokens", "stream_options", "n", "precision"})
+                          "max_completion_tokens", "stream_options", "n", "precision",
+                          "tools", "tool_choice", "parallel_tool_calls", "response_format"})
     need("max_tokens" not in p or "max_completion_tokens" not in p, "请只指定一个输出上限。")
     need(type(p.get("n", 1)) is int and p.get("n", 1) == 1, "一次只能生成一个回答。")
     stream = p.get("stream", False)
-    options = p.get("stream_options") or {}
+    options = p.get("stream_options", {})
     need(type(stream) is bool and isinstance(options, dict) and options.keys() <= {"include_usage"})
     usage = options.get("include_usage", False)
     need(type(usage) is bool and (not usage or stream))
-    messages = p.get("messages")
-    need(isinstance(messages, list) and all(isinstance(m, dict) and m.keys() <= {"role","content","name"}
-                                           for m in messages), "仅支持纯文本对话。")
+    try:
+        messages, contract = prepare(p)
+    except ContractError as e:
+        raise Problem(400,str(e)) from None
     args = safe_data("chat", messages=messages, model=p.get("model", default),
                      maxTokens=p.get("max_completion_tokens", p.get("max_tokens", 512)),
                      temperature=p.get("temperature", .4))
+    if contract:
+        args["contract"] = contract
     if "precision" in p:
         need(p["precision"] in ("source","desktop"),"precision 需为 source 或 desktop。")
         args["precision"]=p["precision"]

@@ -226,6 +226,9 @@ class Chat:
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        if task.args.get("contract"):
+            from .chat_contract import guidance
+            request["grammar"] = guidance(task.args["contract"])
         task.sent_target = task.target
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
                        calibration=task.calibration)

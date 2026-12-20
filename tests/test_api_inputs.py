@@ -21,7 +21,7 @@ class Requests(unittest.TestCase):
         base = {"messages":[{"role":"user","content":"hello"}]}
         for edits in ({"n":2}, {"max_tokens":True}, {"messages":[]}, {"tools":[{}]},
                       {"model":"/tmp/file"}, {"messages":[{"role":"tool", "content":"h"}]},
-                      {"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]},
+                      {"messages":[{"role":"user","content":[{"type":"image_url","url":"file:///x"}]}]},
                       {"stream":"true"}, {"stream_options":{"include_usage":True}},
                       {"max_tokens":5, "max_completion_tokens":4}, {"temperature":float("nan")}):
             with self.assertRaises(Problem):

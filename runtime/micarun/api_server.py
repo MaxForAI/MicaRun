@@ -17,6 +17,7 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request)
 from .engines import RunError
+from .chat_contract import Output, ContractError
 from .routing import api_defaults, available_models
 
 HOST = "127.0.0.1"
@@ -361,28 +362,41 @@ class Handler(BaseRequestHandler):
         def chunk(delta, reason=None):
             self.event(dict(base, choices=[dict(index=0, delta=delta, finish_reason=reason)]))
 
+        contract = Output(args["contract"]) if args.get("contract") else None
         with self.events("chat", args) as events:
             for ev in events:
                 if ev["event"] == "started":
                     self.output_model = base["model"] = ev["model"]
                     self.initial_bits = ev.get("bits",0)
-                    if stream:
+                    if stream and not self.started:
                         self.begin(b"text/event-stream; charset=utf-8")
                         self.streaming = True
                         chunk({"role":"assistant", "content":""})
                 elif ev["event"] == "delta" and stream:
-                    chunk({"content":ev["text"]})
+                    if contract:
+                        for delta in contract.feed(ev["text"]):
+                            chunk(delta)
+                    else:
+                        chunk({"content":ev["text"]})
                 elif ev["event"] == "done":
                     usage = dict(prompt_tokens=ev["promptTokens"], completion_tokens=ev["tokens"],
                                  total_tokens=ev["promptTokens"]+ev["tokens"])
                     reason = "length" if ev["finish"] == "length" else "stop"
+                    message = dict(role="assistant", content=ev["text"])
+                    more = []
+                    if contract:
+                        try:
+                            message, reason, more = contract.finish(ev["text"])
+                        except ContractError:
+                            raise Problem(422,"输出未通过 JSON 校验。请增加输出上限、简化结构或换用更强的模型。") from None
                     if stream:
+                        for delta in more:
+                            chunk(delta)
                         chunk({}, reason)
                         if include_usage:
                             self.event(dict(base, choices=[], usage=usage))
                         self.finish_stream()
                     else:
-                        message = dict(role="assistant", content=ev["text"])
                         self.json(dict(base, usage=usage, choices=[
                             dict(index=0, message=message, finish_reason=reason)]))
 

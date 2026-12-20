@@ -256,6 +256,9 @@ class Controller:
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
+        if kind=="chat" and sink is not None and args.get("contract"):
+            # This is a validated API contract, never an executable client callback.
+            job.args["contract"] = args["contract"]
         if (kind == "tts" and job.args["model"] == SYSTEM and job.args["voice"] == "auto"
                 and getattr(self, "voices", None) is not None):
             job.args["voice"] = self.voices.automatic_system_voice(job.args["text"])
