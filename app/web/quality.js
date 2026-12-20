@@ -76,6 +76,13 @@ function receiveQuality(e){
 }
 const qualityActions={
   qualityReference:()=>showReference(),
+  referenceChecks:b=>{
+    const panel=$(b.getAttribute("aria-controls"));
+    if(!panel)return;
+    panel.hidden=!panel.hidden;
+    b.setAttribute("aria-expanded",String(!panel.hidden));
+    if(!panel.hidden)panel.scrollIntoView({block:"nearest"});
+  },
   referenceLang:b=>refreshReference(b.dataset.lang),
   qualityPanel:b=>qualityDialog(modelBy(b.dataset.id)),
   testModel:b=>post("checkQuality",{model:b.dataset.id,bits:Number(b.dataset.bits)}),
@@ -102,10 +109,10 @@ function qualityRules(){
 }
 function reportChecks(r,x){
   const rules=qualityRules(), date=new Date(r.time*1000).toLocaleDateString(languageTag());
-  return `<details class="reportChecks"><summary>${L("判定条件")} · ${esc(date)} · ${esc(r.revision.slice(0,10))}</summary>
+  return `<div class="reportChecks"><small>${L("判定条件")} · ${esc(date)} · ${esc(r.revision.slice(0,10))}</small>
     ${x.tested.map(t=>`<small class="reportRule"><span class="${x.passed.includes(t)?"pass":""}">${x.passed.includes(t)?L("通过"):L("未通过")}</span>${rules[t]}</small>`).join("")}
     ${x.coldMs==null?"":`<small>${L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`}
-    </details>`;
+    </div>`;
 }
 function referenceSummary(m,bits=qualityBits(m)){
   const r=applicableReports().find(rec=>rec.model===m.id&&rec.bits===bits);
@@ -152,12 +159,18 @@ function refreshReference(lang){
   if(!Object.hasOwn(reportLanguages,lang))return;
   const el=$("referenceRows");
   document.querySelectorAll("#referencePanel [data-lang]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lang===lang)));
-  setMarkup(el,applicableReports().map(r=>{
-    const x=r.languages[lang],m=modelBy(r.model);
-    return `<div class="referenceItem"><div class="row">
-      <strong>${esc(m.title)} · ${r.bits?bitsLabel(m,r.bits):L("混合精度")}</strong><div class="spacer"></div>
-      <span>${x.score} / 5</span></div>
-      <small>${L("首字")} ${Math.round(x.firstMs)} ms · ${x.tps.toFixed(1)} tok/s · ${L("内存峰值")} ${mb(x.peak)}</small>
-      ${reportChecks(r,x)}</div>`;
-  }).join(""));
+  const rows=applicableReports().map((r,i)=>{
+    const x=r.languages[lang],m=modelBy(r.model),id="checks-"+i;
+    const label=esc(m.title), precision=r.bits?bitsLabel(m,r.bits):L("混合精度");
+    return `<tbody class="referenceItem"><tr>
+      <th scope="row">${button("referenceChecks",`<span>${label}<small>${precision}</small></span>`,"right","referenceName",
+        `aria-controls="${id}" aria-expanded="false" aria-label="${label} · ${esc(precision)} · ${L("判定条件")}"`)}</th>
+      <td>${x.score} / 5</td><td>${Math.round(x.firstMs)} ms</td><td>${x.tps.toFixed(1)}</td><td>${mb(x.peak)}</td></tr>
+      <tr id="${id}" hidden><td colspan="5">${reportChecks(r,x)}</td></tr></tbody>`;
+  }).join("");
+  setMarkup(el,`<table aria-label="${L("实测对比")} · ${reportLanguages[lang]}">
+    <thead><tr><th scope="col">${L("模型")}</th><th scope="col">${L("通过")}</th>
+      <th scope="col">${L("首字")}</th><th scope="col">tok/s</th><th scope="col">${L("内存峰值")}</th>
+    </tr></thead>${rows}</table>`);
+  el.scrollTop=0;
 }

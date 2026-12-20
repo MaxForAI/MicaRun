@@ -32,11 +32,23 @@ extension UICheck {
             remember('asr','whisper-base');post('checkNoteAudio',{id:key()})
             """)
         try await expect("recognition.file?.name.endsWith('.wav')")
-        try await perform("recognition.language='en';document.querySelector('[data-action=transcribe]').click()")
+        let chinese=ProcessInfo.processInfo.environment["MICARUN_TEST_NOTE_LANGUAGE"]=="zh"
+        let code=chinese ? "zh" : "en"
+        try await perform("recognition.language='\(code)';document.querySelector('[data-action=transcribe]').click()")
         try await expect("recognition.task?.noteKey && document.querySelector('[data-action=viewNote]')",tries:450)
         try await perform("document.querySelector('[data-action=viewNote]').click()")
         try await expect("route==='notes' && notebook.current?.audio && notebook.current.digest.actions.length && document.querySelector('[data-action=hearNote]')")
         try await snap("meeting")
+        if chinese {
+            try await perform("$('noteQuery').value='下午三点';noteSearch()")
+            try await expect("notebook.hits.length>0 && document.querySelector('.noteRow')")
+            try await perform("window.timeHits=notebook.hits.map(r=>r.ms);$('noteQuery').value='';noteSearch()")
+            try await expect("!notebook.hits.length")
+            try await perform("$('noteQuery').value='下午3 点';noteSearch()")
+            try await expect("notebook.hits.length>0 && JSON.stringify(notebook.hits.map(r=>r.ms))===JSON.stringify(timeHits)")
+            try await perform("$('noteQuery').value='';noteSearch()")
+            try await expect("document.querySelector('[data-tab=original]')")
+        }
         try await perform("document.querySelector('[data-tab=original]').click()")
         try await perform("""
             window.passage=notebook.current.rows.findIndex(r=>r.from>=2500 && r.to-r.from>900);
@@ -47,16 +59,19 @@ extension UICheck {
         try await perform("document.querySelector('[data-note-check]').click()")
         try await expect("notebook.current.checked.length===1 && document.querySelector('.noteLine.checked')")
         try await perform("document.querySelector('[data-action=saveNote]').click()")
-        try await perform("$('noteAudio').click();$('noteTitle').value='Quarterly Review';document.querySelector('[data-action=commitNote]').click()")
-        try await expect("notebook.current.saved && notebook.current.audio && notebook.current.expires && notebook.current.title==='Quarterly Review'")
+        let meeting=chinese ? "产品发布周会" : "Quarterly Review"
+        try await perform("$('noteAudio').click();$('noteTitle').value='\(meeting)';document.querySelector('[data-action=commitNote]').click()")
+        try await expect("notebook.current.saved && notebook.current.audio && notebook.current.expires && notebook.current.title==='\(meeting)'")
+        try await snap("meeting-tasks")
         try await perform("document.querySelector('[data-action=exportNote]').click()")
         let markdown=try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
-        guard markdown.contains("- [x] **"),markdown.contains("## 逐字稿"),markdown.contains("Quarterly Review") else {
+        guard markdown.contains("- [x] **"),markdown.contains("## 逐字稿"),markdown.contains(meeting) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         try await perform("document.querySelector('[data-action=notesBack]').click()")
-        try await expect("!notebook.current && $('noteList').innerText.includes('Quarterly Review')")
-        try await perform("$('noteQuery').value='report';noteSearch()")
+        try await expect("!notebook.current && $('noteList').innerText.includes('\(meeting)')")
+        let query=chinese ? "預算" : "report"
+        try await perform("$('noteQuery').value='\(query)';noteSearch()")
         try await expect("notebook.hits.length>0")
         try await perform("document.querySelector('.noteRow').click()")
         try await expect("notebook.current.saved && document.querySelector('.noteLine.target')")
@@ -141,11 +156,28 @@ extension UICheck {
         try await choose("recommendUse","all")
         try await expect("profile.language==='zh' && profile.purpose==='all' && chat.selected===priorModel")
         try await perform("$('dialog').close();document.querySelector('[data-action=qualityReference]').click()")
-        try await expect("$('referencePanel') && document.querySelectorAll('.referenceItem').length>=3 && document.querySelector('.reportLangs [data-lang=zh]').getAttribute('aria-pressed')==='true'")
+        try await expect("$('referencePanel') && document.querySelectorAll('.referenceItem').length>=4 && document.querySelector('.reportLangs [data-lang=zh]').getAttribute('aria-pressed')==='true'")
+        try await expect("$('referenceRows').scrollWidth<=$('referenceRows').clientWidth+1 && $('referencePanel').querySelector('.dialogEnd').getBoundingClientRect().bottom<=innerHeight")
+        try await snap("quality-zh")
+        try await perform("document.querySelector('.referenceName').click()")
+        try await expect("!$('checks-0').hidden && $('checks-0').querySelectorAll('.reportRule').length===5 && document.querySelector('.referenceName').getAttribute('aria-expanded')==='true'")
+        try await perform("document.querySelector('.referenceName').click()")
+        try await expect("$('checks-0').hidden")
         try await perform("document.querySelector('.reportLangs [data-lang=en]').click()")
-        try await expect("document.querySelector('.reportLangs [data-lang=en]').getAttribute('aria-pressed')==='true' && document.querySelector('.referenceItem').innerText.includes('tok/s')")
+        try await expect("document.querySelector('.reportLangs [data-lang=en]').getAttribute('aria-pressed')==='true' && $('referenceRows').innerText.includes('tok/s')")
         try await snap("quality-reference")
-        try await perform("$('dialog').close();document.querySelector('.qualityEntry[data-id=qwen3-06-4bit]').click()")
+        try await perform("$('dialog').close()")
+        for code in ["en","ja","ko","zh-Hans"] {
+            try await pickLanguage(code)
+            try await visit("models")
+            try await perform("document.querySelector('[data-action=qualityReference]').click()")
+            let lang=code=="zh-Hans" ? "zh" : code
+            try await expect("document.querySelector('.reportLangs [data-lang=\(lang)]')?.getAttribute('aria-pressed')==='true' && $('referenceRows').scrollWidth<=$('referenceRows').clientWidth+1")
+            try await perform("document.querySelector('.referenceItem:last-child .referenceName').click()")
+            try await expect("!document.querySelector('.referenceItem:last-child tr:last-child').hidden && $('referencePanel').querySelector('.dialogEnd').getBoundingClientRect().bottom<=innerHeight")
+            try await perform("$('dialog').close()")
+        }
+        try await perform("document.querySelector('.qualityEntry[data-id=qwen3-06-4bit]').click()")
         try await expect("$('qualityPanel') && $('qualityControls').querySelector('[data-action=testModel]')")
         try await perform("$('qualityControls').querySelector('[data-action=testModel]').click()")
         try await expect("qualityState.current && $('qualityBody').querySelector('progress')",tries:120)
