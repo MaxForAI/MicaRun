@@ -1,0 +1,17 @@
+.importTools{flex-wrap:wrap;justify-content:flex-end}
+.qualityEntry{font-size:11px;line-height:17px;padding:2px 6px;border-radius:5px;font-weight:500;min-height:21px;max-width:100%;color:var(--sub);background:var(--control)}
+.qualityEntry.enrolled{color:var(--accent);background:var(--wash)}
+.qualityEntry:hover{background:var(--selection)}
+dialog:has(#qualityPanel){width:min(520px,90%);max-height:88vh;overflow:auto}
+#qualityPanel .dialogHeading{gap:10px;flex-wrap:wrap}
+#qualityPanel .dialogEnd,#qualityControls{flex-wrap:wrap}
+#qualityBody{margin:15px 0;overflow-x:auto}
+#qualityBody table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#qualityBody th,#qualityBody td{padding:8px 3px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+#qualityBody th:first-child,#qualityBody td:first-child{text-align:left}
+#qualityBody th{font-weight:500;color:var(--muted);font-size:12px}
+#qualityBody .pass{color:var(--green)}
+#qualityBody summary{cursor:pointer;color:var(--accent);font-size:12px;margin:10px 0 6px}
+#qualityBody details small,.qualityRevision,.qualityFoot{display:block;font-size:12px;line-height:1.55;margin-top:6px}
+.qualityProgress{display:flex;justify-content:space-between;color:var(--sub);font-size:13px}
+#qualityBody progress{width:100%;height:6px;accent-color:var(--accent)}

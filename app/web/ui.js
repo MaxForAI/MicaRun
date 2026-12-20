@@ -88,7 +88,7 @@ function format(text){
   }).join("");
 }
 function useStarterForGreeting(){
-  return profile.first&&chat.selected==="auto"&&state.installed.includes(starter);
+  return profile.first&&chat.selected==="auto"&&state.installed.includes(starter)&&autoMember(modelBy(starter));
 }
 // Keep the native menu and the draft untouched when the scheduler switches
 // models. Only the current thread can supply an active or previous answer.
@@ -105,7 +105,7 @@ function composerModelLabel(active){
     const label=describe(last.model,last.bits,last.precisionLevel);
     return state.warm===last.model&&state.warmBits===last.bits?label:L("上次使用 {0}",label);
   }
-  const choices=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
+  const choices=models.filter(m=>m.kind==="chat"&&autoMember(m)&&state.installed.includes(m.id));
   if(!choices.length)return L("暂无可用模型");
   if(choices.length===1)return modelLabel(choices[0].id);
   if(choices.some(m=>m.id===state.warm))return L("已加载 {0}",describe(state.warm,state.warmBits,state.precision?.level));
@@ -596,7 +596,8 @@ const actions={
   use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   ...savedVoiceActions,...apiVoiceActions,...talkActions,...handoffActions,
   ...workspaceActions,...directoryActions,...recoveryActions,
-  ...profileActions,
+  importLegacy:()=>post("importLegacy"),
+  ...qualityActions,...profileActions,
   ...updateActions,
   ...modelActions,
   ...apiActions,
@@ -630,6 +631,7 @@ function receive(e){
     return;
   }
   if(type==="precisionRemoved")return toast(L("已移除本地副本，源文件已保留"));
+  if(type==="quality")return receiveQuality(e);
   if(type==="profile")return receiveProfile(e);
   if(type==="api")return receiveAPI(e);
   if(type==="localModel"){

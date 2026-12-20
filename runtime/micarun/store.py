@@ -65,6 +65,8 @@ class Store:
 
     def _busy(self, name):
         c = self.control
+        if c.quality and c.quality.current and c.quality.current["model"] == name:
+            return True
         return any(job.args.get("model") == name or
                    (job.kind == "video" and job.args.get("audio") and job.args.get("audioModel") == name)
                    for job in [*c.queue, *c.busy.values()])
@@ -119,6 +121,13 @@ class Store:
 
     def import_mlx(self, folder):
         from .imported import install
+        self._import(folder, "local-mlx", install)
+
+    def import_legacy(self, folder):
+        from .migration import import_old
+        self._import(folder, "legacy-app", import_old)
+
+    def _import(self, folder, name, install):
         c = self.control
         with c.condition:
             if (not isinstance(folder,str) or not c.bank or self.current or c.restart_ticket
@@ -126,8 +135,8 @@ class Store:
                 raise RunError("暂时无法导入模型，请等待当前操作完成。")
             self.cancel=threading.Event()
             self.keep=False
-            self.current=dict(name="local-mlx",bytes=0,total=0,pausable=False)
-            self.thread=threading.Thread(target=install,name="import-mlx",daemon=True,
+            self.current=dict(name=name,bytes=0,total=0,pausable=False)
+            self.thread=threading.Thread(target=install,name="import-"+name,daemon=True,
                                          args=(self,Path(folder),self.cancel))
             c.emit(self.describe())
             self.thread.start()
@@ -263,6 +272,9 @@ class Store:
                         voice.installed(model, target, checked)
                     inspect(model, target)
                     c.installed.append(name)
+                    if c.quality:
+                        c.quality.refresh(name)
+                        c.quality.publish()
                     # A preparation failure must not misreport a valid source as a
                     # failed download. Only a published copy can become the default.
                     try:
@@ -332,6 +344,8 @@ class Store:
                     voice.verified.pop(name, None)
                 if name in c.installed:
                     c.installed.remove(name)
+            if c.quality:
+                c.quality.removed(name)
             if model.get("imported"):
                 c.emit(dict(event="localModel",removed=name))
                 c.engines.models.pop(name,None)

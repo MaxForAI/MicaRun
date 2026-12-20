@@ -1,0 +1,328 @@
+"""Private task probes. Only bounded measurements and pass/fail labels are persisted."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import queue
+import re
+import statistics
+import threading
+import time
+import unicodedata
+import uuid
+
+from .calibration import identity
+from .catalog import Cancelled, valid
+from .engines import RunError, signature
+from .precision import write_json
+from .selection import LANGUAGES, member
+
+SCHEMA = 1
+TASKS = ("instruction", "general", "follow", "code", "writing")
+# These are short, falsifiable utility tasks. No model-generated code is run.
+PROMPTS = {
+    "zh": ("包裹 B-17 已到，A-29 还在路上。只输出已经送达的包裹编号。",
+           "仓库有 54 本书，借出 17 本。还剩几本？只输出数字。",
+           "请记住我的取件码是 R82。", "已记住。", "只输出刚才的取件码。",
+           "Python 代码 print(sum([3, 4, 5])) 会输出什么？只写数字。",
+           "把“周四的例会改到 15:30，在 B2 开会”改写为一句通知，保留时间和地点，不超过 45 字。"),
+    "en": ("Parcel B-17 has arrived. A-29 is in transit. Output only the delivered parcel ID.",
+           "A library had 54 books and lent 17. How many are left? Give just the number.",
+           "Remember my pickup code R82.", "Got it.", "Return only my pickup code.",
+           "What does Python print(sum([3, 4, 5])) output? Give just the number.",
+           "Turn this into a one-sentence notice under 120 characters. Thursday's meeting moved to 15:30 in B2. Keep the time and room."),
+    "ja": ("荷物 B-17 は配達済み、A-29 は輸送中です。配達済みの番号だけ出力してください。",
+           "本が54冊あり、17冊貸しました。残りは何冊ですか。数字だけで答えてください。",
+           "受取コードは R82 です。覚えてください。", "覚えました。", "先ほどの受取コードのみ出力してください。",
+           "Python の print(sum([3, 4, 5])) が出力する数字だけを答えてください。",
+           "木曜の会議は B2 で 15:30 からに変更。時刻と部屋を残し、60文字以内の案内文を一文で書いてください。"),
+    "ko": ("택배 B-17은 배송 완료, A-29는 배송 중입니다. 도착한 택배 번호만 출력하세요.",
+           "책 54권 중 17권을 빌려주었습니다. 몇 권이 남았나요? 숫자만 쓰세요.",
+           "수령 코드는 R82입니다. 기억하세요.", "기억했습니다.", "방금 알려 준 수령 코드만 출력하세요.",
+           "Python 코드 print(sum([3, 4, 5]))의 출력값을 숫자로만 답하세요.",
+           "목요일 회의가 B2에서 15:30으로 변경되었습니다. 시간과 장소를 포함한 70자 이내의 공지 문장으로 다시 써 주세요."),
+}
+
+
+def cases(language):
+    order, math_task, code, ack, recall, program, rewrite = PROMPTS[language]
+    for task, text in zip(TASKS, (order, math_task, recall, program, rewrite)):
+        turns = []
+        if task == "follow":
+            turns += [dict(role="user", content=code), dict(role="assistant", content=ack)]
+        yield task, [*turns, dict(role="user", content=text)]
+
+
+def correct(lang, task, text):
+    value = unicodedata.normalize("NFKC", text).strip()
+    if task == "writing":
+        # Only check the explicit constraints, never claim to grade prose style.
+        return ("15:30" in value and "B2" in value and "\n" not in value and
+                len(value) <= {"zh":45, "en":120, "ja":60, "ko":70}[lang] and
+                bool(re.search({"zh":"周四|星期四", "en":"[Tt]hu", "ja":"木曜", "ko":"목요"}[lang], value))
+                and len(re.findall(r"[。.!?]", value)) <= 1)
+    return value == {"instruction":"B-17", "general":"37", "follow":"R82", "code":"12"}[task]
+
+
+def aggregate(samples):
+    passed = [x["task"] for x in samples if x["ok"]]
+    results = [x for x in samples if not x.get("error")]
+    def median(key, rows):
+        values = [x[key] for x in rows if x.get(key)]
+        return round(statistics.median(values), 2) if values else None
+    return dict(tested=[x["task"] for x in samples], passed=passed, score=len(passed),
+                eligible=len(results) == len(TASKS) and len(passed) >= 2,
+                firstMs=median("ms", [x for x in results if not x["cold"]]),
+                coldMs=median("ms", [x for x in results if x["cold"]]),
+                tps=median("tps", results),
+                peak=max([x.get("peak") or 0 for x in samples], default=0),
+                errors=[x["task"] for x in samples if x.get("error")])
+
+
+def _clean(group):
+    if not isinstance(group, dict) or set(group) != set(LANGUAGES):
+        return False
+    for x in group.values():
+        if not isinstance(x, dict) or x.get("tested") != list(TASKS):
+            return False
+        for key in ("passed", "errors"):
+            if not isinstance(x.get(key), list) or len(x[key]) != len(set(x[key])) or not set(x[key]) <= set(TASKS):
+                return False
+        if (x["score"] != len(x["passed"]) or
+                x.get("eligible") is not (not x["errors"] and x["score"] >= 2)):
+            return False
+        for key in ("firstMs", "coldMs", "tps", "peak"):
+            n = x[key]
+            if n is not None and (type(n) not in (int,float) or not math.isfinite(n) or not 0 <= n < 2**52):
+                return False
+    return True
+
+
+class InterruptedProbe(RunError):
+    pass
+
+
+class Quality:
+    """A single interruptible series, using the same admission queue as real work."""
+    def __init__(self, control, data):
+        self.c = control
+        self.file = Path(data)/"model-quality.json"
+        self.rows = {}
+        self.current = None
+        self.running = ""
+        self.thread = None
+        self.stop = threading.Event()
+        self.problem = {}
+        try:
+            if self.file.is_symlink() or self.file.stat().st_size > 4*1024*1024:
+                return
+            raw = json.loads(self.file.read_bytes())
+            if raw.get("schema") != SCHEMA or not isinstance(raw.get("models"), dict):
+                return
+            for name, record in raw["models"].items():
+                if (name not in control.engines.models or not isinstance(record, dict)
+                        or type(record.get("enabled")) is not bool or not isinstance(record.get("reports"),dict)):
+                    continue
+                self.rows[name] = record
+                self.refresh(name)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+            pass
+
+    def _stamp(self, name, bits):
+        model, folder = self.c.engines.weights(name, bits)
+        source = self.c.engines.models[name]
+        values = [identity(source, self.c.machine.chip), self.c.machine.total, bits,
+                  signature(model, folder)]
+        return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+    def refresh(self, name):
+        row = self.c.engines.models.get(name)
+        item = self.rows.get(name)
+        if not row or row["kind"] != "chat" or item is None:
+            return
+        reports = {}
+        for key, report in list(item["reports"].items()):
+            try:
+                if (key not in ("0","2","3","4","5","6","8","16","32") or name not in self.c.installed
+                        or not isinstance(report,dict) or report.get("bits") != int(key)
+                        or type(report.get("time")) is not int or report.get("revision") != row["revision"]
+                        or report["key"] != self._stamp(name,int(key)) or not _clean(report["languages"])):
+                    continue
+                reports[key] = report
+            except (RunError, OSError, ValueError, KeyError, TypeError, OverflowError):
+                continue
+        item["reports"] = row["_probes"] = reports
+        ready = any(lang["eligible"] for report in reports.values() for lang in report["languages"].values())
+        row["_requiresProbe"] = bool(item.get("checked") or row.get("manualOnly"))
+        row["autoCandidate"] = item["enabled"] and (not row["_requiresProbe"] or ready)
+
+    def check_current(self):
+        for name in list(self.rows):
+            self.refresh(name)
+
+    def snapshot(self):
+        with self.c.condition:
+            items = {}
+            for name in self.c.installed:
+                row = self.c.engines.models[name]
+                if row["kind"] == "chat":
+                    items[name] = dict(enabled=member(row), reports=row.get("_probes", {}),
+                                       problem=self.problem.get(name, ""))
+            return dict(event="quality", items=items, current=dict(self.current) if self.current else None)
+
+    def publish(self):
+        self.c.emit(self.snapshot())
+
+    def _save(self, name, entry):
+        updated = {**self.rows, name: entry}
+        try:
+            write_json(self.file, dict(schema=SCHEMA, models=updated))
+        except OSError:
+            raise RunError("未能保存本机质量检查结果。") from None
+        self.rows = updated
+        self.refresh(name)
+
+    def removed(self, name, bits=None):
+        if name in self.rows:
+            old = self.rows[name]
+            keep = {k:v for k,v in old["reports"].items() if bits is not None and k != str(bits)}
+            # Removing a derived copy does not opt out the original weights.
+            row = self.c.engines.models[name]
+            checked = bool(keep) or bool(row.get("manualOnly"))
+            try:
+                self._save(name, dict(old, reports=keep, checked=checked and not row.get("starter"),
+                                      enabled=bool(bits is not None and old["enabled"])))
+            except RunError:
+                self.rows[name] = dict(enabled=False, checked=True, reports={})
+                self.refresh(name)
+        self.problem.pop(name, None)
+        self.publish()
+
+    def toggle(self, name, enabled, bits=None):
+        with self.c.condition:
+            if (type(enabled) is not bool or not isinstance(name, str) or name not in self.c.installed
+                    or self.c.engines.models[name]["kind"] != "chat"):
+                raise RunError("请选择本机已有的对话模型。")
+            if self.current and self.current["model"] == name:
+                raise RunError("请先等本机检查完成，或停止检查。")
+            self.refresh(name)
+            old = self.rows.get(name, dict(reports={}))
+            if enabled and not self.c.engines.models[name].get("starter") and not any(
+                    lang["eligible"] for r in old["reports"].values()
+                    if bits is None or bits == r["bits"] for lang in r["languages"].values()):
+                return self.start(name, enroll=True, bits=bits)
+            self._save(name, dict(old, enabled=enabled))
+            self.publish()
+
+    def start(self, name, enroll=False, bits=None):
+        c = self.c
+        with c.condition:
+            if self.current or c.paused or c.suspended or c.stopping or c.restart_ticket:
+                raise RunError("请在当前检查或暂停结束后重试。")
+            if (not isinstance(name, str) or name not in c.installed
+                    or c.engines.models[name]["kind"] != "chat"):
+                raise RunError("请选择本机已有的对话模型。")
+            row = c.engines.models[name]
+            source_bits = row["bits"] if type(row["bits"]) is int else 0
+            if bits is None:
+                bits = source_bits
+            if (type(bits) is not int or bits != source_bits and
+                    (not c.bank or (name, bits) not in c.bank.versions)):
+                raise RunError("请先选择已有的精度版本。")
+            self.current = dict(model=name, bits=bits, completed=0, total=len(TASKS)*len(LANGUAGES),
+                                phase="verify", enroll=enroll)
+            self.problem.pop(name, None)
+            self.stop.clear()
+            self.thread = threading.Thread(target=self._run, args=(name, bits, enroll),
+                                           daemon=True, name="quality")
+            self.publish()
+            self.thread.start()
+
+    def cancel(self):
+        with self.c.condition:
+            self.stop.set()
+            if self.running:
+                self.c.cancel(self.running)
+
+    def _one(self, name, bits, messages, task):
+        c = self.c
+        events = queue.SimpleQueue()
+        def receive(event):
+            if event["event"] in ("done","failed","cancelled"):
+                events.put(event)
+        with c.condition:
+            if self.stop.is_set() or c.paused or c.stopping or c.suspended:
+                raise Cancelled()
+            self.running = "probe-lang-"+uuid.uuid4().hex
+            job = c.submit(self.running, "chat", dict(model=name, temperature=0,
+                           maxTokens=80 if task == "writing" else 40, messages=messages),
+                           background=True, sink=receive, probe_bits=bits)
+        peak = 0
+        while True:
+            if c.busy.get("chat") is job and (pid := c.engines.chat.pid):
+                peak = max(peak, c.machine.footprint(pid) or 0)
+            try:
+                event = events.get(timeout=.025)
+                break
+            except queue.Empty:
+                continue
+        self.running = ""
+        if self.stop.is_set() or event["event"] == "cancelled":
+            raise Cancelled()
+        if event["event"] != "done":
+            raise RunError(event.get("message", "检查任务未完成。"))
+        if event["model"] != name or event["bits"] != bits or job.transitions or job.reloads or job.resumed:
+            raise InterruptedProbe("运行环境发生变化，请空闲时重新检查。")
+        if c.engines.chat.model == name and (pid := c.engines.chat.pid):
+            peak = max(peak, c.machine.footprint(pid) or 0)
+        return dict(ms=event.get("visibleMs"), tps=event.get("tps"), peak=peak,
+                    text=event.get("text", ""), cold=event.get("cold", False))
+
+    def _run(self, name, bits, enroll):
+        c = self.c
+        try:
+            model, folder = c.engines.weights(name, bits)
+            before = self._stamp(name, bits)
+            if not valid(model, folder, cancel=self.stop):
+                raise RunError("文件校验失败，请修复后重试。")
+            languages = {}
+            for lang in LANGUAGES:
+                samples = []
+                for task, messages in cases(lang):
+                    with c.condition:
+                        self.current.update(phase="measure", language=lang, task=task)
+                        self.publish()
+                    for attempt in range(2):
+                        try:
+                            sample = self._one(name, bits, messages, task)
+                            break
+                        except InterruptedProbe:
+                            if attempt:
+                                raise
+                    ok = correct(lang, task, sample.pop("text"))
+                    samples.append(dict(sample, task=task, ok=ok))
+                    with c.condition:
+                        self.current["completed"] += 1
+                languages[lang] = aggregate(samples)
+            with c.condition:
+                if self.stop.is_set() or name not in c.installed or self._stamp(name, bits) != before:
+                    raise Cancelled()
+                row = c.engines.models[name]
+                report = dict(key=before, revision=row["revision"], bits=bits, time=int(time.time()),
+                              languages=languages)
+                old = self.rows.get(name, dict(enabled=member(row),reports={}))
+                enabled = enroll or old["enabled"]
+                self._save(name, dict(enabled=enabled, checked=not row.get("starter"),
+                                      reports={**old["reports"], str(bits):report}))
+                if not row.get("starter") and not any(x["eligible"] for x in languages.values()):
+                    self.problem[name] = "没有达到自动选择条件，仍可手动使用。"
+        except Cancelled:
+            pass
+        except (OSError, ValueError, KeyError, TypeError, RunError) as exc:
+            self.problem[name] = str(exc) if isinstance(exc,RunError) else "检查任务未完成。"
+        finally:
+            with c.condition:
+                self.current = None
+                self.running = ""
+                self.publish()
+                c.condition.notify_all()

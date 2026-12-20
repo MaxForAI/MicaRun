@@ -214,6 +214,9 @@ def install(store,source,cancel):
                 c.engines.paths[name]=target
                 c.installed.append(name)
                 c.emit(dict(event="localModel",model={k:v for k,v in row.items() if k!="files"}))
+                if c.quality:
+                    c.quality.refresh(name)
+                    c.quality.publish()
         result,message="installed","已导入本地 MLX 模型。首次自动推理时会校准。"
     except Cancelled:
         result,message="cancelled","已取消导入。"

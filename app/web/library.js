@@ -146,7 +146,7 @@ function installedRow(m){
      <span>${esc(statusText(q.stage))}</span><div class="track"><i style="width:${q.percent}%"></i></div>
      ${button("cancel",L("取消"),"","flat",`data-id="${q.id}"`)}</div>`:"";
   return `<div class="modelUnit"><div class="installedRow">
-      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}${memoryHint(m)}</small>${m&&packInfo(m.id).inspection?.layers?`<small class="modelCalibration">${esc(calibrationNote(m))}</small>`:""}</div></div>
+      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${kind==="chat"?qualityLabel(m):""}${status}</div><small>${esc(meta)}${memoryHint(m)}</small>${m&&packInfo(m.id).inspection?.layers?`<small class="modelCalibration">${esc(calibrationNote(m))}</small>`:""}</div></div>
       ${picker}<div class="model-actions">${button(system?"goTts":"use",tool,"","useModel",attr)}${more}</div>
     </div>${progress}</div>`;
 }
@@ -204,12 +204,19 @@ function library(){
   if(!$("libraryResults")){
     panel(`<section class="library">
         <div class="box controls libraryPolicy"></div>
-        <div class="localImport"><span>${L("本机模型")}</span>${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}</div>
+        <div class="localImport"><span>${L("本机模型")}</span><div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}</div></div>
         ${catalogBar()}<div id="libraryResults"></div></section>`);
     bindCatalog();
   }
   setMarkup(document.querySelector(".libraryPolicy"),field(L("自动选择模型"),policyNote(),prefs()));
   preferences();
+  const legacy=document.querySelector('.importTools button:first-child');
+  if(legacy){
+    const active=storeState.transfer?.name==="legacy-app";
+    legacy.dataset.action=active?"stopDownload":"importLegacy";
+    setText(legacy,active?L("取消导入"):L("从旧版应用导入…"));
+    setDisabled(legacy,!active&&(!!storeState.transfer||state.paused));
+  }
   renderLibraryResults();
   if(focus)$("precision-"+focus)?.focus({preventScroll:true});
   $("page").querySelector(".scroll").scrollTop=scroll;

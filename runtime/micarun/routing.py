@@ -71,6 +71,7 @@ def available_models(models, installed):
     for name, m in models.items():
         if name in installed:
             ids[m["kind"]].append(name)
-    if any(not models[i].get("manualOnly") for i in ids["chat"]):
+    from .selection import member
+    if any(member(models[i]) for i in ids["chat"]):
         ids["chat"].insert(0, "auto")
     return ids

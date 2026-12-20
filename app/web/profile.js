@@ -31,7 +31,7 @@ function renderProfile(){
   const card=$("recommend");
   if(!card)return;
   const onlyStarter=chat.selected===starter||chat.selected==="auto"&&state.installed.includes(starter)&&
-    (profile.first||!models.some(m=>m.id!==starter&&m.kind==="chat"&&!m.manualOnly&&usable(m.id)));
+    (profile.first||!models.some(m=>m.id!==starter&&m.kind==="chat"&&autoMember(m)&&usable(m.id)));
   setMarkup(card,profile.first&&chat.selected==="auto"?deviceCard(true):"");
   const tools=onlyStarter?
     button("sayHello",L("打个招呼"),"chat","prompt")+

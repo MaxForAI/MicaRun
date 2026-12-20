@@ -21,10 +21,12 @@ from micarun.store import Store
 from micarun.precision import PrecisionBank
 from micarun.p14 import descriptor
 from micarun.profile import Profile
+from micarun.quality import Quality
 from micarun.voices import Voices
 from micarun.selection import Timings
 from micarun.recovery import Recovery
-from micarun.routing import SYSTEM_MODELS, DEFAULTS
+from micarun.routing import SYSTEM_MODELS, DEFAULTS, updated_routes
+from micarun.planner import IDLE, PRESETS
 
 lock = threading.Lock()
 
@@ -37,12 +39,31 @@ def emit(item):
         pass
 
 
-def config(data):
+def config(data, registry):
+    """Recover valid preferences independently, even if an imported model was removed."""
+    path = data / "settings.json"
     try:
-        settings = json.loads((data / "settings.json").read_text())
-        return settings if isinstance(settings, dict) else {}
-    except (ValueError, OSError):
+        if path.is_symlink() or path.stat().st_size > 1024 * 1024:
+            return {}
+        settings = json.loads(path.read_text())
+    except (ValueError, OSError, RecursionError):
         return {}
+    if not isinstance(settings, dict):
+        return {}
+    cleaned = {k: settings[k] for k in ("adaptive", "deep", "adjustPinned", "followPrecision",
+                                       "conserve", "keepTasks") if type(settings.get(k)) is bool}
+    if type(settings.get("idle")) is int and settings["idle"] in IDLE:
+        cleaned["idle"] = settings["idle"]
+    if isinstance(settings.get("preference"), str) and settings["preference"] in PRESETS:
+        cleaned["preference"] = settings["preference"]
+    routes = {}
+    if isinstance(settings.get("routes"), dict):
+        for slot, name in settings["routes"].items():
+            try:
+                routes = updated_routes(registry, routes, {slot:name})
+            except ValueError:
+                continue
+    return dict(cleaned, routes=routes)
 
 
 def save(data, settings):
@@ -69,12 +90,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
         engines = Engines(ROOT, Path(tmp), registry, paths)
         engines.bank = PrecisionBank(data, registry)
-        try:
-            control = Controller(Mac(), engines, emit, settings=config(data))
-        except RunError:
-            control = Controller(Mac(), engines, emit)
+        control = Controller(Mac(), engines, emit, settings=config(data, registry))
         control.recovery=Recovery(data,registry,emit,args.temp)
         store = Store(control)
+        control.quality = Quality(control, data)
         control.timings = Timings(data,control.machine,registry)
         control.voices = Voices(data, ROOT/"bin/voice-worker")
         api = API(control)
@@ -83,7 +102,7 @@ def main():
             emit({"event": "ready", "version": VERSION, "first":profile.first,
                   "systemModels": [dict(id=k, kind=v[0], title=v[1]) for k,v in SYSTEM_MODELS.items()],
                   "defaults": DEFAULTS, "routes": control.routes, "models": [
-                dict({k: v for k, v in row.items() if k != "files"},
+                dict({k: v for k, v in row.items() if k != "files" and not k.startswith("_")},
                      assets=[dict(name=file.get("remote",file["name"]),bytes=file["bytes"],
                                   digest=file.get("sha256") or file.get("gitBlob"),
                                   repo=file.get("repository",row["repository"]),
@@ -91,6 +110,7 @@ def main():
                              for file in row.get("files",[]) if not row.get("localOnly") and not row.get("imported")])
                 for row in registry.values()]})
             control.recovery.publish()
+            control.quality.publish()
             control.voices.refresh()
             emit(control.voices.snapshot())
             for line in sys.stdin:
@@ -109,6 +129,13 @@ def main():
                         control.cancel(task_id)
                     elif op == "voices":
                         emit(control.voices.update(msg))
+                    elif op == "checkQuality":
+                        control.quality.start(msg.get("model"), bits=msg.get("bits"))
+                    elif op == "stopQuality":
+                        control.quality.cancel()
+                    elif op == "autoCandidate":
+                        control.quality.toggle(msg.get("model"), msg.get("enabled"), msg.get("bits"))
+                        profile.show()
                     elif op == "profile":
                         profile.start(msg.get("force") is True)
                     elif op == "refreshProfile":
@@ -128,6 +155,8 @@ def main():
                             store.stop(keep=True)
                     elif op == "download":
                         store.start(msg.get("model"), intent=msg.get("precision"))
+                    elif op == "importLegacy":
+                        store.import_legacy(msg.get("folder"))
                     elif op == "importMLX":
                         store.import_mlx(msg.get("folder"))
                     elif op == "importModel":
@@ -166,6 +195,7 @@ def main():
                         emit(control.voices.snapshot())
                         emit(store.describe())
                         control.recovery.publish()
+                        control.quality.publish()
                         emit(api.status())
                     elif op == "pressure":
                         if msg.get("level") in ("normal", "warning", "critical"):

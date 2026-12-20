@@ -39,6 +39,7 @@ class Controller:
         self.preference = "balanced"
         self.conserve = self.follow_precision = self.suspended = False
         self.timings = None
+        self.quality = None
         self.recovery = None
         self.keep_tasks = True
         self.adaptive = True
@@ -180,7 +181,11 @@ class Controller:
             chat = self.engines.chat
             if chat.model == model and chat.bits == bits:
                 chat.unload()
+            if self.quality and self.quality.current and self.quality.current["model"] == model:
+                raise RunError("请先等本机检查完成，或停止检查。")
             self.bank.remove(model, bits)
+            if self.quality:
+                self.quality.removed(model, bits)
             self.emit(dict(event="precisionRemoved", model=model, bits=bits))
             self.condition.notify_all()
 
@@ -235,7 +240,7 @@ class Controller:
         with self.condition:
             if (not isinstance(ticket, str) or not ID_PATTERN.fullmatch(ticket)
                     or self.restart_ticket or self.busy or self.queue or self.releasing
-                    or self.stopping or store.current or store.closing):
+                    or self.stopping or store.current or store.closing or self.quality and self.quality.current):
                 return False
             self.restart_ticket = ticket
             return True
@@ -245,7 +250,7 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
-    def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None):
+    def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
@@ -260,7 +265,18 @@ class Controller:
         with self.condition:
             if self.restart_ticket:
                 raise RunError("正在重启更新，请稍后重试。")
+            if self.quality and kind == "chat" and job.args["model"] == "auto":
+                self.quality.check_current()
             self._configure(job)
+            if probe_bits is not None:
+                if kind != "chat" or job.args["model"] == "auto" or sink is None:
+                    raise RunError("请选择本机已有的对话模型。")
+                name = job.args["model"]
+                job.probing = True
+                job.variants = self.bank.available() if self.bank else {}
+                job.precision_modes[name] = str(probe_bits) if probe_bits else "source"
+                job.adaptive = False
+                job.on_demand.clear()
             job.deep = self.deep
             if self.paused or self.stopping or self.suspended:
                 raise RunError("已暂停，请先恢复接单。")
@@ -339,6 +355,8 @@ class Controller:
             if self.paused or self.stopping or self.suspended:
                 return
             self.suspended=True
+            if self.quality:
+                self.quality.cancel()
             self.reason="已暂停，保留本次会话的任务"
             for job in self.busy.values():
                 job.interrupted=False
@@ -352,6 +370,8 @@ class Controller:
                 return
             self.suspended = False
             self.paused = self.releasing = True
+            if self.quality:
+                self.quality.cancel()
             pids, footprints, available, _ = self._read()
             self.release_before = (pids, footprints, available, time.monotonic())
             self.last_release = None

@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSMenuItemValidation {
     private var window: NSWindow!
@@ -191,7 +192,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             bridge.send(msg)
         case "suspend","background","releaseIdle","restoreTask","discardTask":
             bridge.send(msg)
-        case "status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
+        case "checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)
@@ -200,6 +201,19 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "pick": media.filePanel(in:window, id:id)
         case "importBank":
             selectBankSource(tokenizer: false, precision: msg["precision"] as? Message)
+        case "importLegacy":
+            let picker = NSOpenPanel()
+            picker.allowedContentTypes = [.applicationBundle]
+            picker.canChooseDirectories = false
+            picker.canChooseFiles = true
+            picker.allowsMultipleSelection = false
+            picker.message = L("选择旧版 MicaRun.app，也可从已打开的旧 DMG 中选择。只复制并校验兼容的对话和转写模型，保留现有文件。")
+            picker.prompt = L("验证并导入")
+            picker.beginSheetModal(for:window) { [weak self] result in
+                if result == .OK, let url = picker.url {
+                    self?.bridge.send(["op":"importLegacy","folder":url.path])
+                }
+            }
         case "importMLX":
             selectModelSource(model: "", precision: nil)
         case "importModel":

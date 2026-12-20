@@ -11,6 +11,7 @@ import uuid
 from .engines import RunError
 from .machine import GIB, MIB
 from .planner import DEFAULT_MODEL
+from .selection import member, strength
 
 PROBE = "从一数到一百，按顺序写出每个整数和对应的中文大写，每行写一组。"
 SCHEMA = 2
@@ -34,33 +35,50 @@ def rank(models, state, sample, disk):
     # against available memory. A future load must also pass live admission.
     headroom = min(state["cap"], available or 0) - reserve
     rate = sample.get("tps",0)
-    tiers = (
-        ("qwen3-4b-instruct", 12, 48),
-        ("qwen3-06-8bit", 8, 25),
-        (DEFAULT_MODEL, 0, 0),
-    )
-    def fits(key, minimum, speed):
-        if key not in models or not normal:
-            return False
+    def size(row):
+        return row.get("sizeB") or (row["bytes"] / 1e9) * 8 / (row["bits"] or 4)
+
+    def fits(key):
         row = models[key]
-        return (rate >= speed and state["total"] >= minimum*GIB and
-                row["estimateMiB"]*MIB <= headroom and
-                (key in installed or row["bytes"]+GIB <= disk))
-    pick = next((key for key,ram,minimum in tiers if fits(key,ram,minimum)), DEFAULT_MODEL)
+        return (normal and row["estimateMiB"] * MIB <= headroom
+                and (key in installed or not row.get("localOnly") and not row.get("imported")
+                     and row["bytes"] + GIB <= disk))
+
+    def ranking(key):
+        row = models[key]
+        scores = [lang["score"] for report in row.get("_probes", {}).values()
+                  for lang in report["languages"].values() if lang["eligible"]]
+        return (max(scores,default=0), strength(row,row["bits"] if type(row["bits"]) is int else 0),
+                key in installed)
+
+    choices = [key for key,row in models.items() if row["kind"] == "chat" and fits(key) and not row.get("starter")]
+    # Keep first-run downloads small. Larger and local imports qualify for the
+    # main recommendation after this user opts them in and runs task probes.
+    ceiling = 4.5 if rate >= 48 and state["total"] >= 12*GIB else 1 if rate >= 25 else 0
+    candidates = [key for key in choices if member(models[key]) and
+                  (size(models[key]) <= ceiling or key in installed and models[key].get("_probes") and rate >= 48)]
+    pick = max(candidates, key=ranking, default=DEFAULT_MODEL)
     if not normal:
         reason = "当前内存压力偏高或读数不可用，建议先用内置模型。"
     elif pick == DEFAULT_MODEL:
         reason = "优先保证响应速度和系统余量，先用内置模型即可。"
-    elif pick == "qwen3-06-8bit":
+    elif size(models[pick]) <= 1:
         reason = "适合基础对话，给其他应用留出内存。"
     else:
         reason = "适合日常写作和多轮问答，给系统留出内存。"
     provisional_rate = provisional(sample, state["total"])
     if normal and provisional_rate:
         reason = "本次测速偏慢，可能受其他任务影响。建议空闲时重测。"
-    extra = [key for key,ram,minimum in (("qwen3-8b-4bit",16,75),("qwen35-9b-8bit",24,100),
-                                                ("qwen3-14b-4bit",24,130))
-             if fits(key,ram,minimum)]
+    def scale(key):
+        row = models[key]
+        n = size(row)
+        minimum, speed = (16,75) if n <= 8 else (24,100) if n <= 10 else (24,130)
+        return (7.5 <= n <= 16 and rate >= speed and state["total"] >= minimum * GIB
+                and row.get("specialty") not in ("code", "reasoning"))
+    # Prefer models with known local conversion sizes or an installed copy.
+    extra = sorted((key for key in choices if key != pick and scale(key)),
+                   key=lambda k:(k not in installed, not models[k].get("precisionBytes"),
+                                 size(models[k]), models[k]["bytes"]))[:3]
     return dict(recommended=pick, reason=reason, provisional=provisional_rate,
                 alternatives=extra, disk=disk,
                 available=available, reserve=reserve, pressure=state["pressure"])
@@ -80,8 +98,12 @@ class Profile:
             if self.path.is_symlink() or self.path.stat().st_size > 8192:
                 return
             d=json.loads(self.path.read_text())
-            if d.get("identity") == self.identity:
+            identity = d.get("identity")
+            if isinstance(identity, dict) and all(identity.get(k) == self.identity[k]
+                                                  for k in ("chip", "total")):
+                # Do not repeat onboarding after a bundled model change.
                 self.first = d.get("first") is not False
+            if identity == self.identity:
                 sample = d["sample"]
                 if all(type(sample[k]) in (int,float) and math.isfinite(sample[k]) and sample[k] > 0
                        for k in ("tps","tokens","ms","peak","time")):

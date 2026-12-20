@@ -5,7 +5,7 @@ import threading
 import time
 
 from .machine import MIB, GIB
-from .selection import select
+from .selection import eligible, member, profile, select
 from .engines import RunError
 from .capabilities import speech_file
 from .precision import WHISPER, reservation, estimate
@@ -162,6 +162,7 @@ class Task:
     automatic_copy: bool = False
     next_bits: int = 0
     reloads: list = field(default_factory=list)
+    probing: bool = False
     interactive: bool = False
     interrupted: bool = False
     kept_worker: bool = False
@@ -384,6 +385,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
 
     selected = job.args["model"]
     choices = [i for i in installed if models[i]["kind"] == "chat"]
+    language = profile(job.args)[0]
     if selected != "auto":
         if selected not in choices:
             return Decision("reject", "指定模型尚未安装或不完整。")
@@ -391,7 +393,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     else:
         if not choices:
             return Decision("reject", "未找到可用的文本模型。")
-        choices = [k for k in choices if not models[k].get("manualOnly")]
+        choices = [k for k in choices if member(models[k]) and
+                   any(eligible(models[k], b, language) for b in profiles(job, models[k], pressure))]
         if not choices:
             return Decision("reject", "请先选择或安装文本模型。")
         if pressure == "warning":
@@ -406,6 +409,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     def configurations(key):
         row=models[key]
         for bits in profiles(job,row,pressure):
+            if selected == "auto" and not eligible(row, bits, language):
+                continue
             native=not bits or bits==row["bits"]
             mode=job.precision_modes.get(key,"auto")
             auto = native and job.adaptive and mode=="auto"
