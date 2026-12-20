@@ -4,7 +4,7 @@
 
 MicaRun includes an isolated CPython interpreter and the dependencies pinned in requirements.lock. Python's license is in engine/python/lib/python3.13/LICENSE.txt. Package credits and original license files are under engine/python/lib/python3.13/site-packages/*.dist-info. The bundle also provides a generated package inventory.
 
-- The local preview includes [Gemma 3 270M IT](https://huggingface.co/google/gemma-3-270m-it) by Google, [4-bit DWQ MLX conversion](https://huggingface.co/mlx-community/gemma-3-270m-it-4bit-DWQ). See [Notice.txt](Notice.txt) and [Gemma Terms of Use](https://gemma.ai/resources/terms/). Its weights are separate from the Apache-licensed application code. This preview is intended only for local evaluation.
+- MicaRun includes [Gemma 3 270M IT](https://huggingface.co/google/gemma-3-270m-it) by Google, [4-bit DWQ MLX conversion](https://huggingface.co/mlx-community/gemma-3-270m-it-4bit-DWQ). See [Notice.txt](Notice.txt) and [Gemma Terms of Use](https://gemma.ai/resources/terms/). Its weights are separate from the Apache-licensed application code. The use restrictions in section 3.2 are binding on use and distribution of the model and its derivatives. Offline copies of the [terms](Gemma-Terms.html) and [use policy](Gemma-Prohibited-Use.html) ship with the notice.
 - Optional [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) by the Qwen team, [MLX 4-bit conversion](https://huggingface.co/mlx-community/Qwen3-0.6B-4bit) by mlx-community. Apache License 2.0. See LICENSE. The model library references the revision recorded in catalog.json.
 - Optional [Whisper Base](https://github.com/openai/whisper) by OpenAI, [GGML conversion](https://huggingface.co/ggerganov/whisper.cpp) by Georgi Gerganov. See whisper-model.txt.
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/4979e04f5dcaccb36057e059bbaed8a2f5288315), including ggml, see whisper-cpp.txt and accompanying third-party notices.
@@ -21,7 +21,7 @@ The embedded CPython build has been relocated. Its dynamic library identifier an
 
 ## Optional models and implementation credits
 
-The 0.13 preview catalog links to optional text checkpoints and identifies the upstream project, file provider, license label and pinned revision separately. The additional 0.5B–72B weights are not included in the application or covered by MicaRun's source license. Check both the original model card and the conversion repository before use or redistribution.
+The 0.13 catalog links to optional text checkpoints and identifies the upstream project, file provider, license label and pinned revision separately. The additional 0.5B–72B weights are not included in the application or covered by MicaRun's source license. Check both the original model card and the conversion repository before use or redistribution.
 
 Moonshot AI publishes the tokenizer format used by [Kimi Linear](https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct/blob/main/tokenization_kimi.py) and [Moonlight](https://huggingface.co/moonshotai/Moonlight-16B-A3B-Instruct/blob/main/tokenization_moonshot.py). MicaRun reads the verified rank table and special-token metadata locally using Transformers and Tokenizers. No remote tokenizer code is loaded. The reference tiktoken package is used only in development comparisons.
 

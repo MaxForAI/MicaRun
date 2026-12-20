@@ -93,6 +93,9 @@ def verify(app):
             raise ValueError(f"Missing or stale privacy text for {lang}")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
+    for notice in ("Notice.txt", "Gemma-Terms.html", "Gemma-Prohibited-Use.html"):
+        if (bundle / "Resources/ThirdParty" / notice).read_bytes() != (BASE / "licenses" / notice).read_bytes():
+            raise ValueError(f"Missing or stale model notice: {notice}")
     folders = {f.name for f in (engine / "models").iterdir()}
     if folders != {m["id"] for m in registry.values() if m["bundled"]}:
         raise ValueError("Model directories do not match the bundled set")

@@ -1,14 +1,29 @@
-# MicaRun · v0.13.0 本地预览
+<p align="center">
+  <img src="app/web/mark.svg" alt="MicaRun" width="76" height="76">
+</p>
 
-**一个 Apple Silicon Mac 应用，按需运行对话、语音和视频。** 安装时只带一个用于首轮对话和测速的文本模型。其余权重可以等到第一次使用时再选。支持 macOS 14 及以上。
+<h1 align="center">MicaRun</h1>
 
-[0.5B–72B 模型清单与实测](docs/v0.13-models.md) · [自动精度和任务恢复实测](docs/v0.13-runtime.md) · [轻量预览版](docs/v0.13.0.md) · [本地 API](docs/api.md) · [公开版 v0.11.0 说明与项目对比](https://github.com/MaxForAI/MicaRun/blob/af7c31f3ff997185a5ba44ad8b077f598df8c3fb/README.md#项目对比)
+<p align="center"><strong>在一台 Mac 上完成对话、转写、朗读与视频处理。</strong><br>
+Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 
-> 此分支供本地测试。MicaRun Preview 使用独立的模型目录和偏好设置，关闭应用内更新。请保留已安装的 MicaRun。公开下载页仍对应 v0.11.0。
+<p align="center">
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.13.0/MicaRun-0.13.0-full-arm64.dmg"><strong>下载 v0.13.0 完整版</strong></a>　·　
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.13.0">版本说明</a>　·　
+  <a href="docs/api.md">本地 API</a>　·　
+  <a href="LICENSE">Apache 2.0</a>
+</p>
+<p align="center">Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
+
+[升级前保留旧版内置模型](docs/v0.13-release.md) · [0.5B–72B 模型清单与实测](docs/v0.13-models.md) · [自动精度与任务恢复](docs/v0.13-runtime.md) · [项目对比](#项目对比) · [应用内更新](docs/updates.md)
+
+**v0.13.0 随包只带一款 270M 文本模型。** 不用单独安装推理服务，离线即可开始对话、检测本机性能。界面支持中文、英文、日文和韩文。需要转写、进阶语音或视频生成时再按需安装权重。
+
+> **从 v0.11 或 v0.12 更新前**，如果你要在断网时继续使用旧包附带的 Qwen3 0.6B 和 Whisper Base，请先[复制这两个模型目录](docs/v0.13-release.md)。它们在新版中改为选装。已下载到资料库的模型和原有设置会保留。
 
 ## 先试一轮
 
-1. 打开构建 1302 的 `dist/preview-1302/MicaRun Preview.app`。若另一个预览版仍在运行，请在方便时先退出它。点击「打个招呼」可以先看示例，按回车发送。无须登录或下载模型。
+1. 下载并打开 DMG，把 MicaRun 拖入「应用程序」并打开。已有 v0.11 以上完整版也可在应用内检查更新。点击「打个招呼」可以先看示例，按回车发送。无须登录或下载模型。
 2. 点击「查看本机性能」了解芯片、内存和实测速度。需要写作或推理时，到模型库看建议，确认后下载。切换模型前可以保留当前草稿。
 3. 在「设置 → 界面语言」切换简体中文、English、日本語、한국어，或跟随系统。导航、菜单和正文一起切换，草稿与对话保留原文。
 
@@ -23,6 +38,8 @@
 - 想立即试用，选「对话 → ≤1B」，勾选「仅预算内」。中文短问答可先试 Qwen2.5 0.5B 或 Gemma 3 1B。
 - 想看更大的模型，取消「仅预算内」。下载大小按 GB，预留内存按 GiB，两项分开显示。超预算的模型依然可以查阅和下载，实际运行时由调度器再次检查。
 - [模型清单和验证记录](docs/v0.13-models.md)区分了 67 个版本的结构检查和其中 6 个版本的本机生成测试。支持范围限文本，原模型的其他输入方式和各家许可见来源页。
+
+![按厂商、规模和预算筛选模型](docs/images/catalog-13.png)
 
 ## 哪些功能需要下载
 
@@ -46,9 +63,29 @@
 - **重开后继续**　在「运行状态 → 未完成的任务」逐项继续或删除。对话保留已生成内容，转写按音频片段、朗读按段落、视频分析按帧、视频生成按阶段、量化按数据块继续。重新启动时不会自动播放声音。
 - **流式朗读**　在已安装的 VoxCPM2 或 Fish 中选择边生成边播放、先缓冲再播放或仅生成 WAV。合成详情会分开显示加载和推理时间。[语音测试记录](docs/v0.10.0.md)
 
+| 自动精度 | 继续未完成的任务 |
+| --- | --- |
+| [![校准和副本](docs/images/precision-1301.png)](docs/images/precision-1301.png) | [![重开后恢复](docs/images/recovery-1301.png)](docs/images/recovery-1301.png) |
+
+## 项目对比
+
+**如果你希望在一台 Mac 上一边转写、一边对话，偶尔还要生成短片，MicaRun 的优势是这些操作共用一个模型库和一份内存预算。** 你可以直接看到哪个任务占着内存，也可以决定某个模型能否降低精度。
+
+下面按使用场景比较。链接指向各项目的官方说明，其他项目也有模型管理和多媒体功能。这里没有做跨项目的同条件跑分。
+
+| 你常做的事 | 适合先看的项目 | MicaRun v0.13.0 的取舍 |
+|---|---|---|
+| 在终端运行模型，为自己的程序接入推理 | [Ollama 命令行](https://docs.ollama.com/cli)与[对话 API](https://docs.ollama.com/api/chat)，可指定 `keep_alive` | 桌面上完成选模、转写、合成与视频工作，也能从脚本调用同一队列。API 只开放常用子集 |
+| 反复试用不同来源的 GGUF、MLX 模型，离线问文档 | [LM Studio](https://lmstudio.ai/docs/app)，提供文档对话和[闲置卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) | 支持目录内版本和经过本机检查的 MLX 文本模型，重点在逐模型精度、本地量化与跨任务内存调度 |
+| 为多人或多个编程工具持续提供推理服务 | [oMLX](https://github.com/jundot/omlx)，侧重连续批处理与内存、SSD 分层的 KV 缓存 | 面向同一台 Mac 上的个人使用，优先保证前台操作，允许后台任务让出内存并恢复 |
+| 部署覆盖文字、图像、音乐、语音和视频的服务 | [LocalAI](https://localai.io/)，提供多类生成能力和兼容接口 | 直接在 Mac 上从视频识别到导出字幕、整理笔记与朗读，接口只监听本机 |
+| 为不同平台上的应用集成本地 AI | [Lemonade](https://lemonade-server.ai/)，提供跨平台运行时、命令行、界面与 SDK | 聚焦 Apple Silicon，直接使用 Apple Vision 和 macOS 系统声音，安装包内有可离线使用的基础模型 |
+
 ## 数据与隐私
 
-预览版的模型、音色、偏好与测速记录单独保存在 `~/Library/Application Support/MicaRun Preview/` 和应用自己的偏好域。已安装版使用 `~/Library/Application Support/MicaRun/`。默认在本机暂存未完成的桌面任务，包含继续所需的输入、部分录音和进度。完成、取消或删除任务后移除对应进度。可在「设置 → 保留未完成的任务」关闭新任务的保存。实时语音和 API 请求不进入跨会话恢复列表。已完成的对话、临时音视频请在退出前另行保存。模型下载需要联网，装好的功能可以离线使用。请在使用第三方模型前核对[相应许可](licenses/README.md)。
+预览版的模型、音色、偏好与测速记录单独保存在 `~/Library/Application Support/MicaRun Preview/` 和应用自己的偏好域。正式版使用 `~/Library/Application Support/MicaRun/`。默认在本机暂存未完成的桌面任务，包含继续所需的输入、部分录音和进度。完成、取消或删除任务后移除对应进度。可在「设置 → 保留未完成的任务」关闭新任务的保存。实时语音和 API 请求不进入跨会话恢复列表。已完成的对话、临时音视频请在退出前另行保存。模型下载需要联网，装好的功能可以离线使用。请在使用第三方模型前核对[相应许可](licenses/README.md)。
+
+安装包中的 Gemma 3 270M IT 由 Google 提供，使用 mlx-community 的 DWQ 转换。使用与分发模型和衍生品须遵守 [Gemma 条款](https://gemma.ai/resources/terms/)及其第 3.2 节和[使用限制](https://gemma.ai/resources/prohibited-use/)。安装包内含条款副本。应用源码采用 Apache-2.0。
 
 ## 构建与验证
 
@@ -74,6 +111,8 @@ make preview-input-test
 若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。各预览构建共用同一个预览资料库，请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、故障恢复和 API 测试的方法见[实测记录](docs/v0.13.0.md#验证与复现)。
 
 ## 设计与版本
+
+- [v0.13.0 正式版与离线迁移](docs/v0.13-release.md)
 
 - [v0.13.0 按厂商和规模选择模型](docs/v0.13-models.md)
 - [v0.13.0 自动校准、后台让行与重开恢复实测](docs/v0.13-runtime.md)
