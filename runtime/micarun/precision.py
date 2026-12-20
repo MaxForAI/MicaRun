@@ -7,33 +7,25 @@ import shutil
 import tempfile
 
 from .catalog import valid, expected_files, Cancelled
-from .elastic import ELASTIC_ID, NINE
+from .capabilities import candidate, speech_file
 from .engines import RunError, TaskInterrupt, IntegrityError
 from .machine import MIB
 from .motion_spec import MODEL as VIDEO
 from .repack import INDEX, WEIGHTS
 from .routing import WHISPER
 
-TEXT = {"qwen3-06-4bit", "qwen3-06-8bit", "qwen3-4b-instruct", "qwen3-8b-4bit",
-        "qwen3-14b-4bit", NINE}
 RECIPE = 1
 ON_DEMAND = "auto4"
-SPEECH_FILE = "ggml-base.bin"
-SPEECH_SIZES = {5:55295433, 8:81768585}
 
 
 def targets(model):
-    if model["id"]==WHISPER:
-        return (8,5)
-    if model["id"] in TEXT:
-        return (6,4,3) if model["bits"]==8 else (3,)
-    return ()
+    return candidate(model)
 
 
 def modes(model):
-    if model["id"] == ELASTIC_ID:
+    if model.get("planes"):
         return ("auto","source","light","compact")
-    if model["id"] == VIDEO:
+    if model.get("tailPrecision"):
         return ("auto","8","6")
     if not targets(model):
         return (str(model["bits"]),)
@@ -42,17 +34,24 @@ def modes(model):
 
 
 def estimate(model, bits):
-    if model["id"]==WHISPER:
-        return SPEECH_SIZES[bits]
+    if speech_file(model):
+        # Conservative upper bound. Validate the actual GGML header after conversion.
+        return model.get("precisionBytes",{}).get(str(bits),int(model["bytes"]*(bits+2)/16)+4*MIB)
     # Layout-specific estimates for the pinned recipe include auxiliary files
     # and leave out the vision tower in text-only copies.
     expected = model.get("precisionBytes", {}).get(str(bits))
+    actual=model.get("inspection",{}).get("estimates",{}).get(str(bits))
+    if actual:
+        return actual
     if expected:
-        return expected
+        # Before download the exact group layout is unknown. Budget for
+        # groups of 32 instead of up to 128 in the optional 4-bit refinement.
+        return (expected*20+16)//17 if bits==4 else expected
     # Upper estimate. Each group of 64 values has a 16 bit scale and bias.
     # Keep a margin for metadata, tokenizer and untouched parameters.
     weights=sum(f["bytes"] for f in model["files"] if f["name"].endswith(".safetensors"))
-    ratio=(64*bits+32)/(64*model["bits"]+32)
+    group=model.get("inspection",{}).get("group",64)
+    ratio=(bits+(1 if bits==4 else 32/group))/(model["bits"]+32/group)
     return model["bytes"]-weights + int(weights*(ratio+.015)) + MIB
 
 
@@ -65,25 +64,26 @@ def reservation(model, size=None):
     return max(original//3, original - saved*9//10)
 
 
-def reservations(model):
+def reservations(model,versions=None):
     if not model.get("estimateMiB"):
         return {}
     if not targets(model):
         return {str(model["bits"]): reservation(model)} if model["kind"] in ("tts","asr") else {}
     result={str(model["bits"]):reservation(model)}
     for bits in targets(model):
-        result[str(bits)]=reservation(model,estimate(model,bits))
+        info=(versions or {}).get((model["id"],bits))
+        result[str(bits)]=reservation(model,info["bytes"] if info else estimate(model,bits))
     return result
 
 
 def auxiliary(model):
     return [s for s in model["files"] if not s["name"].endswith(".safetensors")
-            and s["name"] not in (INDEX,"config.json",SPEECH_FILE)]
+            and s["name"] not in (INDEX,"config.json",speech_file(model))]
 
 
 def record_files(model):
-    if model["id"]==WHISPER:
-        return {SPEECH_FILE}
+    if speech_file(model):
+        return {speech_file(model)}
     return {WEIGHTS,INDEX,"config.json",*(s["name"] for s in auxiliary(model))}
 
 
@@ -163,10 +163,18 @@ class PrecisionBank:
             for item in specs:
                 if type(item["bytes"]) is not int or item["bytes"]<=0:
                     raise ValueError()
-                if item["name"] in {SPEECH_FILE,WEIGHTS,INDEX,"config.json"}:
+                if item["name"] in {speech_file(src),WEIGHTS,INDEX,"config.json"}:
                     if not isinstance(item.get("sha256"),str) or len(item["sha256"])!=64:
                         raise ValueError()
-            version=dict(src,files=specs,bits=bits,bytes=sum(f["bytes"] for f in specs))
+            # Startup discovery precedes the first live calibration. Session
+            # statistics are not part of a copy's immutable identity.
+            version={k:v for k,v in src.items() if k not in ("inspection","calibration","layerSavings")}
+            version.update(files=specs,bits=bits,bytes=sum(f["bytes"] for f in specs))
+            if src["kind"]=="chat":
+                probe=record.get("check") or {}
+                if not isinstance(probe,dict):
+                    raise ValueError()
+                version["manualCopy"]=probe.get("automatic") is not True
             if not valid(version,folder,full=False):
                 raise ValueError()
             return version
@@ -195,9 +203,12 @@ class PrecisionBank:
 
     def information(self):
         return {key:dict(mode=self.selected.get(key),
+                         inspection=row.get("inspection"), calibration=row.get("calibration"),
                          choices=tuple(m for m in modes(row) if m!=ON_DEMAND or self.selectable(key,m)),
                          estimates={str(n):estimate(row,n) for n in targets(row)},
-                         reservations=reservations(row),
+                         reservations=reservations(row,self.versions),
+                         manualCopies=[str(n) for n in targets(row)
+                                       if self.versions.get((key,n),{}).get("manualCopy")],
                          versions={str(n):self.versions[key,n]["bytes"] for n in targets(row)
                                    if (key,n) in self.versions},
                          damaged=[str(n) for n in targets(row) if (key,n) in self.errors])
@@ -245,9 +256,20 @@ class PrecisionBank:
         self.validate_new(name,bits)
         model=self.models[name]
         self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
-        if self.root.is_symlink() or shutil.disk_usage(self.root).free < estimate(model,bits)+512*MIB:
+        if self.root.is_symlink():
+            raise RunError("精度副本目录异常。")
+        if task.checkpoint is None:
+            task.checkpoint=Preparation(self.root,getattr(task,"record",None))
+        work=task.checkpoint
+        from .recovery import safe_workspace
+        safe_workspace(work.stage)
+        allowed=record_files(model)|{".micarun"}
+        if any(p.name not in allowed for p in work.stage.iterdir()):
+            raise RunError("量化临时文件已变化，请重新开始。")
+        weight=work.stage/(speech_file(model) or WEIGHTS)
+        allocated=weight.stat().st_blocks*512 if weight.exists() else 0
+        if shutil.disk_usage(self.root).free < max(0,estimate(model,bits)-allocated)+512*MIB:
             raise RunError("本机剩余空间不足，已保留源权重。")
-        work=task.checkpoint=Preparation(self.root)
         interrupt=TaskInterrupt(task)
         if not valid(model,source,cancel=interrupt):
             raise IntegrityError(name)
@@ -276,15 +298,22 @@ class PrecisionBank:
             else:
                 files.append(hash_file(path,interrupt))
         record=dict(recipe=RECIPE,source=name,bits=bits,revision=model["revision"],files=files)
+        if model["kind"]=="chat":
+            record["check"]=task.progress.get("check")
         write_json(folder/".micarun",record)
         return sum(f["bytes"] for f in files)
 
 
 class Preparation:
-    def __init__(self,root):
-        self.owner=tempfile.TemporaryDirectory(prefix=".prepare-",dir=root)
-        self.stage=Path(self.owner.name)/"model"
-        self.stage.mkdir(mode=0o700)
+    def __init__(self,root,record=None):
+        self.owner=None
+        if record:
+            self.stage=record.work
+        else:
+            self.owner=tempfile.TemporaryDirectory(prefix=".prepare-",dir=root)
+            self.stage=Path(self.owner.name)/"model"
+            self.stage.mkdir(mode=0o700)
 
     def cleanup(self):
-        self.owner.cleanup()
+        if self.owner:
+            self.owner.cleanup()

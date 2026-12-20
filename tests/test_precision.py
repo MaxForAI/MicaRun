@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from test_core import Machine, Simulation, SimulatedController, PROMPT, MODELS
-from micarun.elastic import ELASTIC_ID, NINE, policy
+from micarun.elastic import ELASTIC_ID, policy
+NINE = "qwen35-9b-8bit"
 from micarun.engines import RunError
 from micarun.machine import GIB, MIB
 from micarun.p14 import descriptor
@@ -15,7 +16,7 @@ from micarun.precision import PrecisionBank, WHISPER, VIDEO, modes, targets, Pre
 from micarun.repack import layout, rewrite
 
 
-# Precision fixtures exercise Qwen's supported 4 → 3 bit conversion, never the fixed starter.
+# Source IDs below are test fixtures. Eligibility must survive renaming.
 SMALL_QWEN = "qwen3-06-4bit"
 
 
@@ -111,6 +112,15 @@ class Registry(unittest.TestCase):
         self.bank = PrecisionBank(self.data,MODELS)
         self.bank.finish(self.stage(auto=True))
         self.assertEqual(self.bank.selected[WHISPER],"auto")
+
+    def test_runtime_calibration_does_not_invalidate_copy(self):
+        self.bank.models={k:dict(row) for k,row in MODELS.items()}
+        self.bank.finish(self.stage())
+        self.bank.models[WHISPER].update(calibration={"cached":True},layerSavings=[0,3,4],
+                                         inspection={"targets":[8,5],"layers":0})
+        self.assertEqual(self.bank.read(WHISPER,5),self.bank.versions[WHISPER,5])
+        self.bank.remove(WHISPER,5)
+        self.assertFalse(self.bank.path(WHISPER,5).exists())
 
     def test_cannot_retarget_revision_or_file(self):
         self.bank.finish(self.stage())
@@ -271,6 +281,18 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=8).action,"evict")
         self.assertEqual(self.decide("4",warm=NINE,warm_bits=4).action,"run")
 
+    def test_refining_requires_the_original_source_budget_even_after_restart(self):
+        args=dict(models=MODELS,installed=list(MODELS),preference="balanced",cap=24*GIB,
+                  available=9*GIB,pressure="normal",busy={},warm="",footprints={})
+        task=Task("compare","quantize",dict(model=NINE,bits=4,useAuto=True))
+        self.assertEqual(plan(task,**args).action,"run")
+        task.progress["refine"]=True
+        self.assertEqual(plan(task,**args).action,"wait")
+        args["available"]=20*GIB
+        ready=plan(task,**args)
+        self.assertEqual(ready.action,"run")
+        self.assertGreaterEqual(ready.amount,MODELS[NINE]["bytes"]+GIB)
+
     def test_disk_and_memory_are_distinct_and_match_admission(self):
         from micarun.precision import reservations
         model=MODELS[NINE]
@@ -282,7 +304,11 @@ class Scheduling(unittest.TestCase):
         self.assertGreater(charges["4"],charges["3"])
         from micarun.planner import variant_cost
         task=Task("budget","chat",dict(model=NINE),variants={(NINE,4):model["precisionBytes"]["4"]})
-        self.assertEqual(charges["4"],variant_cost(task,model,4))
+        # Before conversion reserve the larger, regrouped layout. Once
+        # installed the model library and scheduler both use actual bytes.
+        self.assertGreater(charges["4"],variant_cost(task,model,4))
+        measured=reservations(model,{(NINE,4):{"bytes":model["precisionBytes"]["4"]}})
+        self.assertEqual(measured["4"],variant_cost(task,model,4))
         self.assertEqual(reservations(descriptor()),{})
         self.assertEqual(reservations(MODELS[VIDEO]),{})
 
@@ -343,16 +369,17 @@ class Scheduling(unittest.TestCase):
         task.yield_requested.set()
         self.assertFalse(urgent())
 
-    def test_calibrated_layers_cover_only_interior_projections(self):
-        from micarun.elastic import ORDER, COUNTS, DENSE
-        self.assertEqual(set(ORDER),set(DENSE))
-        for key,order in ORDER.items():
-            count=32 if key==NINE else 36 if key=="qwen3-4b-instruct" else 28
-            self.assertEqual(sorted(order),list(range(2,count-2)))
-            self.assertLessEqual(max(COUNTS[key]),len(order))
-        ranking=json.loads((Path(__file__).resolve().parents[1] /
-                            "docs/measurements/layer-ranking-9b-08.json").read_text())[NINE]
-        self.assertEqual(ORDER[NINE],sorted(map(int,ranking["kl"]),key=lambda i:ranking["kl"][str(i)]))
+    def test_unknown_name_same_layout_and_measured_profile(self):
+        from micarun.capabilities import supports_layers
+        renamed=dict(MODELS[NINE],id="local-unknown-family")
+        self.assertEqual(targets(renamed),(6,4,3))
+        self.assertTrue(supports_layers(renamed))
+        renamed["inspection"]=dict(status="fixed",targets=[],layers=0)
+        self.assertFalse(targets(renamed))
+        self.assertFalse(supports_layers(renamed))
+        renamed["inspection"]=dict(status="pending",targets=[4,3],layers=8)
+        self.assertTrue(supports_layers(renamed))
+        self.assertEqual(targets(renamed),(4,3))
 
     def test_35b_fixed_tiers_and_9b_hysteresis(self):
         for mode,level in (("source",0),("light",1),("compact",2)):

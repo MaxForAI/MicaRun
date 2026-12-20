@@ -109,12 +109,28 @@ offline-app:
 extras:
 	$(PYTHON) -B tools/stage.py --fetch-extras
 
-.PHONY: preview preview-app preview-ui-test preview-smoke preview-image
+.PHONY: preview preview-app preview-ui-test preview-smoke preview-image recovery-ui-test preview-input-test
 preview-image: preview-app
 	./tools/dmg.sh preview
 
 preview-smoke:
 	$(PYTHON) -B tools/starter_smoke.py
+
+preview-input-test:
+	$(PYTHON) -B tools/stage.py --qa --preview
+	@set -e; out=$$(mktemp -d "$$PWD/.build/input.XXXXXXXX"); \
+	 echo "Screenshots: $$out"; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_INPUT=1 ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
+	 grep -qx PASS "$$out/result.txt"
+
+recovery-ui-test:
+	$(PYTHON) -B tools/stage.py --qa --preview
+	@set -e; out=$$(mktemp -d "$$PWD/.build/restart.XXXXXXXX"); \
+	 echo "Screenshots: $$out"; \
+	 for phase in save restore; do \
+	   MICARUN_UI_CHECK="$$out" MICARUN_TEST_RECOVERY=1 MICARUN_RECOVERY_PHASE="$$phase" ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
+	   grep -qx PASS "$$out/$$phase.txt"; \
+	 done
 
 preview-ui-test:
 	$(PYTHON) -B tools/stage.py --qa --preview

@@ -76,3 +76,7 @@
  .precisionPicker select,.getModel{border:1px solid var(--muted)}
  .libraryHint,.modelName small,.hardwareLink{color:var(--text)}
 }
+
+.localImport{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:22px 0 4px;font-size:14px;font-weight:600}
+.modelCalibration,.calibrationNote{font-variant-numeric:tabular-nums;color:var(--muted)}
+.modelName .modelCalibration{display:block;white-space:normal;line-height:1.45}

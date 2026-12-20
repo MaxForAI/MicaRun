@@ -84,7 +84,7 @@ class SelectionTests(unittest.TestCase):
         c.settings({"followPrecision":True,"preference":"speed","conserve":False})
         self.assertEqual(c.snapshot()["routes"]["api:chat"],SMALL)
         from micarun.precision import ON_DEMAND
-        bank = SimpleNamespace(available=lambda:{SMALL:{3}},selected={SMALL:ON_DEMAND},information=lambda:{})
+        bank = SimpleNamespace(available=lambda:{(SMALL,3):270000000},versions={(SMALL,3):{}},selected={SMALL:ON_DEMAND},information=lambda:{})
         with c.condition:
             c.bank = bank
             for policy in ["desktop","source",None]:
@@ -98,7 +98,7 @@ class SelectionTests(unittest.TestCase):
                     self.assertFalse(task.adaptive)
                     self.assertFalse(task.variants)
                 else:
-                    self.assertIn(SMALL,task.variants)
+                    self.assertIn((SMALL,3),task.variants)
             c.bank = None
 
     def test_api_declares_its_policy(self):

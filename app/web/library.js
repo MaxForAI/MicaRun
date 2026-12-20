@@ -24,7 +24,7 @@ function modelLabel(id,actual){
 function choiceLabel(m){
   const mode=selectedMode(m);
   let prefix=m.title;
-  if(m.title==="Qwen3 0.6B" && models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
+  if(models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
     prefix+=`${L("（源")} ${m.bits} ${L("位）")}`;
   }
   return prefix+" · "+(["auto","auto4"].includes(mode)?"Auto":bitsLabel(m,mode));
@@ -92,6 +92,7 @@ function modeTitle(m,mode){
   if(mode==="auto4")return L("Auto · 按需量化");
   const title=bitsLabel(m,mode);
   if(info.damaged.includes(mode))return title+(" "+L("· 需检查"));
+  if(info.manualCopies?.includes(mode))return title+" · "+L("仅手动");
   if(mode==="3")return title+(info.versions[mode]?(" "+L("· 实验")):(" "+L("· 实验…")));
   if(info.versions[mode])return title+(" "+L("· 本地"));
   if(info.estimates[mode])return title+(" "+L("· 生成…"));
@@ -149,7 +150,7 @@ function installedRow(m){
      <span>${esc(statusText(q.stage))}</span><div class="track"><i style="width:${q.percent}%"></i></div>
      ${button("cancel",L("取消"),"","flat",`data-id="${q.id}"`)}</div>`:"";
   return `<div class="modelUnit"><div class="installedRow">
-      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}</small></div></div>
+      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}</small>${m&&packInfo(m.id).inspection?.layers?`<small class="modelCalibration">${esc(calibrationNote(m))}</small>`:""}</div></div>
       ${picker}<div class="model-actions">${button(system?"goTts":"use",tool,"","useModel",attr)}${more}</div>
     </div>${progress}</div>`;
 }
@@ -207,6 +208,7 @@ function library(){
   if(!$("libraryResults")){
     panel(`<section class="library">
         <div class="box controls libraryPolicy"></div>
+        <div class="localImport"><span>${L("本机模型")}</span>${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}</div>
         ${catalogBar()}<div id="libraryResults"></div></section>`);
     bindCatalog();
   }
@@ -271,8 +273,7 @@ function reservationRow(m,bits,automatic=false){
 function riskMessage(m,bits){
   if(m.kind==="asr")return L("低精度可能影响嘈杂环境下的识别准确率。");
   if(Number(bits)!==3)return L("再次量化可能影响回答质量。");
-  return m.id.startsWith("qwen3-06")?L("0.6B 降到 3 位后容易答错或重复，建议保留 4 位或更高精度。"):
-    L("3 位为实验选项，可能出现答非所问、中英混答或重复。");
+  return L("3 位为实验选项，可能出现答非所问、中英混答或重复。");
 }
 function demandDialog(m){
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${esc(m.title)}</small><h3>${L("让 Auto 按需生成 4 位副本？")}</h3></div></div>
@@ -284,7 +285,7 @@ function demandDialog(m){
 }
 function quantDialog(m,v){
   const info=packInfo(m.id),voice=m.kind==="asr";
-  const risk=riskMessage(m,v);
+  const risk=riskMessage(m,v)+(voice?"":wordSpace()+L("副本会先做中英文试答。偏差较大的副本仅可手动选择。"));
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${esc(m.title)}</small><h3>${L("生成")} ${esc(bitsLabel(m,v))}${voice?" ":""}${L("副本")}</h3></div></div>
     <div class="quantSummary"><div>${L("源文件")}<span>${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span></div>
       <div>${L("新增磁盘空间")}<span>${L("约")} ${mb(info.estimates[v])}</span></div>${reservationRow(m,v)}</div>
@@ -295,14 +296,26 @@ function quantDialog(m,v){
     $("dialog").querySelector('[data-action="createPrecision"]').textContent=e.target.checked?L("生成并启用 Auto"):L("生成并使用");
   };
 }
+function calibrationNote(m,detail=false){
+  const {inspection:a,calibration:c}=packInfo(m.id);
+  if(!a?.architecture)return "";
+  const status=c?.status||a.status;
+  const steps={calibrated:()=>L("已校准 {0} 层，自动调整 {1} 或 {2} 层",c.checked,c.counts[1],c.counts[2]),
+    protected:()=>L("试算波动较大，保留原始层精度"),deferred:()=>L("内存充足时再校准"),
+    fixed:()=>L("当前格式保留原始层精度"),pending:()=>L("首次 Auto 推理时校准"),
+    ready:()=>L("支持本地量化")};
+  const summary=steps[status]?.()||"";
+  if(!detail)return summary;
+  const space=c?.savings?.[2]?L("预计最多减少 {0} 权重占用",mb(c.savings[2])):"";
+  return [a.architecture,a.group?L("每组 {0} 个值",a.group):"",summary,space].filter(Boolean).join(" · ");
+}
 function infoDialog(m){
   const info=packInfo(m.id);
   const note=fixedModel(m)?esc(modelNotes[m.id]||L("使用模型原始精度。")):
     m.localOnly?L("这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。"):
     m.kind==="generate"?L("Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。"):
     m.kind==="asr"?L("可从原始权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。"):
-    L("Auto 按内存选用已有版本。")+(m.id==="qwen3-06-4bit"?L("均衡模式会尽量保持 4 位。"):
-    ["qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?L("使用源文件时可动态调整部分前馈层。"):"")+
+    L("Auto 按内存选用已有版本。")+(info.inspection?.layers?L("使用源文件时可动态调整部分前馈层。"):"")+
     L("内存持续紧张时可换用已生成的轻量副本，回答会短暂停顿。手动选择后将固定精度。");
   const attr=`data-id="${m.id}"`;
   const busy=state.tasks.some(t=>t.kind==="quantize"&&t.model===m.id);
@@ -318,6 +331,7 @@ function infoDialog(m){
     `<small>${m.bundled?L("内置模型"):L("本地文件")}</small>`;
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${L("模型管理")}</small><h3>${esc(m.title)}</h3></div></div>
     <div class="versionFiles"><div><span>${L("源文件 ·")} ${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span>${source}</div>${entries.join("")}</div>
+    ${info.inspection?.architecture?`<p class="calibrationNote">${esc(calibrationNote(m,true))}</p>`:""}
     <p>${note}${managed&&hasCopies?(" "+L("移除模型前请先移除副本。")):""}</p>
     <div class="model-source">${esc(m.repository)} · ${esc(m.license.toUpperCase())}</div>${repoLinks(m)}
     <div class="row"><div class="spacer"></div>${button("close",L("完成"),"","primary")}</div>`);
@@ -379,7 +393,7 @@ function modelDialog(name,remove,apiSlot=""){
   if(!m||m.bundled)return;
   const attr=`data-id="${name}"`;
   if(remove){
-    const note=m.localOnly?L("原始目录不会改变，需要时可再次导入。"):L("需要时可以重新下载。");
+    const note=m.localOnly||m.imported?L("原始目录不会改变，需要时可再次导入。"):L("需要时可以重新下载。");
     modal(`<h3>${L("移除")} ${esc(m.title)}？</h3><p>${L("从本机移除")} ${mb(m.bytes)} ${L("的源文件，已有对话会保留。")}${note}</p>
       ${dialogEnd(button("confirmRemove",L("移除模型"),"","destructive",attr))}`);
     return;
@@ -415,6 +429,7 @@ function modelDialog(name,remove,apiSlot=""){
   refresh();
 }
 const modelActions={
+  importMLX:()=>post("importMLX"),
   allowDemand:b=>{
     $("dialog").close();
     post("setPrecision",{model:b.dataset.id,mode:"auto4"});

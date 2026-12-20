@@ -47,8 +47,9 @@ const opt = (id,value,pairs) => `<select aria-label="${esc(pickerName(id)||id)}"
 function shell(){
   const stop=state.paused || state.releasing;
   syncWindow();
+  showRecovery();
   $("banner").className="banner"+(lastError?" error":"");
-  setText($("banner"),statusText(lastError) || (stop? (state.releasing?L("正在结束受管任务并核验进程状态…"):state.suspended?L("已保留本次会话中的任务。继续后按需加载，下载请在模型库恢复。"):L("已暂停接单，推理进程已退出。恢复后会按需加载。")):""));
+  setText($("banner"),statusText(lastError) || (stop? (state.releasing?L("正在结束受管任务并核验进程状态…"):state.suspended?L("任务已暂停。继续后按需加载，下载请在模型库恢复。"):L("已暂停接单，推理进程已退出。恢复后会按需加载。")):""));
   if(route==="chat" && $("send")) syncComposer();
   if(route==="queue") updateQueue();
   if(route==="video") movieStats();
@@ -94,7 +95,8 @@ function syncChatModels(){
   if(choices.length!==menu.options.length||choices.some(([id,label],i)=>menu.options[i].value!==id||menu.options[i].text!==label))
     menu.replaceChildren(...choices.map(([id,label])=>new Option(label,id)));
   if(menu.value!==chat.selected)menu.value=chat.selected;
-  menu.title=menu.selectedOptions[0]?.text||L("对话模型");
+  const title=menu.selectedOptions[0]?.text||L("对话模型");
+  if(menu.title!==title)menu.title=title;
 }
 function resizeDraft(){
   const input=$("input");
@@ -118,7 +120,7 @@ function chatView(){
      <textarea id="input" rows="2" maxlength="16000" placeholder="${L("输入消息…")}" aria-label="${L("消息")}"></textarea>
      <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="${L("对话模型")}"></select></div><div class="spacer"></div>
      <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="${L("按住说话，松开发送")}">${L("按住说话")}</button>${button("dictate","","mic","iconbutton",("id=\"mic\" title=\""+L("录音转文字")+"\" aria-label=\""+L("录音转文字")+"\""))}${button("send","","send","send",("id=\"send\" aria-label=\""+L("发送")+"\" disabled"))}</div>
-   </div><div class="privacy">${icon("lock",12)}${L("只在本机处理 · 退出应用后清空对话")}</div></div>`;
+   </div><div class="privacy">${icon("lock",12)}${state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文")}</div></div>`;
   syncChatModels();
   const input=$("input"),owner=chat;
   input.value=chat.draft;
@@ -161,6 +163,7 @@ function drawHistory(){
 function answer(t,i){
   let status=statusText(t.error || (t.status==="cancelled"?L("本次生成已取消"):t.label));
   if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} ${L("tok/s · 首字")} ${t.visibleMs??"—"} ms${t.finish==="length"?(" "+L("· 已达输出上限")):""}`;
+  if(t.archived)status=L("已恢复的上下文");
   if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?(" "+L("· 极简档")):(" "+L("· 轻量档"))):(" "+L("· 混合精度"));
   if(t.status==="done" && t.reloads?.length)status+=(" "+L("· 已从")+" ")+t.reloads[0].beforeBits+(" "+L("位切换"));
   if(t.status==="done" && t.transitions?.length) status+=(" "+L("· 动态精度")+" ")+t.transitions.length+(" "+L("次"));
@@ -232,7 +235,7 @@ function submit(kind,args,ext={},background=false) {
   const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString(languageTag(),{hour12:false}),...ext};
   jobs.unshift(job);
   if(jobs.length>150) jobs=jobs.filter((j,i)=>i<100||running(j));
-  post("submit",{id:job.id,kind,args,background,...(kind==="tts"&&args.stream?{smooth:speech.playback==="smooth"}:{})});
+  post("submit",{id:job.id,kind,args,background,persist:!job.dictate&&!job.direct&&!job.spoken&&!job.utterance&&!job.preview,...(kind==="tts"&&args.stream?{smooth:speech.playback==="smooth"}:{})});
   return job;
 }
 function panel(body) { $("page").innerHTML='<div class="scroll"><div class="inner panels">'+body+'</div></div>'; }
@@ -251,13 +254,13 @@ function transcribe(){
    <section class="box controls modelPanel">${modelField("asr",busy||recording||requesting)}${modelInstall("asr")}</section>
    <div class="box voicebox"><div class="audioicon">${icon("asr",30)}</div>
       <h3>${recording?L("正在录音…"):esc(r.file?.name||L("选择一段音频"))}</h3>
-      <p>${recording?L("结束后自动转写，最长录制 10 分钟"):L("WAV、MP3、M4A 等系统支持的音频 · 最长 30 分钟")}</p>
+      <p>${recording?L("结束后自动转写，最长录制 10 分钟"):L("WAV、MP3、M4A 等系统支持的音频 · 最长 2 小时")}</p>
       <div class="center">${!recording?button("pick",r.file?L("更换文件"):L("选择文件"),"folder","primary",busy?"disabled":""):""}${!busy?recordButton():""}</div>
    </div>
    <div class="row audioform"><label>${L("源语言")} ${opt("language",r.language,[["auto",L("自动检测")],["zh",L("中文")],["en",L("英语")],["ja",L("日语")],["ko",L("韩语")],["es",L("西班牙语")],["fr",L("法语")],["de",L("德语")]])}</label>
       <label><input type="checkbox" id="simplified" ${r.simplified?"checked":""}> ${L("转为简体中文")}</label>
       <div class="spacer"></div>
-      ${busy?button("cancel",L("取消转写"),"stop","control",'data-id="'+a.id+'"'):button("transcribe",L("开始转写"),"asr","primary",!r.file||recording||requesting||state.paused||!usable(current("asr"))?"disabled":"")}
+      ${busy?button("cancel",L("取消转写"),"stop","control",'data-id="'+a.id+'"'):button("transcribe",L("开始转写"),"asr","primary",!r.file?.id||recording||requesting||state.paused||!usable(current("asr"))?"disabled":"")}
    </div>
    <div class="box result"><div class="row"><strong>${L("转写结果")}</strong>${a?.bits?`<small>${esc(modelLabel(a.model,a.bits))}</small>`:""}<div class="spacer"></div>${a?.text?button("copyAsr",L("复制"),"copy","flat")+button("asrSRT",L("导出 SRT"),"download","flat")+button("askAsr",L("发到对话"),"chat","flat"):""}</div>
      <div class="copytext ${a?.text?"":"muted"}">${esc(a?.text||statusText(a?.error)||(busy?statusText(a.label):a?.status==="cancelled"?L("已取消"):L("识别完成后，文字会显示在这里。")))}</div>
@@ -273,7 +276,7 @@ function transcribe(){
   $("simplified").onchange=e=>r.simplified=e.target.checked;
 }
 function runASR(){
-  if(!recognition.file || running(recognition.task))return;
+  if(!recognition.file?.id || running(recognition.task))return;
   if(!usable(current("asr")))return transcribe();
   recognition.task=submit("asr",{model:current("asr"),file:recognition.file.id,language:recognition.language,simplified:recognition.simplified});
   if(route==="asr")transcribe();
@@ -467,14 +470,17 @@ function settingsView(){
     field(L("单独设置精度"),L("在模型库中选择固定精度，或为 Auto 生成轻量副本。"),button("openModels",L("模型库"),"models"))+
     field(L("内存预算"),state.asrReserve?(L("为前台语音识别预留")+" ")+mb(state.asrReserve)+L("，随转写模型调整。"):L("按当前任务和系统可用内存分配。"),'<b>'+mb(state.cap)+'</b>')+
     ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
-    field(L("数据与隐私"),L("对话和录音仅在本机处理。退出时清除本次会话和临时音视频，已保存的文件不受影响。"),"")+
+    field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
+      '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
+    field(L("数据与隐私"),L("退出时清除其他对话和临时媒体。实时语音和 API 请求不会写入恢复记录。"),"")+
     field("MicaRun "+esc(version),(software.edition==="preview"?L("本地预览版"):models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?L("多模型离线版"):L("轻量版"))+" · Apple Silicon · Apache 2.0",button("licenses",L("第三方声明"),"folder"))+'</div>');
+  $("keepTasks").onchange=e=>post("settings",{keepTasks:e.target.checked});
   $("interfaceLanguage").onchange=e=>post("language",{choice:e.target.value});
   preferences();
 }
 function queue(){
   panel(detailBar(L("内存与进程"),L("显示本应用管理的推理进程。整机可用量会随其他应用变化。"))+
-  ("<div id=\"statistics\"></div><h3 class=\"sectionTitle\">"+L("本次任务")+"</h3><div id=\"joblist\" class=\"box controls\"></div>"));
+  ("<div id=\"savedWork\"></div><div id=\"statistics\"></div><h3 class=\"sectionTitle\">"+L("本次任务")+"</h3><div id=\"joblist\" class=\"box controls\"></div>"));
   updateQueue();
 }
 function updateQueue(){
@@ -510,10 +516,11 @@ function updateQueue(){
   const all = [...state.tasks.filter(t=>!own.includes(t.id)),...jobs];
   const listing=all.length?all.map(t=>{
     const live=running(t)||!!t.stage;
+    const row=state.tasks.find(x=>x.id===t.id);
     const detail=live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:L("已完成"),cancelled:L("已取消")}[t.status]||L("已结束"));
-    return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+"</small>",
+    return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+(row?.background?" · "+L("后台"):"")+(row?.recoverable?" · "+L("退出后可继续"):"")+"</small>",
       esc(statusText(detail))+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(statusText(t.choice)):"")+(t.model?" · "+esc(systemModel(t.model)?.title||modelLabel(t.model,t.finalBits||t.bits)):""),
-      live?button("cancel",L("取消"),"x","control",'data-id="'+esc(t.id)+'"'):icon(t.status==="done"?"check":"minus"));
+      jobActions(t,live));
     }).join(""):'<div class="none">'+icon("queue",26)+("<p>"+L("还没有任务")+"</p></div>");
   const active=document.activeElement?.closest("#joblist [data-action=cancel]")?.dataset.id;
   setMarkup($("joblist"),listing);
@@ -564,7 +571,7 @@ const actions={
   export:()=>post("export",{id:speech.task.id}),goTts:()=>selectModel("tts",voiceMac),
   use:b=>{const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   ...savedVoiceActions,...apiVoiceActions,...talkActions,...handoffActions,
-  ...workspaceActions,...directoryActions,
+  ...workspaceActions,...directoryActions,...recoveryActions,
   ...profileActions,
   ...updateActions,
   ...modelActions,
@@ -581,6 +588,8 @@ document.addEventListener("click",e=>{
 function receive(e){
   const type=e.event;
   if(type==="language")return receiveLanguage(e);
+  if(type==="recovery"){savedWork=e.items;showRecovery();return;}
+  if(type==="restoring")return loadSaved(e);
   if(type==="navigate"||type==="command"||type==="find")return windowCommand(e);
   if($("dialog").open&&["settings","newChat","showUpdates"].includes(type))return;
   if(type==="voices")return receiveVoices(e);
@@ -599,6 +608,12 @@ function receive(e){
   if(type==="precisionRemoved")return toast(L("已移除本地副本，源文件已保留"));
   if(type==="profile")return receiveProfile(e);
   if(type==="api")return receiveAPI(e);
+  if(type==="localModel"){
+    models=models.filter(m=>m.id!==(e.removed||e.model.id));
+    if(e.model)models.push(e.model);
+    if(e.removed)for(const [slot,value] of Object.entries(localChoices))if(value===e.removed)delete localChoices[slot];
+    post("status");return;
+  }
   if(type==="modelPickerCancelled"){apiInstall=null;return;}
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
@@ -613,12 +628,17 @@ function receive(e){
   }
   if(type==="state"){
     const modesChanged=!sameData(state.precisionLibrary,e.precisionLibrary) || state.adaptive!==e.adaptive;
-    const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve;
+    const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve||state.keepTasks!==e.keepTasks;
     const changed=state.paused!==e.paused || state.installed.length!==e.installed.length||state.installed.some(id=>!e.installed.includes(id));
     const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat","tts"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
+    if(route==="chat"&&document.querySelector(".privacy")){
+      const msg=state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文");
+      const last=document.querySelector(".privacy").lastChild;
+      if(last?.nodeType===Node.TEXT_NODE&&last.textContent!==msg)last.textContent=msg;
+    }
     initialVideoAudio();
     if(waitingIdle&&e.receipt?.cause==="idleOnly"){waitingIdle=false;toast((L("已退出")+" ")+e.receipt.exited+(" "+L("个闲置进程 · 详见运行状态")));}
     if(!state.paused&&reading)pumpSpeech();

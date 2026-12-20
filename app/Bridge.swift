@@ -22,7 +22,9 @@ final class Bridge {
         process.arguments = ["-I", "-B", "-u", engine.appendingPathComponent("launch.py").path,
                              "--temp", cache.path]
         #if UI_CHECKS
-        let isolated = cache.appendingPathComponent("QA-data")
+        let testRoot = ProcessInfo.processInfo.environment["MICARUN_TEST_RECOVERY"] == "1" ?
+            ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"].map { URL(fileURLWithPath:$0) } : nil
+        let isolated = (testRoot ?? cache).appendingPathComponent("QA-data")
         dataDirectory = isolated
         process.arguments?.append(contentsOf:["--data",isolated.path])
         if let packs = ProcessInfo.processInfo.environment["MICARUN_TEST_PACKS"] {

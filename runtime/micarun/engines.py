@@ -11,7 +11,6 @@ import time
 import wave
 
 from .catalog import Cancelled, valid
-from .language import has_han
 from .routing import SYSTEM
 
 DEVNULL = subprocess.DEVNULL
@@ -209,7 +208,8 @@ class Chat:
             remaining(task.cancel, started + 90)
             self.p = subprocess.Popen(
                 [str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
-                 str(model["context"]), str(os.getpid()), str(task.target)],
+                 str(model["context"]), str(os.getpid()), str(task.target),
+                 "planes" if model.get("planes") else "text"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
@@ -227,7 +227,8 @@ class Chat:
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
         task.sent_target = task.target
-        request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive)
+        request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
+                       calibration=task.calibration)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
             remaining(task.cancel, started + 95)
@@ -241,7 +242,12 @@ class Chat:
                 continue
         while True:
             event = self._read(task, started + 300, streaming=True)
-            if event["event"] == "piece":
+            if event["event"] == "calibrating":
+                emit("stage", label=f'本机校准 · {event["index"]} / {event["total"]}')
+            elif event["event"] == "calibration":
+                emit("stage", label="正在恢复上下文" if rebuilding else "生成中",
+                     calibration=event["report"])
+            elif event["event"] == "piece":
                 task.prefix.append(event["token"])
                 task.cursor = len(task.prefix)
                 if event["text"]:
@@ -363,8 +369,8 @@ class Engines:
         emit("stage", label="读取音频")
         wav = work / "mono.wav"
         duration = self._convert(task, src, wav, 16000)
-        if duration > 1800:
-            raise RunError("单次最多转写 30 分钟，请分段处理。")
+        if duration > (1800 if task.sink is not None else 7200):
+            raise RunError("单次最多转写 30 分钟，请分段处理。" if task.sink is not None else "音频超过两小时，请分段处理。")
         name = task.args["model"]
         weights, folder = self.weights(name, task.bits)
         if not valid(weights, folder, cancel=TaskInterrupt(task)):
@@ -373,54 +379,22 @@ class Engines:
             raise IntegrityError(name)
         emit("stage", label="离线转写中")
         model = folder / weights["files"][0]["name"]
-        self._call(task, [str(self.whisper), "-m", str(model), "-l", task.args["language"],
-                          "-t", "4", "-ng", "-np", "-oj", "-of", str(work/"captions"), "-f", str(wav)],
-                   max(60, duration*2), "语音转写失败，请检查本地模型和文件。")
-        from .subtitles import read_segments
-        convert_text = task.args["simplified"] and task.args["language"] in ("auto", "zh")
-        segments = read_segments(work/"captions.json", duration, convert_text)
+        from .audio_segments import transcribe
+        segments = transcribe(self,task,emit,work,wav,model,duration)
+        stat=src.stat()
+        if fingerprint!=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns):
+            raise RunError("原始媒体文件已移动或更改，无法继续。")
         text = "\n".join(segment["text"] for segment in segments)
         if not text:
             raise RunError("未识别到语音，请换一段更清晰的音频。")
-        return {"text": text, "segments": segments, "duration": duration, "model": name, "bits": weights["bits"]}
+        return {"text": text, "segments": segments, "duration": duration, "model": name, "bits": weights["bits"], "resumed":task.resumed}
 
     def _tts(self, task, emit, work):
         if task.args["model"] != SYSTEM:
             from .speech import synthesize
             return synthesize(self, task, emit, work)
-        emit("stage", label="合成语音")
-        text = task.args["text"]
-        voice = task.args["voice"]
-        if voice == "auto":
-            voice = "Tingting" if has_han(text) else "Samantha"
-        source, aiff = work / "input.txt", work / "sound.aiff"
-        source.write_text(text.replace("[[", "［［"), encoding="utf-8")
-        if voice.startswith("apple:"):
-            aiff = work / "sound.caf"
-            command = [self.root/"bin/voice-worker", voice[6:], str(task.args["rate"]), source, aiff]
-        else:
-            command = ["/usr/bin/say", "-v", voice, "-r", str(task.args["rate"]),
-                       "-f", str(source), "-o", str(aiff)]
-        self._call(task, command, 100,
-                   "系统语音不可用，请在 macOS 辅助功能中检查对应的本地声音。")
-        wav = work / "speech.wav"
-        duration = self._convert(task, aiff, wav, 24000)
-        if task.args.get("stream"):
-            # The system synthesizer produces a complete AIFF. Provide the
-            # same binary API framing without claiming incremental inference.
-            from .speech import audio_packets
-            offset = 0
-            with wave.open(str(wav),"rb") as src:
-                if (src.getnchannels(),src.getsampwidth(),src.getframerate()) != (1,2,24000):
-                    raise RunError("系统音频格式异常。")
-                while raw := src.readframes(12000):
-                    offset = audio_packets(emit,raw,24000,offset)
-        if task.args.get("direct"):
-            return {"duration":duration,"voice":voice,"model":SYSTEM,"sampleRate":24000}
-        output = self.temp / (task.id + ".wav")
-        wav.replace(output)
-        return {"path": str(output), "duration": duration, "voice": voice, "model": SYSTEM,
-                "sampleRate": 24000}
+        from .audio_segments import system_speech
+        return system_speech(self,task,emit,work,SYSTEM)
 
     def run(self, task, emit):
         if task.kind == "quantize":

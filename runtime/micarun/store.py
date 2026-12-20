@@ -9,6 +9,7 @@ import threading
 from .catalog import Cancelled, expected_files, fetch_files, valid, matches
 from .engines import IntegrityError, RunError, signature
 from .machine import MIB
+from .capabilities import inspect
 from .precision import ON_DEMAND, modes, targets, estimate
 from .routing import FISH
 from .downloads import Download, key
@@ -116,8 +117,25 @@ class Store:
             raise RunError("剩余空间不足以保存所选模型和精度，请检查本机存储。")
         return mode, prepare
 
+    def import_mlx(self, folder):
+        from .imported import install
+        c = self.control
+        with c.condition:
+            if (not isinstance(folder,str) or not c.bank or self.current or c.restart_ticket
+                    or self.closing or c.paused or c.suspended or c.stopping):
+                raise RunError("暂时无法导入模型，请等待当前操作完成。")
+            self.cancel=threading.Event()
+            self.keep=False
+            self.current=dict(name="local-mlx",bytes=0,total=0,pausable=False)
+            self.thread=threading.Thread(target=install,name="import-mlx",daemon=True,
+                                         args=(self,Path(folder),self.cancel))
+            c.emit(self.describe())
+            self.thread.start()
+
     def start(self, name, sources=None, intent=None):
         model, target = self.model(name)
+        if model.get("imported"):
+            raise RunError("请重新选择本机 MLX 模型文件夹。")
         if model.get("localOnly"):
             if type(sources) is not dict or any(type(sources.get(k)) is not str for k in ("bank","tokenizer")):
                 raise RunError("该模型只支持导入本地权重。")
@@ -223,13 +241,14 @@ class Store:
                         raise
                     if voice:
                         voice.installed(model, target, checked)
+                    inspect(model, target)
                     c.installed.append(name)
                     # A preparation failure must not misreport a valid source as a
                     # failed download. Only a published copy can become the default.
                     try:
                         if prepare:
                             c.submit("pack-"+uuid.uuid4().hex, "quantize",
-                                     dict(model=name,bits=prepare,useAuto=mode=="auto"))
+                                     dict(model=name,bits=prepare,useAuto=mode=="auto"),persist=True)
                             message = f"源文件已安装，正在准备 {prepare} 位副本。"
                         elif mode:
                             c.bank.save(name, mode)
@@ -293,5 +312,13 @@ class Store:
                     voice.verified.pop(name, None)
                 if name in c.installed:
                     c.installed.remove(name)
+            if model.get("imported"):
+                c.emit(dict(event="localModel",removed=name))
+                c.engines.models.pop(name,None)
+                c.engines.paths.pop(name,None)
+                directory = bank.root.parent/"imports"
+                if not directory.is_symlink():
+                    (directory/(name+".json")).unlink(missing_ok=True)
+                c.routes={k:v for k,v in c.routes.items() if v!=name}
             c.emit(dict(self.describe(), result="removed", name=name, message="已从本机移除该版本。"))
             c.condition.notify_all()

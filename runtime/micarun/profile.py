@@ -125,7 +125,11 @@ class Profile:
                 self.show()
                 return
             state=c.snapshot()
-            if (state["paused"] or state["tasks"] or state["pressure"] in {"warning","critical"} or
+            # A pending journal must not trigger a cold benchmark at restart.
+            # Let the user decide whether to continue or explicitly re-test.
+            recovery = getattr(c,"recovery",None)
+            if ((not force and recovery and recovery.pending) or
+                    state["paused"] or state["tasks"] or state["pressure"] in {"warning","critical"} or
                     (state["available"] is not None and state["available"] < 2500*MIB) or
                     (state["warm"] and state["warm"]!=DEFAULT_MODEL)):
                 self.show("保留当前任务和内存，空闲时可在模型库重新检测。")

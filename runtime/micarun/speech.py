@@ -56,8 +56,9 @@ def audio_packets(emit, raw, rate, offset):
 
 class VoiceCheckpoint:
     """One task's committed segments and live playback position, even after preemption."""
-    def __init__(self, parent):
-        self.directory = tempfile.TemporaryDirectory(prefix="voice-", dir=parent)
+    def __init__(self, parent, task=None):
+        from .recovery import workspace
+        self.directory = workspace(task,parent,"voice-")
         self.name = self.directory.name
         self.offset = 0
         self.seconds = 0
@@ -268,8 +269,12 @@ class VoiceProcess:
                         # the desktop export. Keep only the in-flight segment.
                         path.unlink()
                     current = 0
+                    if task.record:
+                        task.record.seal(path.name)
                     task.cursor += 1
                     task.pieces.append((rate,event["peak"]))
+                    if task.record:
+                        emit("stage",label=f"已合成 {task.cursor} / {len(parts)} 段",committed=True)
                 else:
                     raise RunError("语音片段不完整，请重试。")
             else:
@@ -309,8 +314,9 @@ def synthesize(engines, task, emit, work):
     if key == KOKORO and task.args["voice"]=="auto":
         task.args["voice"]="zf_xiaobei" if re.search(r"[\u3400-\u9fff]",task.args["text"]) else "af_heart"
     if task.checkpoint is None:
-        task.checkpoint = VoiceCheckpoint(engines.temp)
-        task.work_started = time.monotonic()
+        task.checkpoint = VoiceCheckpoint(engines.temp,task)
+    task.work_started = task.work_started or time.monotonic()
+    task.progress["total"]=len(parts)
     cp = task.checkpoint
     # A memory-pressure eviction can leave a partial utterance waiting for
     # minutes. Account for every admission, including waits before a replay.

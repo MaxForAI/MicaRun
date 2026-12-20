@@ -14,6 +14,7 @@ import mlx.core as mx
 import numpy as np
 from mlx_lm import load,stream_generate
 from micarun.elastic import Dense, ELASTIC_ID, switch
+from micarun.calibration import calibrate
 from micarun.machine import Mac, GIB
 
 TEXT = {
@@ -31,6 +32,7 @@ TEXT = {
 def measure(folder):
     machine = Mac()
     mx.set_cache_limit(64*1024**2)
+    note=None
     if folder.name==ELASTIC_ID:
         if machine.pressure()!="normal" or machine.available()<16*GIB:
             raise RuntimeError("Insufficient 35B headroom")
@@ -42,6 +44,9 @@ def measure(folder):
     else:
         model,tok = load(folder,tokenizer_config={"local_files_only":True},trust_remote_code=False)
         adapter = Dense(model, folder)
+        note=calibrate(adapter,tok)
+        if not note["counts"][1]:
+            raise RuntimeError("Calibration protected the original model, no lower tier to benchmark")
     baseline = {}
     report=[]
     for level in (0,1,2,0):
@@ -81,7 +86,7 @@ def measure(folder):
     for lang in TEXT:
         assert report[-1]["samples"][lang]["agreement"]==1.0
         assert report[-1]["samples"][lang]["ppl"]==report[0]["samples"][lang]["ppl"]
-    return dict(chip=machine.chip,model=folder.name,results=report)
+    return dict(chip=machine.chip,model=folder.name,results=report,calibration=note)
 
 
 if __name__=="__main__":

@@ -232,6 +232,20 @@ class Scheduling(unittest.TestCase):
         self.until("done", "ok")
         self.assertFalse(self.c.snapshot()["workers"])
 
+    def test_background_is_not_started_under_warning(self):
+        self.backend.allow.set()
+        with self.c.condition:
+            self.c.machine.reading="warning"
+            job=self.c.submit("later","tts",{"text":"queued"},background=True)
+            self.c._tick()
+            self.assertIn(job,self.c.queue)
+            self.assertFalse(self.c.busy)
+            self.assertEqual(job.stage,"等待内存恢复")
+            self.c.machine.reading="normal"
+            self.c.condition.notify_all()
+        self.until("done","later")
+        self.assertEqual(self.backend.calls,["later"])
+
     def test_pressure_and_timeout(self):
         self.backend.allow.set()
         self.c.submit("one", "chat", PROMPT)

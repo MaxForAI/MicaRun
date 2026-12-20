@@ -7,7 +7,9 @@ import traceback
 import uuid
 
 from .catalog import Cancelled, valid
-from .elastic import DENSE, ELASTIC_ID, policy
+from .elastic import policy, RESTORE_DELAY
+from .capabilities import supports_layers
+from .calibration import identity
 from .engines import Advance, IntegrityError, RunError, Yielded
 from .motion_spec import label, final_precision
 from .routing import SYSTEM, updated_routes
@@ -32,10 +34,13 @@ class Controller:
         self.last_release = None
         self.reason = ""
         self.pressure_hint = "unknown"
+        self.relaxed_since = 0
         self.idle = 120
         self.preference = "balanced"
         self.conserve = self.follow_precision = self.suspended = False
         self.timings = None
+        self.recovery = None
+        self.keep_tasks = True
         self.adaptive = True
         self.deep = False
         self.adjust_pinned = False
@@ -63,12 +68,13 @@ class Controller:
             preference = config.get("preference", self.preference)
             conserve = config.get("conserve",self.conserve)
             follow = config.get("followPrecision",self.follow_precision)
+            keep = config.get("keepTasks",self.keep_tasks)
             if preference=="compact":
                 preference,conserve="balanced",True
             adaptive = config.get("adaptive", self.adaptive)
             deep = config.get("deep", self.deep)
             adjust = config.get("adjustPinned", self.adjust_pinned)
-            if not all(type(flag) is bool for flag in (adaptive,deep,adjust,conserve,follow)):
+            if not all(type(flag) is bool for flag in (adaptive,deep,adjust,conserve,follow,keep)):
                 raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
@@ -85,10 +91,11 @@ class Controller:
             self.routes = routes
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.adjust_pinned = adjust
+            self.keep_tasks = keep
             self.conserve, self.follow_precision = conserve,follow
             self.condition.notify_all()
             return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep,
-                    "adjustPinned": self.adjust_pinned, "routes": dict(self.routes),
+                    "adjustPinned": self.adjust_pinned, "keepTasks": self.keep_tasks, "routes": dict(self.routes),
                     "conserve": self.conserve,"followPrecision": self.follow_precision}
 
     def _read(self):
@@ -134,7 +141,7 @@ class Controller:
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
                     conserve=self.conserve,followPrecision=self.follow_precision,suspended=self.suspended,
                     asrReserve=self._asr_budget(),
-                    adjustPinned=self.adjust_pinned, routes=dict(self.routes),
+                    keepTasks=self.keep_tasks, adjustPinned=self.adjust_pinned, routes=dict(self.routes),
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
@@ -194,13 +201,14 @@ class Controller:
         desktop = self.bank is not None and (job.sink is None or (follow and job.kind=="chat"))
         if desktop:
             job.variants = self.bank.available()
+            job.manual_copies = {k for k,v in self.bank.versions.items() if v.get("manualCopy")}
             if job.kind=="chat" and job.sink is None:
                 job.on_demand.update(q.args["model"] for q in [*self.queue,*self.busy.values()]
                                      if q.automatic_copy and not q.cancel.is_set())
             for name, row in self.engines.models.items():
                 fallback = "auto"
                 if row["kind"] == "chat" and not self.adaptive:
-                    fallback = "source" if name == ELASTIC_ID else str(row["bits"])
+                    fallback = "source" if row.get("planes") else str(row["bits"])
                 mode = self.bank.selected.get(name, fallback)
                 if mode == ON_DEMAND:
                     if job.kind=="chat" and job.sink is None:
@@ -209,8 +217,9 @@ class Controller:
                 job.precision_modes[name] = mode
         if job.kind == "chat":
             chosen = job.args["model"]
-            job.adaptive = desktop or self.adaptive and (chosen in ("auto", ELASTIC_ID)
-                            or (self.adjust_pinned and job.sink is None and chosen in DENSE))
+            job.adaptive = desktop or self.adaptive and (chosen == "auto"
+                            or self.engines.models.get(chosen,{}).get("planes")
+                            or (self.adjust_pinned and job.sink is None))
             if policy=="source":
                 job.adaptive=False
         if job.kind == "generate":
@@ -236,7 +245,7 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
-    def submit(self, task_id, kind, args, background=False, sink=None):
+    def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
@@ -259,6 +268,16 @@ class Controller:
                 raise RunError("任务编号重复。")
             if len(self.queue) >= 20:
                 raise RunError("队列已满，请稍后再试。")
+            if restore is not None:
+                record,state=restore
+                record.populate(job,state)
+                record.announce(job)
+            elif (persist and self.keep_tasks and self.recovery and sink is None
+                    and not job.interactive and not job.args.get("direct")):
+                try:
+                    self.recovery.begin(job)
+                except (OSError,ValueError,RunError):
+                    self.emit(dict(event="notice",message="无法保存进度，本次任务仅在当前会话运行。"))
             self.recent.append(task_id)
             self.queue.append(job)
             if kind == "quantize":
@@ -289,12 +308,13 @@ class Controller:
         return False
 
     def background(self, task_id):
-        """Only a desktop chat explicitly moved aside may yield to a spoken turn."""
+        """Let a foreground job of the same kind preempt explicitly backgrounded work."""
         with self.condition:
             for job in [*self.queue,*self.busy.values()]:
-                if job.id==task_id and job.kind=="chat" and job.sink is None:
+                if job.id==task_id and job.sink is None and not job.interactive:
                     job.background=True
-                    job.interactive=False
+                    if job.record:
+                        job.record.flush(job,force=True)
                     self.condition.notify_all()
                     break
 
@@ -354,6 +374,17 @@ class Controller:
 
     def close(self):
         with self.condition:
+            # A normal app quit preserves only explicitly journalled desktop work.
+            # Give workers a chance to report a final committed boundary, then
+            # detach their durable directories from the cancellation path.
+            if self.recovery and any(t.record for t in [*self.queue,*self.busy.values()]):
+                self.suspend()
+                self.condition.wait_for(lambda:not any(t.record for t in self.busy.values()),timeout=2.5)
+                for t in [*self.queue,*self.busy.values()]:
+                    if t.record and not t.cancel.is_set():
+                        if t in self.queue:
+                            t.record.flush(t,force=True)
+                        t.record.frozen=True
             self.pause()
             self.stopping = True
             self.condition.notify_all()
@@ -381,6 +412,18 @@ class Controller:
                     return job.final_bits
                 if event == "stage":
                     job.stage = info["label"]
+                    if "calibration" in info:
+                        report=info["calibration"]
+                        row=self.engines.models[job.args["model"]]
+                        row["calibration"]=report
+                        if report["status"]=="calibrated":
+                            row["layerSavings"]=[n//MIB for n in report["savings"]]
+                            job.swap_bytes=report["workspace"]+128*MIB
+                            job.restore_bytes=max(report["savings"])
+                        else:
+                            row.pop("layerSavings",None)
+                            job.adaptive=False
+                            job.target=0
                     if "precision" in info:
                         change = info["precision"]
                         self.history.append(dict(kind=job.kind, event="precision", model=job.args["model"],
@@ -392,6 +435,14 @@ class Controller:
                         else:
                             job.charge = max(0, job.charge - change["before"] + change["after"])
                     self.condition.notify_all()
+                if job.record:
+                    if event=="frame":
+                        job.record.remember_frame(job,info)
+                    if event=="videoInfo":
+                        job.progress["total"]=info["total"]
+                    if event in ("stage","delta"):
+                        job.record.flush(job,force=bool(info.get("saved") or info.get("committed") or
+                                                       job.kind=="video" or event=="delta" and job.cursor==1))
                 self._send(job, event, **info)
 
         status, result = "done", {}
@@ -435,9 +486,10 @@ class Controller:
                         status = "failed"
                         result = {"message": str(exc) if isinstance(exc, RunError)
                                   else "无法保存副本，源权重已保留。"}
-                # No partially packed tensors survive cancellation or a yield.
-                job.discard()
-                job.percent = 0
+                if status!="deferred":
+                    job.percent=0
+            if job.record and status in ("advance","deferred"):
+                job.record.flush(job,force=True)
             voice = getattr(self.engines, "voice", None)
             if job.kind=="tts" and voice and (status!="done" or not self.idle):
                 voice.unload()
@@ -465,8 +517,8 @@ class Controller:
                              else f"保留 {job.cursor} 段语音，等待内存" if job.kind=="tts" and job.cursor
                              else "已释放内存，等待重试")
                 if self.suspended:
-                    job.stage = ("已暂停，恢复时重试" if job.kind in ("asr","quantize") or
-                                 (job.kind=="tts" and job.checkpoint is None) else "已暂停，进度保留在本次会话")
+                    job.stage = ("已暂停，已在本机保存进度" if job.record and not job.record.warned
+                                 else "已暂停，进度保留在本次会话" if job.cursor else "已暂停，恢复时重试")
                 elif job.interrupted:
                     job.stage = f"为语音对话让行，保留 {job.cursor} 个 token"
                 event_type="handoff" if job.kept_worker else "yield"
@@ -475,6 +527,8 @@ class Controller:
                 self._send(job,"stage", label=job.stage, deferred=True, cursor=job.cursor)
                 self.condition.notify_all()
                 return
+            if status=="failed" and job.record and job.cursor and job.kind!="quantize":
+                job.record.retry_later()
             job.discard()
             if status=="done" and job.kind=="chat" and self.timings:
                 self.timings.record(job,result)
@@ -489,6 +543,8 @@ class Controller:
                 or job.precision_modes.get(name)!="auto"):
             return False
         if (name,4) in self.bank.versions:
+            if (name,4) in job.manual_copies:
+                return False
             job.variants[name,4]=self.bank.versions[name,4]["bytes"]
             job.on_demand.discard(name)
             return wait
@@ -505,7 +561,7 @@ class Controller:
                 return False
             try:
                 pending=self.submit("auto-"+uuid.uuid4().hex, "quantize",
-                                    dict(model=name,bits=4,useAuto=True))
+                                    dict(model=name,bits=4,useAuto=True),persist=bool(job.record))
                 pending.automatic_copy=True
                 # Consume consent before the worker can start. Cancelling a
                 # conversion must never schedule a hidden retry next turn.
@@ -565,10 +621,18 @@ class Controller:
             self.emit(dict(event="released", **self.last_release))
         if self.suspended:
             for task in self.queue:
-                task.stage="已暂停 · "+("恢复时从头重试" if task.resumed and not task.cursor else "等待继续")
+                task.stage=("已暂停，已在本机保存进度" if task.record and not task.record.warned
+                            else "已暂停 · "+("恢复时从头重试" if task.resumed and not task.cursor else "等待继续"))
             return
         if self.paused:
             return
+        # Stability belongs to the resident model, not the length of a single
+        # answer. A series of short turns must not leave it downgraded forever.
+        warm_level=(getattr(engine,"precision",None) or {}).get("level",0)
+        if warm_level and pressure=="normal" and available is not None and available>3000*MIB:
+            self.relaxed_since=self.relaxed_since or now
+        else:
+            self.relaxed_since=0
         for kind, job in self.busy.items():
             if pressure == "critical" or (job.background and pressure == "warning"):
                 job.interrupted = False
@@ -593,11 +657,11 @@ class Controller:
                     policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
             other=self.busy.get(task.kind)
-            if (task.interactive and other and other.background and other.kind=="chat"
+            if (not task.background and other and other.background and not task.waits_for
                     and not other.yield_requested.is_set() and not other.cancel.is_set()):
-                other.interrupted=pressure=="normal"
+                other.interrupted=other.kind=="chat" and task.interactive and pressure=="normal"
                 other.yield_requested.set()
-                other.stage="正在为语音对话保存进度"
+                other.stage="正在为语音对话保存进度" if task.interactive else "正在为前台任务保存进度"
             if task.waits_for:
                 if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
                     continue
@@ -613,10 +677,17 @@ class Controller:
             timeout = self.wait_seconds * (10 if task.resumed or task.advancing or task.automatic_copy else 1)
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
+                if task.record and (task.resumed or task.cursor):
+                    task.record.retry_later()
                 task.discard()
                 self._send(task, "failed", reason="queue_timeout", message="排队超时 · " + task.stage)
                 continue
             speech = task.checkpoint if task.kind == "tts" and task.resumed else None
+            if task.background and pressure in ("warning","critical"):
+                if speech is not None:
+                    speech.may_resume(now, False)
+                task.stage = "等待内存恢复"
+                continue
             if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
                 if speech is not None:
@@ -646,7 +717,8 @@ class Controller:
                             cap=self.cap, available=room,timings=self.timings,
                             pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
                             warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),
-                            warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
+                            warm_level=warm_level,
+                            restore_warm=bool(self.relaxed_since and now-self.relaxed_since>=RESTORE_DELAY),
                             footprints={k: v or 0 for k, v in footprints.items()})
             if speech is not None:
                 ready = speech.may_resume(now, decision.action == "run")
@@ -673,6 +745,8 @@ class Controller:
                 continue
             self.queue.remove(task)
             if decision.action == "reject":
+                if task.record and (task.resumed or task.cursor):
+                    task.record.retry_later()
                 task.discard()
                 self._send(task, "failed", message=decision.reason)
                 continue
@@ -689,18 +763,26 @@ class Controller:
             task.pressure_since = 0
             if task.kind == "chat":
                 task.args["model"] = decision.model
-                task.adaptive = (task.adaptive and (decision.model in DENSE or decision.model == ELASTIC_ID)
+                row=self.engines.models[decision.model]
+                task.planes=bool(row.get("planes"))
+                task.adaptive = (task.adaptive and supports_layers(row)
                                  and task.precision_modes.get(decision.model, "auto") == "auto"
                                  and (not task.bits or task.bits == self.engines.models[decision.model]["bits"]))
-                if decision.model == "qwen3-06-4bit" and not task.deep:
-                    task.adaptive = False
+                task.calibration={}
+                if task.adaptive and not task.planes and self.bank and hasattr(self.bank,"root"):
+                    headroom = max(0,min(self.cap,available or 0)-decision.amount)
+                    task.calibration=dict(key=identity(row,self.machine.chip),
+                                          directory=str(self.bank.root.parent/"calibration"),
+                                          headroom=headroom if pressure=="normal" else 0)
                 task.target = decision.level
-                task.relaxed_since = 0
+                task.relaxed_since = self.relaxed_since if decision.level else 0
             task.choice = decision.reason
             task.interrupted=False
             task.kept_worker=False
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
+            if task.record:
+                task.record.flush(task,force=True)
             self.busy[task.kind] = task
             self.condition.notify_all()
             if task.advancing:
@@ -726,7 +808,7 @@ class Controller:
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"], state["warmVoice"],
                            state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"],
-                           state["suspended"],state["conserve"],state["followPrecision"],state["receipt"],state["routes"])
+                           state["suspended"],state["keepTasks"],state["conserve"],state["followPrecision"],state["receipt"],state["routes"])
                     interval = .35 if self.busy.keys() - {"chat"} else (
                         1 if self.busy or state["warm"] or state["warmVoice"] else 3)
                     if key != previous or now - sent >= interval:

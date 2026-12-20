@@ -1,4 +1,4 @@
-"""Compare matched counts of 9B MLP layers on text excluded from calibration."""
+"""Compare matched counts of compatible MLP layers on text excluded from calibration."""
 import argparse
 from pathlib import Path
 import json
@@ -9,18 +9,29 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from precision_eval import BASE, TEXT, mx, load
 from micarun.catalog import read_catalog, valid
-from micarun.elastic import Dense, NINE, switch, protected_order
+from micarun.elastic import Dense, switch, protected_order
+from micarun.calibration import calibrate
 from micarun.machine import Mac, MIB
 
 
 def compare(folder):
     host=Mac()
-    row=read_catalog(BASE/"resources/catalog.json")[folder.name]
-    assert row["id"]==NINE and valid(row,folder)
+    row=read_catalog(BASE/"resources/catalog.json").get(folder.name)
+    if row:
+        assert row["kind"]=="chat" and valid(row,folder)
+    else:
+        from micarun.imported import supported,describe
+        from micarun.precision import hash_file
+        import threading
+        files=[hash_file(f,threading.Event()) for f in sorted(folder.iterdir()) if supported(f.name)]
+        row=describe(folder,files)
     assert host.pressure()=="normal" and host.available()>row["estimateMiB"]*MIB
     mx.set_cache_limit(64*MIB)
     model,tok=load(folder,tokenizer_config={"local_files_only":True},trust_remote_code=False)
     adapter=Dense(model,folder)
+    note=calibrate(adapter,tok)
+    if not note["counts"][1]:
+        raise RuntimeError("No safe reduced tier to compare")
     original=adapter.order
     texts={lang:[tok.encode(t,add_special_tokens=False) for t in rows] for lang,rows in TEXT.items()}
     reference={}
@@ -44,7 +55,8 @@ def compare(folder):
         return result
 
     report=dict(chip=host.chip,model=folder.name,baseline=measure(),comparisons={})
-    for label,ranking in (("middle",protected_order(len(model.layers))),("calibrated",original)):
+    middle=[i for i in protected_order(len(model.layers)) if i in adapter.blocks]
+    for label,ranking in (("middle",middle),("calibrated",original)):
         adapter.order=ranking
         comparisons=[]
         for level in (1,2):

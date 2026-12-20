@@ -97,12 +97,21 @@ class Precision(unittest.TestCase):
 
     def test_warm_dense_accounts_for_precision_exactly_once(self):
         key = "qwen3-4b-instruct"
-        opts = dict(models=MODELS,installed=list(MODELS),preference="balanced",
+        measured={**MODELS,key:dict(MODELS[key],layerSavings=[0,53,160])}
+        opts = dict(models=measured,installed=list(MODELS),preference="balanced",
                     cap=8*GIB,available=4*GIB,pressure="normal",busy={},
                     warm=key, warm_level=2, footprints={"chat":2460*MIB})
         a=Task("a","chat",{"model":"auto"},adaptive=True,deep=True)
         start = MODELS[key]["estimateMiB"]*MIB
         self.assertEqual(plan(a,**opts).amount, start-160*MIB)
+        self.assertEqual(plan(a,**opts,restore_warm=True).amount,start)
+        pressured=dict(opts,pressure="warning")
+        # Global Auto may pick an entirely different, smaller model. Only
+        # per-model Auto is required to reuse the current low-bit tier here.
+        self.assertEqual(plan(a,**pressured,restore_warm=True).action,"evict")
+        pinned=Task("b","chat",{"model":key},adaptive=True,deep=True)
+        retained=plan(pinned,**pressured,restore_warm=True)
+        self.assertEqual((retained.action,retained.level,retained.amount),("run",2,start-160*MIB))
         a.deep=False
         self.assertEqual(plan(a,**opts).amount, start-53*MIB)
         a.adaptive=False

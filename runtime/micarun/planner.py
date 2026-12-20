@@ -7,8 +7,8 @@ import time
 from .machine import MIB, GIB
 from .selection import select
 from .engines import RunError
-from .elastic import ELASTIC_ID, NINE
-from .precision import WHISPER, reservation
+from .capabilities import speech_file
+from .precision import WHISPER, reservation, estimate
 from .motion_spec import charges, label, stage, validate_motion
 from .routing import SYSTEM, VOX, FISH, VOICES, LANGUAGES, VISION, VISION_V2, SPEAKERS, QWEN_TTS
 
@@ -150,6 +150,7 @@ class Task:
     final_bits: int = 0
     precision_modes: dict = field(default_factory=dict)
     variants: dict = field(default_factory=dict)
+    manual_copies: set = field(default_factory=set)
     bits: int = 0
     percent: int = 0
     fixed_tail: bool = False
@@ -162,6 +163,12 @@ class Task:
     interactive: bool = False
     interrupted: bool = False
     kept_worker: bool = False
+    planes: bool = False
+    swap_bytes: int = 0
+    restore_bytes: int = 0
+    calibration: dict = field(default_factory=dict)
+    record: object = None
+    progress: dict = field(default_factory=dict)
 
     def discard(self):
         if self.checkpoint is not None:
@@ -170,6 +177,13 @@ class Task:
             except OSError:
                 pass  # App-level temporary directory remains the final owner.
             self.checkpoint = None
+
+        if self.record:
+            try:
+                self.record.discard()
+            except (OSError,ValueError):
+                pass
+            self.record=None
 
     def rank(self, now):
         # Interactive voice > chat > batch, with finite promotion for older work.
@@ -182,7 +196,8 @@ class Task:
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
                 "adaptive": self.adaptive, "finalBits": self.final_bits,
                 "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent,
-                "nextBits": self.next_bits}
+                "canBackground": self.sink is None and not self.interactive and not self.background,
+                "nextBits": self.next_bits,"recoverable":bool(self.record and not self.record.warned)}
         if self.kind == "tts":
             info.update(lightweight=self.args.get("lightweight",False),
                         audioSeconds=getattr(self.checkpoint,"seconds",0))
@@ -206,21 +221,12 @@ def budget(total):
     return max(1 * GIB, min(total*2//3, total-max(3*GIB, total//4)))
 
 
-# Conservative savings per tier for these *exact* signed-off weight layouts.
-# Rounded down from the MLX byte deltas. A resident process can still cost
-# more, so arbitration always takes the greater of its charge and footprint.
-SAVINGS_MIB = {
-    ELASTIC_ID: (0, 650, 1300),
-    NINE: (0, 576, 1728),
-    "qwen3-4b-instruct": (0, 53, 160),
-    "qwen3-06-4bit": (0, 4, 9),
-    "qwen3-06-8bit": (0, 36, 63),
-}
-
-
+# Before a calibrated observation assume zero savings. The controller also
+# charges any higher measured process footprint, including allocator overhead.
 def chat_charge(models, key, level):
-    saving = SAVINGS_MIB.get(key, (0, 0, 0))[level]
-    return (models[key]["estimateMiB"] - saving) * MIB
+    row=models[key]
+    saving=row.get("layerSavings",(0,0,0))[level]
+    return max(1, row["estimateMiB"]-saving)*MIB
 
 
 def profiles(job, model, pressure):
@@ -236,7 +242,7 @@ def profiles(job, model, pressure):
     # interruption later must not promote it back to its original size.
     if job.next_bits or job.reloads:
         return [job.next_bits or job.bits]
-    cached = sorted((b for k,b in job.variants if k == key),reverse=True)
+    cached = sorted((b for k,b in job.variants if k==key and (k,b) not in job.manual_copies),reverse=True)
     if pressure != "warning":
         return [source,*cached]
     if job.deep:
@@ -269,7 +275,7 @@ def lighter_copy(job, row, pressure, free, level, now):
             return 0
     # A full change costs a cold start and a replay of the committed IDs.
     # Ignore small savings and avoid promoting a 3-bit copy in balanced mode.
-    options = sorted((b for k,b in job.variants if k == name and b < job.bits
+    options = sorted((b for k,b in job.variants if k == name and b < job.bits and (k,b) not in job.manual_copies
                       and (b >= 4 or job.deep)),reverse=not job.deep)
     for bits in options:
         if variant_cost(job,row,bits) + 64*MIB <= job.charge:
@@ -278,7 +284,7 @@ def lighter_copy(job, row, pressure, free, level, now):
 
 
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None, timings=None):
+         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None, timings=None, restore_warm=False):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
@@ -299,7 +305,17 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             return Decision("reject","请先安装源权重。")
         if pressure != "normal" or available is None:
             return Decision("wait","等待系统内存恢复")
-        cost = (384 if job.args["model"] == WHISPER else 768)*MIB
+        row=models[job.args["model"]]
+        if speech_file(row):
+            cost=384*MIB
+        else:
+            # Conversion itself streams blocks. The subsequent offline check
+            # loads the candidate and, when affordable, the source in turn.
+            cost=max(768*MIB,estimate(row,job.args["bits"])+1024*MIB)
+            # Never let a restart drop the source comparison after the
+            # first layout failed. Wait until the paired test fits again.
+            if job.progress.get("refine") or row["bytes"]+1024*MIB<=room:
+                cost=max(cost,row["bytes"]+1024*MIB)
         if cost > cap:
             return Decision("reject","本机内存预算过低，无法量化。")
         if cost <= room:
@@ -310,13 +326,13 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
 
     if job.kind == "generate":
         model = job.args["model"]
-        if model not in installed:
+        if job.cursor < 5 and model not in installed:
             return Decision("reject", "请先在模型库下载完整的视频生成模型。")
         if pressure == "warning":
             return Decision("wait", "内存紧张，等待恢复")
         amounts = charges(job.args["profile"], model)
         reserve = asr_reserve
-        if max(amounts) + reserve > cap:
+        if max(amounts[stage(job.cursor):]) + reserve > cap:
             return Decision("reject", "预算不足以完成该规格的视频，请选择更小的画面。")
         amount = amounts[stage(job.cursor)]
         desired = amount + (0 if "asr" in busy else reserve)
@@ -394,13 +410,15 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             reuse = warm==key and (not warm_bits or warm_bits==bits)
             # Keep the warm adaptive tier until sufficient headroom persists.
             level = warm_level if auto and reuse else 0
-            if key in (DEFAULT_MODEL, "qwen3-06-4bit") and not job.deep:
-                level=0
-            elif key!=ELASTIC_ID and not job.deep:
+            if not row.get("planes") and not job.deep:
                 level=min(level,1)
-            if key==ELASTIC_ID and not auto:
+            if row.get("planes") and not auto:
                 level={"light":1,"compact":2}.get(mode,0)
-            last = 2 if key == ELASTIC_ID and auto else level
+            last = 2 if row.get("planes") and auto else level
+            if level and auto and reuse and pressure=="normal" and restore_warm:
+                # Test the original charge independently. If the app budget
+                # cannot fit it, the resident level is still admissible.
+                yield bits,0,chat_charge(models,key,0),reuse
             for tier in range(level,last+1):
                 cost=chat_charge(models,key,tier) if native else variant_cost(job,row,bits)
                 yield bits,tier,cost,reuse

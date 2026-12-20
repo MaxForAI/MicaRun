@@ -9,9 +9,23 @@ private final class PopupMonitor: NSObject {
     private var began: Date?
     private(set) var duration: TimeInterval = 0
     private(set) var closedByTest = false
+    var trace: [String] = []
+    private(set) var inactiveKeyLoss = false
+    weak var window: NSWindow?
+    @objc private func record(_ note: Notification) {
+        guard let began else { return }
+        if !closedByTest && note.name == NSWindow.didResignKeyNotification && !NSApp.isActive {
+            inactiveKeyLoss=true
+        }
+        trace.append("\(Int(-began.timeIntervalSinceNow*1000))ms \(note.name.rawValue) active=\(NSApp.isActive) key=\(window?.isKeyWindow == true) event=\(NSApp.currentEvent?.type.rawValue ?? 0)")
+    }
     override init() {
         super.init()
         let center = NotificationCenter.default
+        for name in [NSApplication.didResignActiveNotification,NSApplication.didBecomeActiveNotification,
+                     NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification] {
+            center.addObserver(self,selector:#selector(record),name:name,object:nil)
+        }
         center.addObserver(self, selector: #selector(opened), name: NSMenu.didBeginTrackingNotification, object: nil)
         center.addObserver(self, selector: #selector(closed), name: NSMenu.didEndTrackingNotification, object: nil)
     }
@@ -19,9 +33,11 @@ private final class PopupMonitor: NSObject {
         guard menu == nil, let popup = note.object as? NSMenu else { return }
         began = Date()
         menu = popup
+        record(note)
     }
     @objc private func closed(_ note: Notification) {
         guard let popup = note.object as? NSMenu, popup === menu, let began else { return }
+        record(note)
         duration = Date().timeIntervalSince(began)
         menu = nil
     }
@@ -32,7 +48,7 @@ private final class PopupMonitor: NSObject {
 }
 
 extension UICheck {
-    private func checkMenu(_ id: String, seconds: Double, change: String = "") async throws {
+    private func checkMenu(_ id: String, seconds: Double, change: String = "", retry: Int = 0) async throws {
         try await perform("""
             window.picker=$('\(id)');picker.scrollIntoView({block:'center'});
             window.originalChoice=picker.value;
@@ -41,10 +57,23 @@ extension UICheck {
         guard let position=raw as? [CGFloat], let window=view.window else { throw CocoaError(.coderInvalidValue) }
         let point=view.convert(NSPoint(x:position[0],y:position[1]),to:nil)
         let monitor=PopupMonitor()
+        monitor.window=window
         let timer=Timer(timeInterval:seconds,target:monitor,selector:#selector(PopupMonitor.finish),userInfo:nil,repeats:false)
         RunLoop.main.add(timer,forMode:.common)
         defer { timer.invalidate() }
         _=try await js("""
+            window.traceMenu=[];window.pickerDisturbed=false;
+            const begin=performance.now(),snapshot=()=>[Math.round(performance.now()-begin),menuOpen(),
+              picker.isConnected,picker.disabled,document.activeElement?.id,document.hasFocus(),pagePending,pendingSpeech.length];
+            window.watchMenu=new MutationObserver(rows=>{
+                if(menuOpen())pickerDisturbed=true;
+                traceMenu.push(['picker changed',rows.length,...snapshot()]);
+            });
+            watchMenu.observe(picker,{attributes:true,childList:true,subtree:true});
+            window.monitorMenu=setInterval(()=>{
+                const row=snapshot();
+                if(!traceMenu.length||traceMenu.at(-1).slice(-7).join()!==row.slice(-7).join())traceMenu.push(row);
+            },35);
             for(let n=0;n<8;n++)setTimeout(()=>post('status'),150+70*n);
             setTimeout(()=>{\(change)},320)
             """)
@@ -56,10 +85,24 @@ extension UICheck {
         }
         try await sleep(Int(seconds*1000)+480)
         print("Native menu",id,"duration",monitor.duration,"dismissed by test",monitor.closedByTest)
+        let trace=try await js("clearInterval(monitorMenu);watchMenu.disconnect();return JSON.stringify(traceMenu.slice(0,12))")
         guard monitor.closedByTest && monitor.duration>seconds-0.35 else {
+            print("Tracking events",monitor.trace.prefix(15),"DOM",trace)
+            // A background AppKit menu can lose its key window to an
+            // unrelated desktop interaction. Count no partial trials. Retry
+            // only when the same picker stayed mounted and unchanged and
+            // AppKit recorded a genuine inactive-window focus loss.
+            let untouched=try await js("return !pickerDisturbed && picker.isConnected && !picker.disabled && picker.value===originalChoice")
+            if !monitor.closedByTest && monitor.inactiveKeyLoss && untouched=="true" && retry<3 {
+                print("Inconclusive inactive-window trial, repeating",id,retry+1)
+                try await expect("!pagePending && !menuOpen() && !pendingSpeech.length")
+                if id=="model" { try await perform("setDraft('')") }
+                try await checkMenu(id,seconds:seconds,change:change,retry:retry+1)
+                return
+            }
             throw NSError(domain:"Input",code:1,userInfo:[NSLocalizedDescriptionKey:"Popup closed early: \(id)"])
         }
-        try await expect("!pagePending && !menuOpen() && $('\(id)')?.value===originalChoice")
+        try await expect("!pickerDisturbed && !pagePending && !menuOpen() && $('\(id)')?.value===originalChoice")
         if change.isEmpty { try await expect("picker===$('\(id)')") }
     }
 

@@ -264,6 +264,7 @@
   },
   {
     "id": "whisper-base",
+    "precisionBytes": {"5":55295433,"8":81768585},
     "title": "Whisper Base",
     "kind": "asr",
     "bits": 16,
@@ -479,6 +480,7 @@
   },
   {
     "id": "fastmetal-1-3b-qad",
+    "tailPrecision": true,
     "title": "FastMetal 1.3B QAD",
     "kind": "generate",
     "bits": 8,

@@ -95,7 +95,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Keep long checks behind other windows. Input tests address the
         // QA web view directly and never send keyboard events to the desktop.
-        let tests=["MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        let tests=["MICARUN_TEST_RECOVERY","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
         if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
@@ -144,7 +144,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         media.stopPlaying()
-        bridge.send(["op":"pause"])
+        bridge.send(["op":"suspend"])
         let alert = NSAlert()
         alert.messageText = L("界面意外关闭，任务已暂停。请重新打开 MicaRun。")
         alert.runModal()
@@ -189,7 +189,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "cancel":
             media.live?.cancel(id)
             bridge.send(msg)
-        case "suspend","background","releaseIdle":
+        case "suspend","background","releaseIdle","restoreTask","discardTask":
             bridge.send(msg)
         case "status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
             bridge.send(msg)
@@ -200,6 +200,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "pick": media.filePanel(in:window, id:id)
         case "importBank":
             selectBankSource(tokenizer: false, precision: msg["precision"] as? Message)
+        case "importMLX":
+            selectModelSource(model: "", precision: nil)
         case "importModel":
             if let model = msg["model"] as? String {
                 selectModelSource(model: model, precision: msg["precision"] as? Message)
@@ -264,6 +266,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private func selectModelSource(model: String, precision: Message?) {
         #if UI_CHECKS
         let env = ProcessInfo.processInfo.environment
+        if model.isEmpty, let folder = env["MICARUN_TEST_MLX_FOLDER"] {
+            bridge.send(["op":"importMLX","folder":folder])
+            return
+        }
         let folder = model == "qwen35-9b-8bit" ? env["MICARUN_TEST_NINE"] : env["MICARUN_TEST_IMPORT"]
         if let folder, URL(fileURLWithPath:folder).lastPathComponent == model {
             var request: Message = ["op":"importModel","model":model,"folder":folder]
@@ -277,11 +283,15 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = L("选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。")
+        panel.message = model.isEmpty ? L("选择可信的 MLX 对话模型文件夹。只导入权重、配置和分词器，不运行外部代码。") : L("选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。")
         panel.prompt = L("验证并导入")
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let folder = panel.url else {
                 self?.deliver(["event":"modelPickerCancelled"])
+                return
+            }
+            if model.isEmpty {
+                self.bridge.send(["op":"importMLX", "folder":folder.path])
                 return
             }
             var request: Message = ["op":"importModel","model":model,"folder":folder.path]

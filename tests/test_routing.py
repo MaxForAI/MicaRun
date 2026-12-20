@@ -263,7 +263,7 @@ class ModelBudget(unittest.TestCase):
         self.assertEqual(modes(MODELS[FASTWAN]),("16",))
         self.assertEqual(modes(MODELS[VOX]),("4",))
         self.assertEqual(modes(MODELS[FISH]),("8",))
-        self.assertEqual(targets(MODELS[TINY]),())
+        self.assertEqual(targets(MODELS[TINY]),(8,5))
         self.assertEqual(targets(MODELS[WHISPER]),(8,5))
         with self.assertRaises(RunError):
             validate("generate",dict(model=FASTWAN, prompt="clip",adaptive=True))

@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT))
 from micarun import VERSION
 from micarun.api_server import API, DEFAULT_PORT
 from micarun.catalog import read_catalog
+from micarun.capabilities import inspect_installed
+from micarun.imported import discover as local_models
 from micarun.controller import Controller
 from micarun.engines import Engines, RunError
 from micarun.machine import Mac
@@ -21,6 +23,7 @@ from micarun.p14 import descriptor
 from micarun.profile import Profile
 from micarun.voices import Voices
 from micarun.selection import Timings
+from micarun.recovery import Recovery
 from micarun.routing import SYSTEM_MODELS, DEFAULTS
 
 lock = threading.Lock()
@@ -60,7 +63,9 @@ def main():
     registry = read_catalog(ROOT / "catalog.json")
     bank = descriptor()
     registry[bank["id"]] = bank
+    local_models(data,registry)
     paths = {i: ((ROOT if row["bundled"] else data) / "models" / i) for i, row in registry.items()}
+    inspect_installed(registry,paths)
     with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
         engines = Engines(ROOT, Path(tmp), registry, paths)
         engines.bank = PrecisionBank(data, registry)
@@ -68,6 +73,7 @@ def main():
             control = Controller(Mac(), engines, emit, settings=config(data))
         except RunError:
             control = Controller(Mac(), engines, emit)
+        control.recovery=Recovery(data,registry,emit,args.temp)
         store = Store(control)
         control.timings = Timings(data,control.machine,registry)
         control.voices = Voices(data, ROOT/"bin/voice-worker")
@@ -82,8 +88,9 @@ def main():
                                   digest=file.get("sha256") or file.get("gitBlob"),
                                   repo=file.get("repository",row["repository"]),
                                   rev=file.get("revision",row["revision"]))
-                             for file in row.get("files",[]) if not row.get("localOnly")])
+                             for file in row.get("files",[]) if not row.get("localOnly") and not row.get("imported")])
                 for row in registry.values()]})
+            control.recovery.publish()
             control.voices.refresh()
             emit(control.voices.snapshot())
             for line in sys.stdin:
@@ -94,7 +101,10 @@ def main():
                         raise RunError("控制消息格式错误。")
                     op, task_id = msg.get("op"), msg.get("id")
                     if op == "submit":
-                        control.submit(task_id, msg.get("kind"), msg.get("args"), msg.get("background"))
+                        control.submit(task_id, msg.get("kind"), msg.get("args"), msg.get("background"),
+                                       persist=msg.get("persist",True) is True)
+                    elif op in ("restoreTask","discardTask"):
+                        control.recovery.handle(control,msg.get("key"),op=="discardTask")
                     elif op == "cancel":
                         control.cancel(task_id)
                     elif op == "voices":
@@ -118,6 +128,8 @@ def main():
                             store.stop(keep=True)
                     elif op == "download":
                         store.start(msg.get("model"), intent=msg.get("precision"))
+                    elif op == "importMLX":
+                        store.import_mlx(msg.get("folder"))
                     elif op == "importModel":
                         store.start(msg.get("model"), sources={"model":msg.get("folder")}, intent=msg.get("precision"))
                     elif op == "importBank":
@@ -134,6 +146,7 @@ def main():
                         control.remove_precision(msg.get("model"), msg.get("bits"))
                     elif op == "removeModel":
                         store.remove(msg.get("model"))
+                        save(data,control.settings({}))
                     elif op == "api":
                         emit(api.switch(msg.get("enabled"), msg.get("port", DEFAULT_PORT)))
                     elif op == "rotateKey":
@@ -152,6 +165,7 @@ def main():
                         emit({"event": "state", **control.snapshot()})
                         emit(control.voices.snapshot())
                         emit(store.describe())
+                        control.recovery.publish()
                         emit(api.status())
                     elif op == "pressure":
                         if msg.get("level") in ("normal", "warning", "critical"):
@@ -166,6 +180,7 @@ def main():
                     emit({"event": "failed" if task_id else "error", "id": task_id,
                           "message": str(e) if isinstance(e, RunError) else "无法完成本次操作。"})
         finally:
+            control.suspend()
             api.close()
             store.stop(closing=True)
             control.close()

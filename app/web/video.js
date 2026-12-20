@@ -64,7 +64,7 @@ function videoView(){
     '</label><label><input type="checkbox" id="audioTrack" '+(v.audio?"checked":"")+' '+(busy?"disabled":"")+
     ("> "+L("转写音轨")+"</label><div class=\"spacer\"></div>")+
     (busy?button("stopMovie",L("停止分析"),"stop","control"):
-     button("runMovie",t?L("重新分析"):L("开始分析"),"play","primary",state.paused||!ready||v.audio&&!usable(current("videoAsr"))?"disabled":""))+'</div></div>';
+     button("runMovie",t?L("重新分析"):L("开始分析"),"play","primary",!v.file.id||state.paused||!ready||v.audio&&!usable(current("videoAsr"))?"disabled":""))+'</div></div>';
   const status='<div class="movieStatus"><div id="movieStatus" role="status">'+esc(movieNote())+
     '</div><div id="movieTrack" class="track"><i id="movieProgress"></i></div></div>';
   const tools='<div class="row movieTools"><div class="segments">'+
@@ -161,7 +161,7 @@ function movieToChat(){
 const videoActions={
   pickMovie:()=>post("pickVideo",{id:key()}),
   runMovie:()=>{
-    if(!film.file||movieBusy()||film.audio&&!usable(current("videoAsr")))return;
+    if(!film.file?.id||movieBusy()||film.audio&&!usable(current("videoAsr")))return;
     const previous=film.task;
     if(previous)previous.frames=[];
     film.voice=null;film.tab="frames";film.query="";

@@ -28,7 +28,8 @@ import queue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from micarun.language import final_segment
-from micarun.elastic import DENSE, ELASTIC_ID, Dense, switch
+from micarun.elastic import switch
+from micarun.calibration import configure
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
@@ -136,14 +137,13 @@ def main():
     mx.set_cache_limit(64 * 1024**2)
     folder = Path(sys.argv[1])
     adapter = None
-    if folder.name == ELASTIC_ID:
+    if len(sys.argv)>5 and sys.argv[5]=="planes":
         from micarun.experts import load_p14
         model, tokenizer, adapter = load_p14(folder,int(sys.argv[4]))
     else:
         model, tokenizer = load(folder, trust_remote_code=False,
                                 tokenizer_config={"local_files_only": True})
-        if folder.name in DENSE:
-            adapter = Dense(model, folder)
+    calibration = None
     mx.synchronize()
     emit("ready", activeBytes=mx.get_active_memory(), device=mx.device_info()["device_name"],
          initial=adapter.apply(adapter.level) if adapter and adapter.level else None)
@@ -152,6 +152,14 @@ def main():
         task = requests.get()
         if task is None:
             return
+        request = task.get("calibration")
+        if task.get("adaptive") and request:
+            if calibration is None or calibration["status"]=="deferred":
+                def tick(n,total):
+                    emit("calibrating", index=n, total=total)
+                adapter,calibration = configure(model,tokenizer,folder,request,tick)
+                mx.clear_cache()
+            emit("calibration", report=calibration)
         complete(model, tokenizer, adapter, task, int(sys.argv[2]))
 
 
@@ -161,6 +169,9 @@ if __name__ == "__main__":
     threading.Thread(target=watch_parent, args=(parent,), daemon=True).start()
     try:
         main()
+    except BrokenPipeError:
+        # The parent disappeared. Do not write another packet to its pipe.
+        os._exit(0)
     except Exception:
         if os.environ.get("MICA_DIAGNOSTICS") == "1":
             traceback.print_exc()

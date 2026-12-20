@@ -4,7 +4,8 @@ let kindTitles;
 localized(()=>{kindTitles={chat:L("对话"),tts:L("语音合成"),asr:L("语音转写"),generate:L("视频生成")};});
 let localProvider;
 localized(()=>{localProvider={vendor:L("本地导入"),desc:L("仅支持 P14 分片与匹配的分词器。"),fmt:L("P14 · 2–4 位混合")};});
-const vendorInfo=id=>providers[id]||localProvider;
+const vendorInfo=id=>providers[id]||(modelBy(id)?.imported?
+  {vendor:L("本地导入"),desc:L("由你从本机导入。首次使用 Auto 时检查可调整的层。"),fmt:"MLX · "+modelBy(id).bits+" bit"}:localProvider);
 const hf="https://huggingface.co/";
 function remaining(m){
   if(usable(m.id)||m.localOnly)return 0;
@@ -92,7 +93,7 @@ function repoButton(url,title){
   return button("modelLink",esc(title),"","flat link",`data-ref="${esc(url.slice(hf.length))}" aria-label="${L("在浏览器打开")}${esc(title)}"`);
 }
 function repoLinks(m,p=vendorInfo(m.id)){
-  if(m.localOnly)return "";
+  if(m.localOnly||m.imported)return "";
   const target=p.link||hf+m.repository+(m.kind==="asr"&&m.assets?.length===1?
     "/blob/"+m.revision+"/"+m.assets[0].name:"/tree/"+m.revision);
   return `<div class="repoLinks">${repoButton(p.source,L("原作者主页"))}${repoButton(target,L("固定版本文件 ↗"))}</div>`;
@@ -104,7 +105,7 @@ function providerDialog(id){
   const status=have?L("本机可用"):m?.localOnly?L("本地导入"):m?.bundled?L("内置文件缺失"):m?L("应用内安装"):L("仅提供来源链接");
   const action=have?button("useProvider",L("使用"),"","primary",`data-id="${id}"`):
     !m||m.bundled?"":button("startProvider",m.localOnly?L("导入…"):L("安装…"),"","primary",`data-id="${id}" ${state.paused||storeState.transfer?"disabled":""}`);
-  const assets=m?.assets||[];
+  const assets=m?.imported?[]:m?.assets||[];
   const files=assets.length?`<details class="assetList"><summary>${L("所需文件 ·")} ${assets.length} ${L("项")}</summary>
     ${assets.map(f=>`<div>${repoButton(hf+f.repo+"/blob/"+f.rev+"/"+f.name,f.name)} <small>${mb(f.bytes)}</small></div>`).join("")}</details>`:"";
   modal(`<div class="dialogHeading">${modelTile(m?.kind||p.kind)}<div><small>${p.vendor} · ${status}</small><h3>${esc(title)}</h3></div></div>

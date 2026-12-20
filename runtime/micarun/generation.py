@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
+from .recovery import workspace
 import time
 
 from .catalog import Cancelled, valid
@@ -14,8 +14,8 @@ from .motion_spec import FPS, PROFILES, label, stage
 
 
 class Checkpoint:
-    def __init__(self, temp):
-        self.owner = tempfile.TemporaryDirectory(prefix="motion-", dir=temp)
+    def __init__(self, temp, task=None):
+        self.owner = workspace(task,temp,"motion-")
         self.path = Path(self.owner.name)
         self.peaks = [0,0,0]
         self.hashes = {}
@@ -54,6 +54,8 @@ def packet(task, phase, data, emit):
         if next_id < 5:
             cp.hashes[next_id] = data["digest"]
         cp.peaks[phase] = max(cp.peaks[phase], data["peak"])
+        if task.record:
+            task.record.seal(file.name)
         task.cursor = next_id
         emit("stage", label=label(task.cursor), cursor=task.cursor, saved=True, peak=data["peak"])
     else:
@@ -95,9 +97,10 @@ def calculate(engines, task, emit, phase):
 
 def run_motion(engines, task, emit):
     if task.checkpoint is None:
-        task.checkpoint = Checkpoint(engines.temp)
+        task.checkpoint = Checkpoint(engines.temp,task)
         task.work_started = time.monotonic()
     cp = task.checkpoint
+    task.work_started = task.work_started or time.monotonic()
     folder = cp.path
     width, height, frames, _, _ = PROFILES[task.args["profile"]]
     phase = stage(task.cursor)

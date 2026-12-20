@@ -22,7 +22,7 @@ function pause(){
     <div class="memoryChoices">
       ${button("idleOnly",L("只释放闲置模型"),"minus","control")}<small>${L("保持接单，继续正在进行的任务。")}</small>
       ${button("holdQueue",L("暂停并保留进度"),"pause","control",busy?"disabled":"")}
-      <small>${busy?L("请先结束录音。"):L("仅本次会话有效。转写、系统语音和量化可能重跑。下载可单独继续。")}</small>
+      <small>${busy?L("请先结束录音。"):L("按最近保存点继续。在运行状态中可查看哪些任务支持重启后恢复。")}</small>
       ${button("askStop",L("停止任务并释放"),"stop","flat danger")}<small>${L("取消本次任务、录音和进行中的下载，停止接单。")}</small>
     </div>${dialogEnd("",L("关闭"))}`);
 }

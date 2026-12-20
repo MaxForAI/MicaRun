@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 import json
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from test_core import MODELS, Machine, Simulation, SimulatedController
 from micarun.machine import GIB
@@ -54,6 +55,21 @@ class Hardware(unittest.TestCase):
                 self.assertFalse(Profile(c,folder).sample)
                 Path(p.path).write_text("[]")
                 self.assertFalse(Profile(c,folder).sample)
+            finally:
+                c.close()
+
+    def test_pending_recovery_prevents_automatic_launch_probe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c=SimulatedController(Machine(),Simulation(),lambda e:None)
+            try:
+                c.recovery=SimpleNamespace(pending={"task":{}})
+                with patch.object(c,"submit") as submit:
+                    probe=Profile(c,folder)
+                    probe.start()
+                    submit.assert_not_called()
+                    self.assertFalse(probe.current)
+                    probe.start(force=True)
+                    submit.assert_called_once()
             finally:
                 c.close()
 

@@ -29,7 +29,7 @@ def check_closed(port):
         assert sock.connect_ex((HOST, port)) != 0, "API still listening"
 
 
-def test(root, home):
+def test(root, home, fixture=None):
     b = Bridge(root/"python/bin/python3.13", root, home)
     try:
         b.send("status")
@@ -132,6 +132,29 @@ def test(root, home):
         assert first and first[:4] != b"RIFF" and len(rest)>24000
         assert len(first+rest)%2 == 0 and any(first+rest)
         print("PASS native-rate PCM transfer", len(first), len(rest), flush=True)
+        if fixture:
+            b.send("importMLX",folder=str(fixture.resolve()))
+            entry=b.wait(lambda e:e["event"]=="store" and "result" in e)
+            assert entry["result"]=="installed"
+            name=entry["name"]
+            assert name in {m["id"] for m in req()["data"]}
+            assert name in json.dumps(req("/v1/openapi.json"))
+            b.submit("prepare","quantize",model=name,bits=8)
+            b.done("prepare")
+            for mode,bits in (("desktop",8),("source",16)):
+                probe=dict(chat,model=name,precision=mode,max_tokens=32,
+                           messages=[{"role":"user","content":"Say hello."}])
+                response=req(CHAT,probe,raw=True)
+                assert response.status==200 and response.getheader("X-MicaRun-Initial-Bits")==str(bits)
+                body=json.loads(response.read())
+                assert body["model"]==name and body["choices"][0]["message"]["content"]
+                assert not list((home/"support/unfinished").glob("*/task.json"))
+            b.send("removePrecision",model=name,bits=8)
+            b.wait(lambda e:e["event"]=="precisionRemoved")
+            b.send("removeModel",model=name)
+            b.wait(lambda e:e["event"]=="store" and e.get("result")=="removed")
+            assert name not in {m["id"] for m in req()["data"]}
+            print("PASS imported MLX pack, OpenAPI discovery, desktop 8 bit and source 16 bit",flush=True)
         long = dict(chat, stream=True, max_tokens=1800,
                     messages=[{"role":"user","content":"Count from 1 to 1000 one number per line."}])
         res = req(CHAT,long,raw=True)
@@ -179,6 +202,7 @@ def test(root, home):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, default=Path("dist/MicaRun.app"))
+    parser.add_argument("--floating", type=Path, help="Optional 16-bit MLX chat folder, copied to a disposable library")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="MicaRun HTTP ") as tmp:
-        test(args.app.resolve()/"Contents/Resources/engine", Path(tmp))
+        test(args.app.resolve()/"Contents/Resources/engine", Path(tmp),args.floating)

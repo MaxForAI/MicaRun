@@ -32,7 +32,7 @@ class ModelLibrary(unittest.TestCase):
         self.home = Path(home.name)
         self.events = []
         self.e = Simulation()
-        self.e.models = dict(MODELS, **{LARGE:SAMPLE})
+        self.e.models = dict(MODELS, **{LARGE:dict(SAMPLE)})
         self.e.paths = {i:self.home / "models" / i for i in MODELS}
         self.dest = self.e.paths[LARGE]
         self.c = Controller(Machine(), self.e, self.events.append)
@@ -251,6 +251,7 @@ class ModelLibrary(unittest.TestCase):
             self.s._reuse_video(row, stage, cancel)
 
     def test_deferred_import_does_not_immediately_generate_files(self):
+        self.compatible_source_fixture()
         self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
         self.s.start(LARGE,intent={"mode":"auto4"})
         self.s.thread.join(timeout=3)
@@ -260,7 +261,16 @@ class ModelLibrary(unittest.TestCase):
         self.s.remove(LARGE)
         self.assertEqual(PrecisionBank(self.home,self.e.models).selected[LARGE],"auto")
 
+    def compatible_source_fixture(self):
+        # The four-byte dummy used to exercise the install transaction has
+        # no tensors. Format rejection and real headers have separate tests.
+        from unittest.mock import patch
+        probe=patch("micarun.store.inspect")
+        probe.start()
+        self.addCleanup(probe.stop)
+
     def test_composite_install_validation_and_preparation(self):
+        self.compatible_source_fixture()
         self.c.bank=self.e.bank=PrecisionBank(self.home,self.e.models)
         for intent in ({"mode":"16"},{"mode":"auto","prepare":2},
                        {"mode":"4","prepare":3},{"mode":"auto","prepare":True}):

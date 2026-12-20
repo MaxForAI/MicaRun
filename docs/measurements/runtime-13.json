@@ -1,0 +1,1279 @@
+{
+  "version": "0.13.0-local-preview",
+  "build": 1301,
+  "environment": "Apple M3 Pro, 36 GiB, macOS 27.2.1",
+  "pressure": "warning, critical, normal injected over the desktop control channel; real local workers",
+  "artifact": {
+    "image": "MicaRun-0.13.0-local-preview-arm64.dmg",
+    "dmgBytes": 262634403,
+    "sha256": "81b4ae8eb3d123398ae18a1f999809a36cfc88a02d5ec91c4b56d7baa981ba15",
+    "appFileBytes": 629320344,
+    "models": {
+      "gemma3-270m-dwq": 190207145
+    },
+    "pythonBytes": 426900158
+  },
+  "signature": "ad-hoc",
+  "notarized": false,
+  "tests": {
+    "unit": 186,
+    "gui": {
+      "locales": 4,
+      "views": 104,
+      "restart": [
+        "save",
+        "restore",
+        "delete",
+        "import",
+        "calibrate",
+        "remove"
+      ],
+      "input": "PASS native marked text, middle insertion, Return, dictation, drafts, search and 9 pop-ups",
+      "lostFocusAttemptsExcluded": 2
+    },
+    "dmg": "PASS verified all 7961 files and symbolic links on mounted read-only preview",
+    "suites": [
+      "PASS-external13",
+      "PASS-adaptive13",
+      "PASS-caltest13",
+      "PASS-floattest13",
+      "PASS-retest13",
+      "PASS-bg13",
+      "PASS-motion13",
+      "PASS-starter",
+      "PASS-offline",
+      "PASS-api"
+    ],
+    "offline": [
+      "child process cannot open an outbound IP socket",
+      "requested models {'answer': 'gemma3-270m-dwq', 'ears': 'whisper-base', 'voice': 'macos-speech', 'movie': 'apple-vision'}",
+      "overlapping lanes 4 {\"video\": 1556888, \"asr\": 1622304, \"tts\": 196728, \"chat\": 686327056} bytes",
+      "actual 30 s idle timer, worker exited after 30.04 s"
+    ],
+    "api": [
+      "off by default, loopback, auth, bad format, no file paths or admin routes",
+      "key rotation, JSON, SSE, usage, UI and API shared the same worker",
+      "missing ASR returns 404 without downloads or new workers",
+      "native-rate PCM transfer 49152 162984",
+      "imported MLX pack, OpenAPI discovery, desktop 8 bit and source 16 bit",
+      "disconnected request cancelled and worker reaped",
+      "API shutdown dropped its queue without interrupting desktop work",
+      "pause, close port, reopen with a fresh key",
+      "EOF shut down the API and cleaned temporary files"
+    ]
+  },
+  "starter": {
+    "sample": {
+      "tps": 412.89,
+      "tokens": 30,
+      "ms": 2849,
+      "peak": 254265655
+    },
+    "results": [
+      {
+        "lang": "zh",
+        "round": 1,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 519,
+        "tps": 421.39,
+        "tokens": 10,
+        "peak": 176787600
+      },
+      {
+        "lang": "en",
+        "round": 1,
+        "text": "Hello!",
+        "ms": 13,
+        "tps": 343.54,
+        "tokens": 4,
+        "peak": 179864250
+      },
+      {
+        "lang": "ja",
+        "round": 1,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 357.49,
+        "tokens": 4,
+        "peak": 180144176
+      },
+      {
+        "lang": "ko",
+        "round": 1,
+        "text": "안녕하세요! 😊",
+        "ms": 13,
+        "tps": 348.04,
+        "tokens": 4,
+        "peak": 183301770
+      },
+      {
+        "lang": "zh",
+        "round": 2,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 13,
+        "tps": 392.81,
+        "tokens": 10,
+        "peak": 180227648
+      },
+      {
+        "lang": "en",
+        "round": 2,
+        "text": "Hello!",
+        "ms": 14,
+        "tps": 344.99,
+        "tokens": 4,
+        "peak": 178800392
+      },
+      {
+        "lang": "ja",
+        "round": 2,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 335.06,
+        "tokens": 4,
+        "peak": 176678568
+      },
+      {
+        "lang": "ko",
+        "round": 2,
+        "text": "안녕하세요! 😊",
+        "ms": 13,
+        "tps": 353.39,
+        "tokens": 4,
+        "peak": 183401098
+      },
+      {
+        "lang": "zh",
+        "round": 3,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 12,
+        "tps": 385.72,
+        "tokens": 10,
+        "peak": 181096794
+      },
+      {
+        "lang": "en",
+        "round": 3,
+        "text": "Hello!",
+        "ms": 22,
+        "tps": 352.9,
+        "tokens": 4,
+        "peak": 173482434
+      },
+      {
+        "lang": "ja",
+        "round": 3,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 324.65,
+        "tokens": 4,
+        "peak": 178235042
+      },
+      {
+        "lang": "ko",
+        "round": 3,
+        "text": "안녕하세요! 😊",
+        "ms": 12,
+        "tps": 347.03,
+        "tokens": 4,
+        "peak": 182066544
+      }
+    ],
+    "systemVoices": {
+      "en": {
+        "voice": "Samantha",
+        "seconds": 1.23
+      },
+      "zh": {
+        "voice": "Tingting",
+        "seconds": 1.378
+      },
+      "ja": {
+        "voice": "Kyoko",
+        "seconds": 2.549
+      },
+      "ko": {
+        "voice": "Yuna",
+        "seconds": 2.261
+      }
+    },
+    "medianVisibleMs": {
+      "zh": 13,
+      "en": 14,
+      "ja": 12,
+      "ko": 13
+    }
+  },
+  "smolLM2_135M_BF16": {
+    "starter": {
+      "status": "protected",
+      "checked": 14,
+      "counts": [
+        0,
+        0,
+        0
+      ],
+      "savings": [
+        0,
+        0,
+        0
+      ],
+      "quality": [
+        {
+          "kl": 0.1428772,
+          "agreement": 0.8,
+          "worstKL": 0.21989353001117706,
+          "leastAgreement": 0.7142857313156128
+        }
+      ],
+      "workspace": 5242880,
+      "elapsedMs": 458,
+      "cached": false,
+      "low": 3
+    },
+    "architecture": "llama",
+    "original": 16,
+    "copyBits": 8,
+    "unknown": {
+      "status": "calibrated",
+      "checked": 26,
+      "counts": [
+        0,
+        6,
+        17
+      ],
+      "savings": [
+        0,
+        14929920,
+        42301440
+      ],
+      "quality": [
+        {
+          "kl": 0.0015053,
+          "agreement": 0.95455,
+          "layout": "middle",
+          "compared": 3,
+          "selection": {
+            "kl": 0.0018321,
+            "agreement": 0.97143,
+            "worstKL": 0.0024942923337221146,
+            "leastAgreement": 0.8571429252624512
+          }
+        },
+        {
+          "kl": 0.0028331,
+          "agreement": 0.95455,
+          "layout": "balanced",
+          "compared": 3,
+          "selection": {
+            "kl": 0.0026043,
+            "agreement": 0.97143,
+            "worstKL": 0.0029220902360975742,
+            "leastAgreement": 0.8571429252624512
+          }
+        }
+      ],
+      "workspace": 3538944,
+      "elapsedMs": 559,
+      "cached": false,
+      "low": 8
+    },
+    "shift": [
+      {
+        "at": 3,
+        "layers": [
+          9,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27
+        ],
+        "layerCount": 30,
+        "bits": 8,
+        "baseBits": 16,
+        "scope": "mlp",
+        "level": 2,
+        "before": 270111368,
+        "after": 228332168,
+        "elapsedMs": 14
+      }
+    ],
+    "cache": true,
+    "rejectedFour": {
+      "regrouped": true,
+      "noCopy": true,
+      "originalPreserved": true
+    },
+    "packedBytes": 146454608,
+    "checks": {
+      "automatic": true,
+      "probes": 2,
+      "kl": 0.007224,
+      "agreement": 0.81818,
+      "group": 64
+    }
+  },
+  "qwen3_06B_4bit": {
+    "starter": {
+      "status": "protected",
+      "checked": 14,
+      "counts": [
+        0,
+        0,
+        0
+      ],
+      "savings": [
+        0,
+        0,
+        0
+      ],
+      "quality": [
+        {
+          "kl": 0.1428772,
+          "agreement": 0.8,
+          "worstKL": 0.21989353001117706,
+          "leastAgreement": 0.7142857313156128
+        }
+      ],
+      "workspace": 5242880,
+      "elapsedMs": 449,
+      "cached": false,
+      "low": 3
+    },
+    "architecture": "qwen3",
+    "original": 4,
+    "copyBits": 3,
+    "unknown": {
+      "status": "calibrated",
+      "checked": 24,
+      "counts": [
+        0,
+        1,
+        4
+      ],
+      "savings": [
+        0,
+        1179648,
+        4718592
+      ],
+      "quality": [
+        {
+          "kl": 0.0063582,
+          "agreement": 0.86667,
+          "layout": "sensitivity",
+          "compared": 1,
+          "selection": {
+            "kl": 0.0110392,
+            "agreement": 0.88571,
+            "worstKL": 0.015245391055941582,
+            "leastAgreement": 0.7142857313156128
+          }
+        },
+        {
+          "kl": 0.0282036,
+          "agreement": 0.8,
+          "layout": "sensitivity",
+          "compared": 1,
+          "selection": {
+            "kl": 0.0716052,
+            "agreement": 0.88571,
+            "worstKL": 0.17612673342227936,
+            "leastAgreement": 0.5714285969734192
+          }
+        }
+      ],
+      "workspace": 12582912,
+      "elapsedMs": 1244,
+      "cached": false,
+      "low": 3
+    },
+    "shift": [
+      {
+        "at": 3,
+        "layers": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "layerCount": 28,
+        "bits": 3,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 2,
+        "before": 335691784,
+        "after": 330973192,
+        "elapsedMs": 10
+      }
+    ],
+    "cache": true,
+    "packedBytes": 276882846,
+    "checks": {
+      "automatic": false,
+      "probes": 2,
+      "kl": 1.464038,
+      "agreement": 0.4,
+      "group": 64
+    }
+  },
+  "qwen3_06B_8bit": {
+    "calibration": {
+      "status": "calibrated",
+      "checked": 24,
+      "counts": [
+        0,
+        6,
+        16
+      ],
+      "savings": [
+        0,
+        28311552,
+        75497472
+      ],
+      "quality": [
+        {
+          "kl": 0.0099141,
+          "agreement": 0.93333,
+          "layout": "balanced",
+          "compared": 3,
+          "selection": {
+            "kl": 0.0168241,
+            "agreement": 0.94286,
+            "worstKL": 0.024919968098402023,
+            "leastAgreement": 0.8571429252624512
+          }
+        },
+        {
+          "kl": 0.0388966,
+          "agreement": 0.93333,
+          "layout": "balanced",
+          "compared": 3,
+          "selection": {
+            "kl": 0.0872395,
+            "agreement": 0.8,
+            "worstKL": 0.21869464218616486,
+            "leastAgreement": 0.5714285969734192
+          }
+        }
+      ],
+      "workspace": 12582912,
+      "elapsedMs": 1057,
+      "cached": false,
+      "low": 4
+    },
+    "inProcess": {
+      "tokens": 1950,
+      "streamMatches": true,
+      "transitions": [
+        {
+          "at": 3,
+          "layers": [
+            8,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "layerCount": 28,
+          "bits": 4,
+          "baseBits": 8,
+          "scope": "mlp",
+          "level": 1,
+          "before": 633683976,
+          "after": 605372424,
+          "elapsedMs": 11
+        },
+        {
+          "at": 653,
+          "layers": [],
+          "layerCount": 28,
+          "bits": 8,
+          "baseBits": 8,
+          "scope": "mlp",
+          "level": 0,
+          "before": 605372424,
+          "after": 633683976,
+          "elapsedMs": 11
+        }
+      ]
+    },
+    "copy": {
+      "check": {
+        "automatic": true,
+        "probes": 2,
+        "kl": 0.022762,
+        "agreement": 0.86667,
+        "group": 64
+      },
+      "size": 500377879
+    },
+    "reload": {
+      "transition": {
+        "model": "mlx-534fffd80854e34f185b",
+        "beforeBits": 8,
+        "afterBits": 6,
+        "cursor": 501
+      },
+      "tokens": 1950,
+      "streamMatches": true
+    },
+    "underWarning": {
+      "auto": 6,
+      "fixed": 8
+    },
+    "onDemand": {
+      "queuedOnWarning": true,
+      "ranDuringWarning": false,
+      "restoredAfterQuit": true,
+      "reusedBlocks": 46,
+      "resumedAt": 15,
+      "bytes": 388630791,
+      "selected": 4,
+      "check": {
+        "automatic": true,
+        "probes": 2,
+        "kl": 0.106451,
+        "agreement": 0.8,
+        "group": 32,
+        "initialGroup": 64,
+        "initialCheck": {
+          "automatic": false,
+          "probes": 2,
+          "kl": 0.307919,
+          "agreement": 0.73333
+        }
+      }
+    }
+  },
+  "syntheticFP": [
+    {
+      "dtype": "mlx.core.float16",
+      "counts": [
+        0,
+        4,
+        9
+      ],
+      "bytesFreed": 32735232,
+      "exactRestore": true,
+      "mismatchRejected": true,
+      "sourceBytes": 536222740,
+      "copyBytes": 284961176,
+      "projections": 127,
+      "reloaded": true
+    },
+    {
+      "dtype": "mlx.core.bfloat16",
+      "counts": [
+        0,
+        4,
+        9
+      ],
+      "bytesFreed": 32735232,
+      "exactRestore": true,
+      "mismatchRejected": true,
+      "sourceBytes": 536222976,
+      "copyBytes": 284961544,
+      "projections": 127,
+      "reloaded": true
+    }
+  ],
+  "qwen3_4B": {
+    "method": "Three held-out prompts per language. Generation up to 64 tokens. Agreement compares top-1 tokens with identical prefixes. Process footprint sampled after the trials.",
+    "paired": {
+      "chip": "Apple M3 Pro",
+      "model": "qwen3-4b-instruct",
+      "results": [
+        {
+          "level": 0,
+          "swap": {
+            "layers": [],
+            "layerCount": 36,
+            "bits": 4,
+            "baseBits": 4,
+            "scope": "mlp",
+            "level": 0,
+            "before": 2264693768,
+            "after": 2264693768,
+            "elapsedMs": 0
+          },
+          "footprint": 2709801888,
+          "samples": {
+            "zh": {
+              "tokens": 120,
+              "ppl": 28.0541,
+              "agreement": 1.0,
+              "rates": [
+                45.37,
+                43.14,
+                44.4
+              ],
+              "median": 44.4
+            },
+            "en": {
+              "tokens": 83,
+              "ppl": 73.6142,
+              "agreement": 1.0,
+              "rates": [
+                45.02,
+                42.27,
+                42.17
+              ],
+              "median": 42.27
+            }
+          }
+        },
+        {
+          "level": 1,
+          "swap": {
+            "layers": [
+              16,
+              17,
+              18,
+              19
+            ],
+            "layerCount": 36,
+            "bits": 3,
+            "baseBits": 4,
+            "scope": "mlp",
+            "level": 1,
+            "before": 2264693768,
+            "after": 2227338248,
+            "elapsedMs": 61
+          },
+          "footprint": 2673019736,
+          "samples": {
+            "zh": {
+              "tokens": 120,
+              "ppl": 28.919,
+              "agreement": 0.925,
+              "rates": [
+                45.76,
+                44.66,
+                45.46
+              ],
+              "median": 45.46
+            },
+            "en": {
+              "tokens": 83,
+              "ppl": 73.9346,
+              "agreement": 0.95181,
+              "rates": [
+                46.05,
+                43.0,
+                44.77
+              ],
+              "median": 44.77
+            }
+          }
+        },
+        {
+          "level": 2,
+          "swap": {
+            "layers": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              25
+            ],
+            "layerCount": 36,
+            "bits": 3,
+            "baseBits": 4,
+            "scope": "mlp",
+            "level": 2,
+            "before": 2227338248,
+            "after": 2171304968,
+            "elapsedMs": 102
+          },
+          "footprint": 2616707832,
+          "samples": {
+            "zh": {
+              "tokens": 120,
+              "ppl": 30.0648,
+              "agreement": 0.85,
+              "rates": [
+                45.81,
+                42.23,
+                40.84
+              ],
+              "median": 42.23
+            },
+            "en": {
+              "tokens": 83,
+              "ppl": 75.7172,
+              "agreement": 0.87952,
+              "rates": [
+                45.68,
+                45.8,
+                45.32
+              ],
+              "median": 45.68
+            }
+          }
+        },
+        {
+          "level": 0,
+          "swap": {
+            "layers": [],
+            "layerCount": 36,
+            "bits": 4,
+            "baseBits": 4,
+            "scope": "mlp",
+            "level": 0,
+            "before": 2171304968,
+            "after": 2264693768,
+            "elapsedMs": 79
+          },
+          "footprint": 2710129520,
+          "samples": {
+            "zh": {
+              "tokens": 120,
+              "ppl": 28.0541,
+              "agreement": 1.0,
+              "rates": [
+                47.41,
+                50.32,
+                45.88
+              ],
+              "median": 47.41
+            },
+            "en": {
+              "tokens": 83,
+              "ppl": 73.6142,
+              "agreement": 1.0,
+              "rates": [
+                47.82,
+                47.14,
+                46.31
+              ],
+              "median": 47.14
+            }
+          }
+        }
+      ],
+      "calibration": {
+        "schema": 6,
+        "order": [
+          17,
+          18,
+          16,
+          19,
+          20,
+          14,
+          15,
+          21,
+          25,
+          13,
+          26,
+          11,
+          24,
+          29,
+          33,
+          9,
+          23,
+          30,
+          27,
+          28,
+          10,
+          5,
+          32,
+          31,
+          7,
+          3,
+          6,
+          22,
+          12,
+          8,
+          4,
+          2
+        ],
+        "counts": [
+          0,
+          4,
+          10
+        ],
+        "savings": [
+          0,
+          37355520,
+          93388800
+        ],
+        "quality": [
+          {
+            "kl": 0.0217014,
+            "agreement": 0.93333,
+            "layout": "middle",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0165815,
+              "agreement": 0.94286,
+              "worstKL": 0.028438815847039223,
+              "leastAgreement": 0.8571429252624512
+            }
+          },
+          {
+            "kl": 0.0695182,
+            "agreement": 0.86667,
+            "layout": "sensitivity",
+            "compared": 2,
+            "selection": {
+              "kl": 0.0679245,
+              "agreement": 0.91429,
+              "worstKL": 0.09900651127099991,
+              "leastAgreement": 0.8571429252624512
+            }
+          }
+        ],
+        "low": 3,
+        "workspace": 99614720,
+        "elapsedMs": 7100
+      }
+    },
+    "matchedCounts": {
+      "chip": "Apple M3 Pro",
+      "model": "qwen3-4b-instruct",
+      "baseline": {
+        "zh": {
+          "tokens": 120,
+          "agreement": 1,
+          "kl": 0.0,
+          "ppl": 28.054068465013987
+        },
+        "en": {
+          "tokens": 83,
+          "agreement": 1,
+          "kl": 0.0,
+          "ppl": 73.61420644248761
+        }
+      },
+      "comparisons": {
+        "middle": [
+          {
+            "shift": {
+              "layers": [
+                16,
+                17,
+                18,
+                19
+              ],
+              "layerCount": 36,
+              "bits": 3,
+              "baseBits": 4,
+              "scope": "mlp",
+              "level": 1,
+              "before": 2388114440,
+              "after": 2350758920,
+              "elapsedMs": 60
+            },
+            "metrics": {
+              "zh": {
+                "tokens": 120,
+                "agreement": 0.925,
+                "kl": 0.015850350228499604,
+                "ppl": 28.919048360655637
+              },
+              "en": {
+                "tokens": 83,
+                "agreement": 0.9518072289156626,
+                "kl": 0.015016954344506544,
+                "ppl": 73.93455200129685
+              }
+            }
+          },
+          {
+            "shift": {
+              "layers": [
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22
+              ],
+              "layerCount": 36,
+              "bits": 3,
+              "baseBits": 4,
+              "scope": "mlp",
+              "level": 2,
+              "before": 2350758920,
+              "after": 2294725640,
+              "elapsedMs": 94
+            },
+            "metrics": {
+              "zh": {
+                "tokens": 120,
+                "agreement": 0.875,
+                "kl": 0.04810093111994244,
+                "ppl": 29.50473861272402
+              },
+              "en": {
+                "tokens": 83,
+                "agreement": 0.8674698795180723,
+                "kl": 0.040772055627964716,
+                "ppl": 75.69332015136143
+              }
+            }
+          }
+        ],
+        "calibrated": [
+          {
+            "shift": {
+              "layers": [
+                16,
+                17,
+                18,
+                19
+              ],
+              "layerCount": 36,
+              "bits": 3,
+              "baseBits": 4,
+              "scope": "mlp",
+              "level": 1,
+              "before": 2388114440,
+              "after": 2350758920,
+              "elapsedMs": 66
+            },
+            "metrics": {
+              "zh": {
+                "tokens": 120,
+                "agreement": 0.925,
+                "kl": 0.015850350228499604,
+                "ppl": 28.919048360655637
+              },
+              "en": {
+                "tokens": 83,
+                "agreement": 0.9518072289156626,
+                "kl": 0.015016954344506544,
+                "ppl": 73.93455200129685
+              }
+            }
+          },
+          {
+            "shift": {
+              "layers": [
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                25
+              ],
+              "layerCount": 36,
+              "bits": 3,
+              "baseBits": 4,
+              "scope": "mlp",
+              "level": 2,
+              "before": 2350758920,
+              "after": 2294725640,
+              "elapsedMs": 89
+            },
+            "metrics": {
+              "zh": {
+                "tokens": 120,
+                "agreement": 0.85,
+                "kl": 0.04953680862483907,
+                "ppl": 30.06484891741291
+              },
+              "en": {
+                "tokens": 83,
+                "agreement": 0.8795180722891566,
+                "kl": 0.044535803647868966,
+                "ppl": 75.7172151356516
+              }
+            }
+          }
+        ]
+      },
+      "exactRestore": true
+    },
+    "beforeJointSelection": {
+      "level": 2,
+      "swap": {
+        "layers": [
+          11,
+          13,
+          14,
+          15,
+          16,
+          17,
+          20,
+          21,
+          25,
+          26
+        ],
+        "layerCount": 36,
+        "bits": 3,
+        "baseBits": 4,
+        "scope": "mlp",
+        "level": 2,
+        "before": 2227338248,
+        "after": 2171304968,
+        "elapsedMs": 90
+      },
+      "footprint": 2610694856,
+      "samples": {
+        "zh": {
+          "tokens": 120,
+          "ppl": 30.2552,
+          "agreement": 0.80833,
+          "rates": [
+            52.82,
+            53.76,
+            52.61
+          ],
+          "median": 52.82
+        },
+        "en": {
+          "tokens": 83,
+          "ppl": 75.325,
+          "agreement": 0.90361,
+          "rates": [
+            53.86,
+            52.04,
+            52.03
+          ],
+          "median": 52.04
+        }
+      }
+    }
+  },
+  "separateConversionProbes": {
+    "native": [
+      {
+        "source": "qwen3-06-8bit",
+        "check": {
+          "automatic": false,
+          "probes": 2,
+          "kl": 0.307919,
+          "agreement": 0.73333
+        },
+        "size": 351381711
+      },
+      {
+        "source": "SmolLM2-135M-Instruct",
+        "check": {
+          "automatic": false,
+          "probes": 2,
+          "kl": 0.628086,
+          "agreement": 0.5
+        },
+        "size": 79213951
+      }
+    ],
+    "smallerGroups": [
+      {
+        "model": "qwen3-06-8bit",
+        "seconds": 0.77,
+        "check": {
+          "automatic": true,
+          "probes": 2,
+          "kl": 0.106451,
+          "agreement": 0.8
+        },
+        "size": 388630791
+      },
+      {
+        "model": "SmolLM2-135M-Instruct",
+        "seconds": 0.78,
+        "check": {
+          "automatic": false,
+          "probes": 2,
+          "kl": 0.472105,
+          "agreement": 0.68182
+        },
+        "size": 87619303
+      }
+    ]
+  },
+  "recovery": {
+    "chat": {
+      "retained": 50,
+      "final": 750,
+      "prefix": true,
+      "greedyMatches": false,
+      "streamMatches": true
+    },
+    "quantize": {
+      "percent": 23,
+      "check": {
+        "automatic": false,
+        "probes": 2,
+        "kl": 1.464038,
+        "agreement": 0.4,
+        "group": 64
+      },
+      "blocks": 468,
+      "reusedBytes": 62390272,
+      "reusedBlocks": 68,
+      "repairedBlocks": 1,
+      "bytes": 276882846
+    },
+    "tts": {
+      "retained": 1,
+      "total": 7,
+      "firstSegmentIdentical": true,
+      "seconds": 67.012
+    },
+    "asr": {
+      "resumeMs": 24160,
+      "total": 51.368,
+      "retained": 12,
+      "segments": 26,
+      "ordered": true,
+      "lastDecision": true,
+      "straightMatches": true
+    },
+    "whisper": {
+      "q8": {
+        "size": 81768585,
+        "recognized": true,
+        "byteIdentical": true,
+        "resumedAt": 30,
+        "reusedBlocks": 4,
+        "blocks": 14
+      },
+      "q5": {
+        "size": 55295433,
+        "recognized": true,
+        "byteIdentical": true,
+        "resumedAt": 23,
+        "reusedBlocks": 3,
+        "blocks": 14
+      }
+    },
+    "encode": {
+      "source": "synthetic-rgb",
+      "noVideoWeights": true,
+      "width": 320,
+      "height": 176,
+      "frames": 17,
+      "mp4Bytes": 1836,
+      "visionSamples": 2
+    },
+    "video": {
+      "retained": 1,
+      "total": 6,
+      "ordered": true
+    }
+  },
+  "background": {
+    "priority": {
+      "retained": 3,
+      "tokens": 640,
+      "voiceFirst": true,
+      "streamMatches": true
+    },
+    "pressure": {
+      "retained": 1,
+      "tokens": 640,
+      "workersWhileHeld": 0,
+      "streamMatches": true
+    },
+    "speech": {
+      "retained": 1,
+      "segments": 5,
+      "shortFirst": true
+    },
+    "crash": {
+      "retained": 141,
+      "tokens": 640,
+      "prefix": true
+    },
+    "privacy": {
+      "disabledPersists": true,
+      "cancelRemoved": true
+    },
+    "neural": {
+      "retained": 1,
+      "segments": 2,
+      "firstSegmentIdentical": true,
+      "playbackAfterRestart": false,
+      "sampleRate": 24000
+    }
+  },
+  "fastMetal_1_3B": {
+    "yieldMs": 142,
+    "cursor": 2,
+    "resumed": {
+      "decoded": {
+        "decoded": 33,
+        "distinct": 33,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 2.0625,
+        "meanAbsFrameDelta": 6.683,
+        "rgbSHA256": "df290d0fa29ada8d95e1fdf8df46dec116c9f25fe7e0c177562464442414bb2a"
+      },
+      "stages": [
+        3,
+        4,
+        5
+      ],
+      "finalBits": 6,
+      "peaks": [
+        219017230,
+        2618543154,
+        1364926828
+      ],
+      "latentDigest": "92c518f3065d939d07fab1a15fca9508be432c305cf7418f3100fa8b5e02baf1",
+      "width": 448,
+      "height": 256,
+      "mp4Bytes": 446231
+    },
+    "straight": {
+      "decoded": {
+        "decoded": 33,
+        "distinct": 33,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 2.0625,
+        "meanAbsFrameDelta": 6.683,
+        "rgbSHA256": "df290d0fa29ada8d95e1fdf8df46dec116c9f25fe7e0c177562464442414bb2a"
+      },
+      "stages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "finalBits": 6,
+      "peaks": [
+        218717198,
+        2619893938,
+        1353916780
+      ],
+      "latentDigest": "92c518f3065d939d07fab1a15fca9508be432c305cf7418f3100fa8b5e02baf1",
+      "width": 448,
+      "height": 256,
+      "mp4Bytes": 446231
+    },
+    "sameLatents": true,
+    "sameFrames": true
+  }
+}

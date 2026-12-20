@@ -424,11 +424,89 @@ final class UICheck {
         try await perform("post('setAutomaticUpdates',{enabled:true})")
     }
 
+    // Two independent AppKit launches use a private QA library. Exercise the
+    // actual toolbar, script bridge, quit path, task list and context restore.
+    func checkRecovery() async throws {
+        try await expect("!profile.current && voiceLoaded && ready && (!profile.first || profile.sample?.tps>0)",tries:160)
+        let phase=ProcessInfo.processInfo.environment["MICARUN_RECOVERY_PHASE"]
+        if phase=="save" {
+            try await visit("settings")
+            try await expect("state.keepTasks && $('keepTasks').checked")
+            try await perform("$('keepTasks').click()")
+            try await expect("state.keepTasks===false && !$('keepTasks').checked")
+            try await perform("$('keepTasks').click()")
+            try await expect("state.keepTasks===true")
+            try await visit("chat")
+            try await perform("""
+                const user='List all whole numbers from one through one thousand, one number per line.';
+                const task=submit('chat',{messages:[{role:'user',content:user}],model:starter,maxTokens:2048,temperature:0});
+                chat.history.push({role:'user',text:user},{role:'assistant',task});
+                drawHistory();
+                """)
+            try await expect("activeChat()?.text?.length>20")
+            try await perform("""
+                speech.task=submit('tts',{model:voiceMac,text:'We will meet tomorrow at the public library. '.repeat(80),voice:'Samantha',rate:190},{requestedAt:performance.now()});
+                """)
+            try await expect("state.tasks.some(t=>t.kind==='tts' && t.cursor>0)")
+            try await perform("post('suspend')")
+            try await expect("state.suspended && state.tasks.length===2 && state.tasks.every(t=>t.recoverable&&!t.running)")
+            try await visit("queue")
+            try await expect("document.querySelectorAll('#joblist .field').length===2")
+        } else if phase=="restore" {
+            try await expect("savedWork.length===2 && !state.tasks.length && !!document.querySelector('[data-action=showSaved]')")
+            try await perform("document.querySelector('[data-action=showSaved]').click()")
+            try await expect("route==='queue' && document.querySelectorAll('[data-action=openSaved]').length===2")
+            try await snap("recovery-list")
+            try await captureApp("recovery")
+            try await perform("""
+                const entry=savedWork.find(t=>t.kind==='tts');
+                Array.from(document.querySelectorAll('[data-action=deleteSaved]')).find(b=>b.dataset.key===entry.key).click()
+                """)
+            try await expect("$('dialog').open")
+            try await perform("document.querySelector('[data-action=confirmDeleteSaved]').click()")
+            try await expect("savedWork.length===1 && savedWork[0].kind==='chat' && savedWork[0].cursor>0")
+            try await perform("document.querySelector('[data-action=openSaved]').click()")
+            try await expect("!savedWork.length && route==='chat' && chat.history.length===2 && chat.history[1].task.text.length>0")
+            try await expect("chat.history[1].task.status==='done' && chat.history[1].task.resumed && !state.tasks.length", tries:220)
+            try await expect("!$('recoveryHint').innerText && $('messages').innerText.includes('one thousand')")
+            try await visit("models")
+            try await expect("!!$('precision-'+starter) && !!document.querySelector('[data-action=importMLX]')")
+            try await snap("precision-library")
+            try await captureApp("calibration")
+            if ProcessInfo.processInfo.environment["MICARUN_TEST_MLX_FOLDER"] != nil {
+                try await perform("document.querySelector('[data-action=importMLX]').click()")
+                try await expect("models.some(m=>m.imported && state.installed.includes(m.id))",tries:260)
+                try await perform("""
+                    const model=models.find(m=>m.imported).id;
+                    const task=submit('chat',{messages:[{role:'user',content:'Hello!'}],model,maxTokens:20,temperature:0});
+                    window.testImportedTask=task;
+                    """)
+                try await expect("window.testImportedTask.status==='done' && !state.tasks.length",tries:260)
+                try await expect("packInfo(models.find(m=>m.imported).id).calibration?.status==='calibrated'")
+                try await snap("precision-imported")
+                try await perform("document.querySelector('[data-id='+models.find(m=>m.imported).id+'][data-action=modelInfo]').click()")
+                try await expect("$('dialog').open && !!document.querySelector('#dialog [data-action=remove]')")
+                try await snap("precision-detail")
+                try await perform("document.querySelector('#dialog [data-action=remove]').click()")
+                try await expect("$('dialog').open")
+                try await perform("document.querySelector('#dialog .destructive').click()")
+                try await expect("!models.some(m=>m.imported)")
+            }
+        } else { throw CocoaError(.coderInvalidValue) }
+    }
+
     func start(){
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_RECOVERY"] == "1" {
+                    try await checkRecovery()
+                    let phase=ProcessInfo.processInfo.environment["MICARUN_RECOVERY_PHASE"] ?? "invalid"
+                    try "PASS\n".write(to:output.appendingPathComponent(phase+".txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_LOCALE"] == "1" {
                     try await checkLanguages()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

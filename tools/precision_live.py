@@ -13,7 +13,7 @@ from precision_bench import release
 from smoke import Bridge, ask, check_pid_gone
 from micarun.catalog import read_catalog, valid
 from micarun.machine import Mac
-from micarun.elastic import NINE
+NINE = "qwen35-9b-8bit"
 
 
 def run(root, source, out, home, bits, offline=False):

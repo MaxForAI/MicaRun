@@ -11,7 +11,7 @@ def descriptor():
     metadata = json.loads(Path(__file__).with_name("p14_manifest.json").read_text())
     return dict(metadata, id=ELASTIC_ID, title="Qwen3.6 35B A3B · P14", kind="chat",
                 repository="Qwen/Qwen3.6-35B-A3B", bits="2–4", context=4096,
-                license="apache-2.0", localOnly=True, bundled=False, manualOnly=True,
+                license="apache-2.0", planes=True, layerSavings=[0,650,1300], localOnly=True, bundled=False, manualOnly=True,
                 estimateMiB=15100, bytes=sum(i["bytes"] for i in metadata["files"]))
 
 
