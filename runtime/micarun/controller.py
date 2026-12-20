@@ -250,7 +250,8 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
-    def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None):
+    def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
+               journal=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
@@ -291,6 +292,8 @@ class Controller:
                 record,state=restore
                 record.populate(job,state)
                 record.announce(job)
+            elif journal is not None:
+                journal.attach(job)
             elif (persist and self.keep_tasks and self.recovery and sink is None
                     and not job.interactive and not job.args.get("direct")):
                 try:
@@ -397,10 +400,10 @@ class Controller:
 
     def close(self):
         with self.condition:
-            # A normal app quit preserves only explicitly journalled desktop work.
+            # A normal app quit preserves journalled desktop or explicit API work.
             # Give workers a chance to report a final committed boundary, then
             # detach their durable directories from the cancellation path.
-            if self.recovery and any(t.record for t in [*self.queue,*self.busy.values()]):
+            if any(t.record for t in [*self.queue,*self.busy.values()]):
                 self.suspend()
                 self.condition.wait_for(lambda:not any(t.record for t in self.busy.values()),timeout=2.5)
                 for t in [*self.queue,*self.busy.values()]:

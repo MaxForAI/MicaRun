@@ -36,6 +36,59 @@ def selection_rules(body, kind, available, defaults):
             body["anyOf"].append({"required":["audio_model"]})
 
 
+def job_routes(paths, error):
+    """Derive durable requests from the live routes so model availability stays consistent."""
+    from copy import deepcopy
+    from .api_jobs import JOBS,JOB_MEDIA,KINDS
+    key={"type":"string","pattern":"^job_[a-f0-9]{32}$"}
+    job={"type":"object","required":["id","status","kind","created_at","expires_at"],
+         "properties":{"id":key,"object":{"const":"local.job"},"model":{"type":"string"},
+                       "status":{"enum":["queued","running","paused","completed","failed","cancelled"]},
+                       "kind":{"enum":[*KINDS,"unknown"]},"cursor":{"type":"integer"},
+                       "created_at":{"type":"integer"},"expires_at":{"type":"integer"},"error":{"type":"string"}}}
+    job_id={"name":"job_id","in":"path","required":True,"schema":key}
+    def response(spec):
+        return {"description":"本机作业", "content":{"application/json":{"schema":spec}}}
+    def operation(name,method="get",payload=None):
+        success="202" if payload else "200"
+        result={"operationId":name,"responses":{success:response(job),"default":error}}
+        if payload:
+            result["requestBody"]=payload
+        else:
+            result["parameters"]=[job_id]
+        return {method:result}
+    listing={"type":"object","properties":{"object":{"const":"list"},"data":{"type":"array","items":job}}}
+    choices=[]
+    for endpoint,kind in ENDPOINTS.items():
+        original=deepcopy(paths[endpoint.decode()]["post"]["requestBody"])
+        if endpoint in UPLOADS:
+            url=next(k.decode() for k,v in JOB_MEDIA.items() if v==kind)
+            paths[url]=operation("submit"+kind.title()+"Job","post",original)
+        else:
+            body=original["content"]["application/json"]["schema"]
+            if "stream" in body["properties"]:
+                body["properties"]["stream"]={"const":False}
+            if kind=="tts":
+                body["properties"]["response_format"]={"const":"wav"}
+            choices.append({"type":"object","additionalProperties":False,"required":["kind","request"],
+                            "properties":{"kind":{"const":kind},"request":body}})
+    base=JOBS.decode()
+    paths[base]={"get":{"operationId":"listJobs","responses":{"200":response(listing),"default":error}},
+                 **operation("submitJob","post",{"required":True,
+                             "content":{"application/json":{"schema":{"oneOf":choices}}}})}
+    paths[base]["post"]["description"]="仅显式提交的作业在本机保存。重启后手动继续，结束后保留 7 天。"
+    item=base+"/{job_id}"
+    paths[item]={**operation("getJob"),**operation("deleteJob","delete")}
+    paths[item]["delete"]["responses"]["200"]=response({"type":"object",
+        "properties":{"id":key,"deleted":{"const":True}}})
+    for action in ("cancel","resume"):
+        paths[item+"/"+action]=operation(action+"Job","post")
+    paths[item+"/result"]=operation("getJobResult")
+    body=paths[item+"/result"]["get"]["responses"]["200"]["content"]
+    body.update({"application/json":{"schema":{"type":"object"}},
+                 **{m:{"schema":{"type":"string","format":"binary"}} for m in ("audio/wav","video/mp4")}})
+
+
 def schema(available, defaults, port, shared=False):
     def selector(kind, slot=None):
         ids, choice = available[kind], defaults[slot or kind]
@@ -206,6 +259,7 @@ def schema(available, defaults, port, shared=False):
             ok["headers"]["X-MicaRun-Sample-Rate"] = {
                 "description":"仅流式 PCM 返回，单位为 Hz。",
                 "schema":{"type":"integer","enum":[24000,44100,48000]}}
+    job_routes(paths,error)
     return {"openapi":"3.1.0", "info":{"title":"MicaRun","version":VERSION},
             "servers":[{"url":f"http://127.0.0.1:{port}"}],
             "components":{"securitySchemes":{"session":{"type":"http","scheme":"bearer"}}},

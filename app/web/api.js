@@ -54,7 +54,7 @@ function apiView(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const intro=detailBar(L("让其他应用调用本机模型"),L("所有请求与桌面任务共用队列和内存预算。"));
   const control=field('<span class="dot '+(on?"":"idle")+'"></span> '+(on?L("已开启"):L("未开启")),
-    on?L("仅监听本机。关闭时取消接口任务，桌面任务继续。"):L("开启后生成临时密钥，退出应用后失效。"),
+    on?L("仅监听本机。关闭时普通请求取消，已保存的作业继续。"):L("开启后生成临时密钥，退出应用后失效。"),
     button(on?"apiOff":"apiOn",on?L("关闭接口"):L("开启接口"),on?"stop":"play",on?"control":"primary",ready?"":"disabled"));
   const endpoint=on?field(L("服务地址"),'<code>'+esc(apiState.base)+'</code>',button("copyBase",L("复制地址"),"copy"))+
     field(L("访问密钥"),"Bearer · ••••••••"+esc(apiState.hint),
@@ -74,7 +74,7 @@ function apiView(){
     ("<p class=\"description apiHint\">"+L("请求中指定的")+" <code>model</code> "+L("优先，省略时使用下方选择。这里的设置独立于桌面。")+"</p>")+
     progress+'<div class="box controls apiEndpoints">'+fields+'</div>'+apiVoicesPanel()+examplePanel()+
     ("<p class=\"description apiHint\">"+L("使用")+" <code>GET /v1/models</code> "+L("查看已就绪模型，")+wordSpace()+"<code>GET /v1/openapi.json</code> "+L("查看接口定义。均需密钥。")+"</p>")+
-    (on?button("copySchema",L("复制 OpenAPI 地址"),"copy","flat link"):""));
+    (on?button("copySchema",L("复制 OpenAPI 地址"),"copy","flat link"):"")+jobsPanel());
   bindApiVoices();
   refreshProgress();
   $("page").querySelector(".scroll").scrollTop=scroll;
@@ -102,7 +102,7 @@ function apiView(){
 function confirmAPI(rotate){
   const title=rotate?L("更换访问密钥？"):L("关闭本地 API？");
   const note=rotate?L("旧密钥将无法发起新请求，已在运行的任务可以完成。请为其他应用更新密钥。"):
-    L("正在运行和排队的接口请求都会取消。再次开启会生成新密钥。");
+    L("普通请求将取消，已保存的作业继续。再次开启会生成新密钥。");
   modal('<h3>'+title+'</h3><p>'+note+'</p><div class="row"><div class="spacer"></div>'+
     button("close",L("取消"))+button(rotate?"rotate":"disable",rotate?L("更换密钥"):L("关闭接口"),"","destructive")+'</div>');
 }

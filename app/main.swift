@@ -57,6 +57,12 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 self.media.live?.receive(item)
             }
             if item["event"] as? String == "audio" { return }
+            if item["event"] as? String == "jobOutput" {
+                if let path = item["path"] as? String {
+                    self.media.exportJob(URL(fileURLWithPath:path), in:self.window)
+                }
+                return
+            }
             var safe = item
             if let kind = item["kind"] as? String, ["tts","video","generate"].contains(kind),
                item["event"] as? String == "done" {
@@ -192,7 +198,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             bridge.send(msg)
         case "suspend","background","releaseIdle","restoreTask","discardTask":
             bridge.send(msg)
-        case "checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
+        case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)

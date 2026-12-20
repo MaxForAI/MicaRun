@@ -203,6 +203,24 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         }
     }
 
+    func exportJob(_ url:URL, in window:NSWindow) {
+        let file = url.resolvingSymlinksInPath()
+        guard file.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/"),
+              file.lastPathComponent.hasPrefix("export-"),
+              ["mp4","wav","json"].contains(file.pathExtension) else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension:file.pathExtension) ?? .data]
+        panel.nameFieldStringValue = "MicaRun." + file.pathExtension
+        panel.beginSheetModal(for:window) { [weak self] result in
+            defer { try? FileManager.default.removeItem(at:file) }
+            guard result == .OK, let target = panel.url else { return }
+            do {
+                try Data(contentsOf:file,options:.mappedIfSafe).write(to:target,options:.atomic)
+                self?.send?(["event":"notice","message":L("文件已保存")])
+            } catch { self?.failure(L("文本保存失败，请检查目录权限和磁盘空间。")) }
+        }
+    }
+
     func exportText(_ request:Message, in window:NSWindow) {
         guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 2*1024*1024,
               let ext = request["format"] as? String, ["srt","md"].contains(ext) else {

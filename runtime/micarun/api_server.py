@@ -16,6 +16,7 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          MODELS, READ_ONLY, SCHEMA, SPEECH, VOICE_LIST, voices_filter, UPLOADS, Problem, audio_request,
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request)
+from .api_jobs import route as job_route, submission
 from .engines import RunError
 from .chat_contract import Output, ContractError
 from .routing import api_defaults, available_models
@@ -161,7 +162,9 @@ class Handler(BaseRequestHandler):
             state = self.control.snapshot()
             self.available = available_models(self.control.engines.models, state["installed"])
             defaults = self.defaults = api_defaults(state["routes"])
-            if target == SCHEMA:
+            if self.job_route:
+                self.jobs(target,ctype,body,state)
+            elif target == SCHEMA:
                 from .openapi import schema
                 shared = any(row["available"] for row in self.control.voices.public(state["installed"]))
                 self.json(schema(self.available, defaults, self.server.port, shared=shared))
@@ -228,17 +231,22 @@ class Handler(BaseRequestHandler):
                      "请提供当前会话的访问密钥。", 401)
                 target, sep, self.query = req.target.partition(b"?")
                 need(not sep or target==VOICE_LIST,"接口不存在。",404)
-                need(target in READ_ONLY or target in ENDPOINTS, "接口不存在。", 404)
-                need(req.method == (b"GET" if target in READ_ONLY else b"POST"), "方法不支持。", 405)
+                self.job_route = job_route(target,req.method)
+                if self.job_route:
+                    has_body,upload = self.job_route[:2]
+                else:
+                    need(target in READ_ONLY or target in ENDPOINTS, "接口不存在。", 404)
+                    need(req.method == (b"GET" if target in READ_ONLY else b"POST"), "方法不支持。", 405)
+                    has_body,upload = target not in READ_ONLY,target in UPLOADS
                 need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
                      "需直接提交带 Content-Length 的请求。")
                 length = int(headers.get(b"content-length", b"0"))
-                maximum = AUDIO_LIMIT if req.target in UPLOADS else JSON_LIMIT
+                maximum = AUDIO_LIMIT if upload else JSON_LIMIT
                 need(0 <= length <= maximum, "请求内容过大。", 413)
-                need((target in READ_ONLY) == (length == 0), "请求长度无效。")
+                need(has_body == (length > 0), "请求长度无效。")
                 ctype = headers.get(b"content-type", b"").decode("ascii")
-                if target not in READ_ONLY:
-                    fmt = "multipart/form-data" if req.target in UPLOADS else "application/json"
+                if has_body:
+                    fmt = "multipart/form-data" if upload else "application/json"
                     need(ctype.split(";")[0].strip().lower() == fmt, "请求格式不支持。", 415)
                 if self.conn.they_are_waiting_for_100_continue:
                     self.write(self.h.InformationalResponse(status_code=100, headers=[]))
@@ -288,6 +296,27 @@ class Handler(BaseRequestHandler):
     def finish_stream(self):
         self.send(b"data: [DONE]\n\n")
         self.end()
+
+    def jobs(self,target,ctype,body,state):
+        _,_,key,action = self.job_route
+        shelf = self.control.api_jobs
+        if action=="list":
+            self.json(dict(object="list",data=shelf.listing()))
+        elif action=="result":
+            stream,size,mime = shelf.output(key)
+            with stream:
+                self.begin(mime.encode(),size)
+                while data:=stream.read(65536):
+                    self.send(data)
+                self.end()
+        elif action=="submit":
+            params=submission(self.control,target,ctype,body,self.defaults,self.available,state["installed"])
+            with self.server.lock:
+                need(not self.server.closing.is_set(),"接口已关闭。",503)
+                reply=shelf.submit(*params)
+            self.json(reply,202)
+        else:
+            self.json(shelf.action(key,action))
 
     def list_models(self):
         rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,

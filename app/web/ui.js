@@ -496,7 +496,7 @@ function settingsView(){
     ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
     field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
       '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
-    field(L("数据与隐私"),L("退出时清除其他对话和临时媒体。实时语音和 API 请求不会写入恢复记录。"),"")+
+    field(L("数据与隐私"),L("普通对话和临时媒体在退出时清除。实时语音和普通 API 请求不保存，只有显式提交的 API 作业可恢复。"),"")+
     field("MicaRun "+esc(version),(software.edition==="preview"?L("本地预览版"):models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?L("多模型离线版"):L("轻量版"))+" · Apple Silicon · Apache 2.0",button("licenses",L("第三方声明"),"folder"))+'</div>');
   $("keepTasks").onchange=e=>post("settings",{keepTasks:e.target.checked});
   $("interfaceLanguage").onchange=e=>post("language",{choice:e.target.value});
@@ -600,7 +600,7 @@ const actions={
   ...qualityActions,...profileActions,
   ...updateActions,
   ...modelActions,
-  ...apiActions,
+  ...apiActions,...jobActions,
   ...videoActions,
   ...motionActions,
   licenses:()=>post("licenses")
@@ -633,6 +633,7 @@ function receive(e){
   if(type==="precisionRemoved")return toast(L("已移除本地副本，源文件已保留"));
   if(type==="quality")return receiveQuality(e);
   if(type==="profile")return receiveProfile(e);
+  if(type==="apiJobs")return receiveAPIJobs(e);
   if(type==="api")return receiveAPI(e);
   if(type==="localModel"){
     models=models.filter(m=>m.id!==(e.removed||e.model.id));

@@ -31,6 +31,13 @@
 #speakActions small{overflow-wrap:anywhere}
 #speakActions .row{row-gap:10px}
 .apiEndpoints{margin-top:11px}
+.jobPanel{margin-top:24px}
+.jobPanel .controls{margin-top:12px}
+.jobPanel .emptyJobs{padding:18px 0;font-size:13px;color:var(--sub)}
+.jobPanel .field{gap:14px;flex-wrap:wrap;padding:14px 0}
+.jobPanel .field>div:first-child{min-width:160px;flex:1;overflow-wrap:anywhere}
+.jobPanel .jobActions{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.jobCommand{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh}
 .apiEndpoints .field{min-height:64px;padding:12px 0}
 .apiEndpoints .switchMenu{width:min(294px,50%)}
 .apiEndpoints .switchMenu select{width:100%}

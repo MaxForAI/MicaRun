@@ -60,8 +60,11 @@ class Routing(unittest.TestCase):
         self.assertIn("model", args["required"])
         self.assertNotIn("default", args["properties"]["model"])
         self.assertNotIn(FISH, json.dumps(spec))
-        outputs = {path:next(iter(methods.values()))["responses"]["200"]["content"]
-                   for path,methods in paths.items()}
+        outputs = {path:op["responses"]["200"]["content"]
+                   for path,methods in paths.items() for op in methods.values() if "200" in op["responses"]}
+        self.assertIn("202",paths["/v1/jobs"]["post"]["responses"])
+        self.assertIn("202",paths["/v1/jobs/audio/transcriptions"]["post"]["responses"])
+        self.assertIn("audio/wav",outputs["/v1/jobs/{job_id}/result"])
         fields = outputs["/v1/models"]["application/json"]["schema"]["properties"]
         self.assertIn("videoAsr", fields["defaults"]["properties"])
         self.assertIn("kind", fields["data"]["items"]["properties"])

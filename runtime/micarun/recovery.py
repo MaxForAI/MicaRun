@@ -1,4 +1,4 @@
-"""Session-independent checkpoints for desktop jobs, never for HTTP or live turns.
+"""Checkpoints shared by desktop jobs and opt-in jobs. Ordinary HTTP and live turns are ephemeral.
 
 The private workspace contains only work already being produced. The atomic
 journal names the last complete unit. A crash can leave newer partial files,

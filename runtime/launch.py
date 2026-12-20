@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from micarun import VERSION
 from micarun.api_server import API, DEFAULT_PORT
+from micarun.api_jobs import ApiJobs, Problem
 from micarun.catalog import read_catalog
 from micarun.capabilities import inspect_installed
 from micarun.imported import discover as local_models
@@ -96,6 +97,7 @@ def main():
         control.quality = Quality(control, data)
         control.timings = Timings(data,control.machine,registry)
         control.voices = Voices(data, ROOT/"bin/voice-worker")
+        control.api_jobs=ApiJobs(control,data,emit)
         api = API(control)
         profile = Profile(control,data)
         try:
@@ -110,6 +112,7 @@ def main():
                              for file in row.get("files",[]) if not row.get("localOnly") and not row.get("imported")])
                 for row in registry.values()]})
             control.recovery.publish()
+            control.api_jobs.publish()
             control.quality.publish()
             control.voices.refresh()
             emit(control.voices.snapshot())
@@ -176,6 +179,18 @@ def main():
                     elif op == "removeModel":
                         store.remove(msg.get("model"))
                         save(data,control.settings({}))
+                    elif op == "apiJob":
+                        key=msg.get("key","")
+                        action=msg.get("action")
+                        if not isinstance(key,str) or not key.startswith("job_") or action not in ("cancel","delete","resume","export"):
+                            raise RunError("无效的作业操作。")
+                        try:
+                            if action=="export":
+                                control.api_jobs.export(key[4:])
+                            else:
+                                control.api_jobs.action(key[4:],action)
+                        except Problem as exc:
+                            raise RunError(str(exc)) from None
                     elif op == "api":
                         emit(api.switch(msg.get("enabled"), msg.get("port", DEFAULT_PORT)))
                     elif op == "rotateKey":
