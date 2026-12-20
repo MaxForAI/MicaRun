@@ -74,6 +74,47 @@ class ClientJobs(unittest.TestCase):
         self.assertTrue(self.shelf.action(key,"delete")["deleted"])
         self.assertFalse(rec.root.exists())
 
+    def test_resource_failure_keeps_only_the_last_saved_boundary_for_retry(self):
+        key=self.submit()
+        item=self.shelf.find(key)
+        job=item.job
+        job.prefix=[7,11]
+        job.cursor=2
+        job.pieces=["ok"]
+        item.save(job)
+        job.cursor=3
+        with self.control.condition:
+            self.control.queue.remove(job)
+            item.retry_later()
+            job.discard()
+            item.receive(dict(id=job.id,event="failed",message="local details hidden"))
+        paused=item.view()
+        self.assertEqual((paused["status"],paused["cursor"],paused["cursor_unit"]),("paused",2,"tokens"))
+        self.assertEqual(paused["error"],"retry_available")
+        self.assertFalse(self.control.recovery.pending)
+        self.assertTrue(item.manifest.exists())
+        self.assertNotIn("local details",str(self.events))
+        self.control.close()
+        self.start()
+        retried=self.shelf.action(key,"resume")
+        self.assertNotIn("error",retried)
+        self.assertEqual(retried["cursor"],2)
+        self.assertEqual(self.shelf.action(key,"cancel")["status"],"cancelled")
+        self.assertFalse(item.manifest.exists())
+
+    def test_tampered_job_metadata_has_no_visibility_or_authority(self):
+        key=self.submit()
+        self.control.close()
+        item=self.shelf.find(key)
+        metadata=json.loads(item.status.read_bytes())
+        metadata.update(phase="generate",error="private text")
+        item.status.write_text(json.dumps(metadata))
+        self.start()
+        visible=self.shelf.find(key).view()
+        self.assertEqual(visible["error"],"invalid_journal")
+        self.assertNotIn("private text",str(visible))
+        self.assertTrue(self.shelf.action(key,"delete")["deleted"])
+
     def test_restore_exact_prefix_and_delete_result(self):
         key=self.submit()
         old=self.shelf.find(key)

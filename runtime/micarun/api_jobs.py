@@ -22,6 +22,7 @@ JOB_URL = re.compile(rb"/v1/jobs/job_([0-9a-f]{32})(?:/(resume|cancel|result))?"
 LIFETIME = 7*86400
 MAX_JOBS = 32
 KINDS = ("chat","asr","video","tts","generate")
+CURSOR_UNITS = {"chat":"tokens","asr":"milliseconds","video":"frames","tts":"segments","generate":"steps"}
 TERMINAL = ("completed","cancelled","failed")
 EXCEPTIONS = (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError,
               OverflowError, RecursionError, RunError, Problem)
@@ -80,6 +81,18 @@ def submission(c,target,ctype,raw,defaults,available,installed):
     return kind,args,payload,preset
 
 
+def progress(phase, cursor, work):
+    """Expose only the committed position, never prompts, paths or intermediate text."""
+    if phase not in KINDS or type(cursor) is not int or not 0<=cursor<=86_400_000:
+        raise RunError(BAD)
+    fields=dict(phase=phase,cursor=cursor,cursor_unit=CURSOR_UNITS[phase])
+    # The chat max_tokens is a ceiling, not a known length.
+    total=5 if phase=="generate" else work.get("total") if phase!="chat" else None
+    if type(total) is int and 0<total<=86_400_000 and cursor<=total:
+        fields["total"]=total
+    return fields
+
+
 def read_file(path,limit):
     if (path.is_symlink() or not path.is_file() or path.stat().st_nlink!=1
             or path.stat().st_size>limit):
@@ -104,6 +117,7 @@ class Journal(Record):
         self.status=self.root/"status.json"
         self.job=None
         self.meta={}
+        self.last_progress=0.0
 
     def discard(self):
         # Controller.discard releases worker resources before delivering completion.
@@ -111,7 +125,11 @@ class Journal(Record):
         pass
 
     def retry_later(self):
-        pass
+        # The controller calls this when an admitted task has a checkpoint
+        # but cannot currently continue (for example, model no longer present).
+        # Keep it on this shelf for an explicit retry, never the desktop shelf.
+        if self.owned():
+            self.frozen=True
 
     def announce(self,job):
         self.job=job
@@ -146,6 +164,10 @@ class Journal(Record):
             raise RunError(BAD)
         now=int(time.time())
         meta=dict(self.meta,status=status,updated_at=now,expires_at=now+LIFETIME,**fields)
+        if "error" not in fields:
+            meta.pop("error",None)
+        if self.job:
+            meta["phase"]=self.job.kind
         write_json(self.status,meta)
         self.meta=meta
 
@@ -157,11 +179,25 @@ class Journal(Record):
                 or not isinstance(meta["model"],str) or not re.fullmatch("[a-zA-Z0-9_-]{1,72}",meta["model"])
                 or any(type(meta[k]) is not int for k in ("created_at","updated_at","expires_at"))):
             raise RunError(BAD)
+        phase=meta.get("phase",meta["kind"])
+        if ((phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"))
+                or any(not 0<=meta[k]<2**40 for k in ("created_at","updated_at","expires_at"))
+                or type(meta.get("cursor",0)) is not int or not 0<=meta.get("cursor",0)<=86_400_000
+                or ("error" in meta and meta["error"] not in ("inference_failed","schema_mismatch","storage_or_inference_error","retry_available"))):
+            raise RunError(BAD)
+        if meta["status"]=="completed":
+            if (type(meta.get("size")) is not int or not 0<meta["size"]<2**40
+                    or not re.fullmatch(r"[0-9a-f]{64}",meta.get("sha256",""))
+                    or meta.get("content_type")!=MIME.get(meta["kind"],"application/json")):
+                raise RunError(BAD)
         self.meta=meta
         if meta["status"] not in TERMINAL:
             s=self.read()
-            meta.update(status="paused",cursor=s["cursor"],model=meta["model"] if meta["kind"]=="video"
-                        else s["args"]["model"])
+            phase=s["kind"]
+            if phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"):
+                raise RunError(BAD)
+            # Use the validated status model, not arbitrary checkpoint fields.
+            meta.update(status="paused",**progress(phase,s["cursor"],s["progress"]))
         else:
             self.trim()
 
@@ -183,7 +219,9 @@ class Journal(Record):
         details={k:self.meta[k] for k in ("kind","model","created_at","updated_at","expires_at","status",
                                           "error","cursor","content_type","size") if k in self.meta}
         if self.job:
-            details.update(cursor=self.job.cursor,phase=self.job.kind,attempt=self.job.resumed)
+            details.update(attempt=self.job.resumed,**progress(self.job.kind,self.job.cursor,self.job.progress))
+        elif "cursor" in details:
+            details.update(progress(self.meta.get("phase",self.meta["kind"]),details["cursor"],self.meta))
         return dict(id="job_"+self.key,object="local.job",**details)
 
     def run(self,kind,args,state=None):
@@ -275,7 +313,7 @@ class Journal(Record):
             if result is None:
                 return
             write_json(dest,result)
-        self.set_status("completed",cursor=self.job.cursor,size=dest.stat().st_size,
+        self.set_status("completed",**progress(self.job.kind,self.job.cursor,self.job.progress),size=dest.stat().st_size,
                         sha256=digest(dest),content_type=MIME.get(kind,"application/json"))
         self.job=None
         self.trim()
@@ -294,11 +332,21 @@ class Journal(Record):
                 elif what=="started" or what=="stage" and event.get("resumed"):
                     model=self.meta["model"] if self.meta["kind"]=="video" else self.job.args["model"]
                     self.set_status("running",model=model,cursor=self.job.cursor)
+                elif what=="stage" and event.get("deferred"):
+                    self.set_status("queued",cursor=self.job.cursor)
+                elif what in ("stage","delta"):
+                    # Pollers always see the current cursor. Coalesce desktop updates.
+                    now=time.monotonic()
+                    if not (event.get("committed") or event.get("saved")) and now-self.last_progress<.5:
+                        return
+                    self.last_progress=now
                 elif what=="done":
                     self.finish(event)
                 elif what in ("failed","cancelled"):
                     if self.frozen or event.get("reason")=="queue_timeout":
-                        self.set_status("paused",cursor=self.job.cursor)
+                        saved=self.read()
+                        reason={"error":"retry_available"} if what=="failed" else {}
+                        self.set_status("paused",**progress(saved["kind"],saved["cursor"],saved["progress"]),**reason)
                     elif what=="failed":
                         self.set_status("failed",error="inference_failed")
                     else:

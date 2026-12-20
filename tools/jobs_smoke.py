@@ -79,7 +79,9 @@ def check(engine,home,source,video):
         c("POST",data=dict(kind="chat",request=dict(**LONG["request"],stream=True)),expected=400)
         assert not (data/"api-jobs").exists()
         long=c.submit(LONG)
-        report["beforeQuit"]=c.wait(long,goal=20)["cursor"]
+        running=c.wait(long,goal=20)
+        assert running["phase"]=="chat" and running["cursor_unit"]=="tokens" and "total" not in running
+        report["beforeQuit"]=running["cursor"]
         assert report["beforeQuit"]>=20
         c("GET",long+"/result",expected=409)
         c("DELETE",long,expected=409)

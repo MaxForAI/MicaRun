@@ -41,6 +41,10 @@ def round_trip(engine,home,kind,request,suffix,goal):
         c=Client(b)
         row=c("GET",key)
         assert row["status"]=="paused" and row["cursor"]>=goal,row
+        unit={"tts":"segments","asr":"milliseconds","video":"frames","generate":"steps"}[kind]
+        assert row["phase"]==kind and row["cursor_unit"]==unit,row
+        if goal:
+            assert row["total"]>=row["cursor"],row
         assert not b.state()["tasks"]
         c("GET",key,token=token,expected=401)
         c("GET",key+"/result",expected=409)
@@ -53,7 +57,10 @@ def round_trip(engine,home,kind,request,suffix,goal):
         row2=c.wait(key,deadline=540)
         assert row2["status"]=="completed",row2
         payload=c("GET",key+"/result")
-        detail=dict(saved=row["cursor"],final=row2["cursor"],bytes=row2["size"])
+        assert row2["cursor_unit"]==("milliseconds" if kind=="video" else unit),row2
+        assert row2["total"]==row2["cursor"],row2
+        detail=dict(saved=row["cursor"],unit=unit,final=row2["cursor"],finalUnit=row2["cursor_unit"],
+                    bytes=row2["size"])
         if kind=="asr":
             assert payload["segments"] and payload["segments"][0]["from"]<row["cursor"]
             assert payload["segments"][-1]["to"]>row["cursor"]

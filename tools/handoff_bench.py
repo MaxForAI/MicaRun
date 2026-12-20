@@ -80,6 +80,35 @@ def pair(b, api, uid, mode, long_text, short_text, limit):
                 workerChanged=pid != states["workers"].get("chat"), streamOK=True, pressure=states["pressure"])
 
 
+def durable_pair(b, api, client, long_text, short_text, limit):
+    """An explicit background API job can yield to a normal HTTP request."""
+    start = time.monotonic()
+    jid = client.submit(dict(kind="chat",request=dict(model="auto",temperature=0,max_tokens=limit,
+                          messages=[dict(role="user",content=long_text)])))
+    event_start=len(b.events)
+    before=client.wait(jid,goal=5)
+    assert before["status"]=="running" and 0<before["cursor"]<limit, before
+    pid=b.state()["workers"]["chat"]
+    short=streamed(api,short_text,16)
+    def job_event(e):
+        if e["event"]=="apiJobs":
+            return next((r for r in e["items"] if r["id"]==jid[1:]),{})
+        return {}
+    b.wait(lambda e:job_event(e).get("status") in ("completed","cancelled","failed"))
+    total=elapsed(start)
+    attempts=[job_event(e) for e in b.events[event_start:] if job_event(e).get("attempt")]
+    result=client.result(jid)
+    state=b.state(tasks=[])
+    assert result["model"]==short["model"]==before["model"]
+    assert attempts and all(item["attempt"]==1 for item in attempts)
+    assert result["choices"][0]["message"]["content"] and result["usage"]["completion_tokens"]==limit
+    assert any(e["event"]=="handoff" and e["cursor"]==attempts[0]["cursor"] for e in state["changes"])
+    assert client("DELETE",jid)["deleted"]
+    return dict(longMs=total,firstMs=short["firstMs"],shortMs=short["totalMs"],
+                cursor=attempts[0]["cursor"],workerChanged=pid!=state["workers"].get("chat"),
+                completedTokens=limit,deleted=True,pressure=state["pressure"])
+
+
 def pressure_check(b, lang):
     uid = "pressure-" + lang
     b.submit(uid, messages=[dict(role="user", content=TEXTS[lang][0])], model="auto",
@@ -109,6 +138,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engine", type=Path, default=Path("dist/full/MicaRun.app/Contents/Resources/engine"))
     p.add_argument("--rounds", type=int, default=10)
+    p.add_argument("--jobs",action="store_true",help="Also interrupt a submitted /v1/jobs task each round")
     p.add_argument("--tokens", type=int, default=512)
     p.add_argument("--output", type=Path, default=Path(".build/handoffs.json"))
     args = p.parse_args()
@@ -118,8 +148,9 @@ def main():
             Bridge(root/"python/bin/python3.13", root, Path(tmp))) as b:
         state = b.state()
         report = dict(environment={k:state[k] for k in ("chip","total","cap","installed","pressure")}, rows=rows)
-        b.send("api", enabled=True, port=0)
-        api = b.wait(lambda e: e["event"] == "api" and e["enabled"])
+        from jobs_smoke import Client
+        client=Client(b)
+        api=dict(port=client.port,key=client.key)
         for texts in TEXTS.values():
             streamed(api, texts[1], 16)
         for i in range(args.rounds):
@@ -130,10 +161,15 @@ def main():
                     rows.append(dict(lang=lang, trial=i+1, mode=mode, soloMs=alone, **sample))
                     print(rows[-1], flush=True)
                     args.output.write_text(json.dumps(report, indent=2))
+                if args.jobs:
+                    sample=durable_pair(b,api,client,*TEXTS[lang],args.tokens)
+                    rows.append(dict(lang=lang,trial=i+1,mode="job",soloMs=alone,**sample))
+                    print(rows[-1],flush=True)
+                    args.output.write_text(json.dumps(report,indent=2))
         report["criticalExitAndResume"] = {k: pressure_check(b, k) for k in TEXTS}
         args.output.write_text(json.dumps(report, indent=2))
     for lang in TEXTS:
-        for mode in ("desktop", "serial"):
+        for mode in (("desktop","serial","job") if args.jobs else ("desktop","serial")):
             subset = [r for r in rows if r["lang"] == lang and r["mode"] == mode]
             print(lang, mode, {k:statistics.median(r[k] for r in subset) for k in ("soloMs","firstMs","longMs")})
     assert not any(r.get("workerChanged") for r in rows), "unexpected reload"

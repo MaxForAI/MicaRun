@@ -89,6 +89,7 @@ function apiView(){
     progress+'<div class="box controls apiEndpoints">'+fields+'</div>'+apiVoicesPanel()+examplePanel()+
     ("<p class=\"description apiHint\">"+L("使用")+" <code>GET /v1/models</code> "+L("查看已就绪模型，")+wordSpace()+"<code>GET /v1/openapi.json</code> "+L("查看接口定义。均需密钥。")+"</p>")+
     (on?button("copySchema",L("复制 OpenAPI 地址"),"copy","flat link"):"")+jobsPanel());
+  refreshJobProgress();
   bindApiVoices();
   refreshProgress();
   $("page").querySelector(".scroll").scrollTop=scroll;

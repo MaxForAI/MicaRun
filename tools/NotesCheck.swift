@@ -102,6 +102,33 @@ extension UICheck {
         try await checkQualityPanel()
     }
 
+    private func checkJobRecovery() async throws {
+        try await expect("!apiState.enabled && savedAPIJobs.length===1 && savedAPIJobs[0].status==='paused' && savedAPIJobs[0].cursor>=10")
+        try await expect("$('savedAPIJobs').innerText.includes('tokens') && !$('savedAPIJobs').innerText.includes('numbered list')")
+        try await perform("$('savedAPIJobs').scrollIntoView({block:'center'})")
+        try await snap("job-paused")
+        try await perform("document.querySelector('[data-action=resumeJob]').click()")
+        try await expect("savedAPIJobs[0].status==='completed' && document.querySelector('[data-action=saveJob]')",tries:450)
+        try await perform("document.querySelector('[data-action=saveJob]').click()")
+        let result=output.appendingPathComponent("MicaRun.json")
+        for _ in 0..<60 {
+            if FileManager.default.fileExists(atPath:result.path) { break }
+            try await sleep(100)
+        }
+        let data=try Data(contentsOf:result)
+        guard let reply=try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              reply["object"] as? String=="chat.completion",
+              let usage=reply["usage"] as? [String:Any], (usage["completion_tokens"] as? Int ?? 0)>10 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try await perform("document.querySelector('[data-action=clearJob]').click()")
+        try await expect("$('dialog').open && document.querySelector('[data-action=confirmJob]')")
+        try await perform("document.querySelector('[data-action=confirmJob]').click()")
+        try await expect("!savedAPIJobs.length && !$('dialog').open && !apiState.enabled")
+        guard try Data(contentsOf:result)==data else { throw CocoaError(.fileReadCorruptFile) }
+        print("PASS native API job resume, export and deletion with server disabled")
+    }
+
     private func checkQualityPanel() async throws {
         try await visit("models")
         try await perform("window.priorModel=chat.selected;document.querySelector('[data-action=hardware]').click()")
@@ -139,6 +166,9 @@ extension UICheck {
         try await perform("document.querySelector('[data-action=showJobExample]').click()")
         try await expect("$('dialog').open && $('dialog').innerText.includes('jobs') && $('dialog').innerText.includes('$MICARUN_API_KEY')")
         try await perform("$('dialog').close()")
+        if ProcessInfo.processInfo.environment["MICARUN_TEST_JOBS"]=="1"{
+            try await checkJobRecovery()
+        }
         try await visit("queue")
         try await expect("typeof jobActions==='function' && typeof actions.saveJob==='function' && document.querySelector('.scroll')")
         print("PASS model references, actual quality check, Auto removal, re-enrollment and API jobs")

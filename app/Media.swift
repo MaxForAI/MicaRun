@@ -228,7 +228,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         send?(["event":"playing","id":""])
     }
 
-    private func destination(in window:NSWindow, ext:String, write:@escaping (URL)->Void) {
+    private func destination(in window:NSWindow, ext:String, onCancel:@escaping ()->Void = {}, write:@escaping (URL)->Void) {
         let name = "MicaRun." + ext
         #if UI_CHECKS
         if let dir = ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"] {
@@ -241,6 +241,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         panel.nameFieldStringValue = name
         panel.beginSheetModal(for:window) { result in
             if result == .OK, let target = panel.url { write(target) }
+            else { onCancel() }
         }
     }
 
@@ -249,12 +250,9 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         guard file.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/"),
               file.lastPathComponent.hasPrefix("export-"),
               ["mp4","wav","json"].contains(file.pathExtension) else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension:file.pathExtension) ?? .data]
-        panel.nameFieldStringValue = "MicaRun." + file.pathExtension
-        panel.beginSheetModal(for:window) { [weak self] result in
-            defer { try? FileManager.default.removeItem(at:file) }
-            guard result == .OK, let target = panel.url else { return }
+        let cleanup: () -> Void = { try? FileManager.default.removeItem(at:file) }
+        destination(in:window, ext:file.pathExtension, onCancel:cleanup) { [weak self] target in
+            defer { cleanup() }
             do {
                 try Data(contentsOf:file,options:.mappedIfSafe).write(to:target,options:.atomic)
                 self?.send?(["event":"notice","message":L("文件已保存")])

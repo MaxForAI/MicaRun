@@ -3,13 +3,32 @@ let savedAPIJobs=[];
 function receiveAPIJobs(e){
   savedAPIJobs=e.items;
   const list=$("savedAPIJobs");
-  if(list)setMarkup(list,jobRows());
+  if(list){
+    setMarkup(list,jobRows());
+    refreshJobProgress();
+  }
+}
+function jobProgress(job){
+  if(!Number.isInteger(job.cursor)||job.cursor<0||!["paused","queued","running"].includes(job.status))return "";
+  const pos=job.cursor, total=job.total;
+  const values=total?pos+" / "+total:String(pos);
+  const audio=clockLabel(pos)+(total?" / "+clockLabel(total):"");
+  const label=({tokens:pos+" tokens",milliseconds:job.kind==="video"?L("字幕")+" "+audio:audio,
+    frames:L("{0} 帧",values),segments:L("{0} 段语音",values),steps:L("{0} 步",values)})[job.cursor_unit];
+  return label?" · "+label:"";
+}
+function refreshJobProgress(){
+  for(const item of savedAPIJobs){
+    const el=$("progress-"+item.id);
+    if(el)setText(el,jobProgress(item));
+  }
 }
 function jobRows(){
   const labels={running:L("运行中"),queued:L("排队中"),paused:L("待恢复"),completed:L("已完成"),
     cancelled:L("已取消"),failed:L("未完成")};
   const reasons={schema_mismatch:L("输出未通过结构校验"),invalid_journal:L("进度文件不完整"),
-    storage_or_inference_error:L("保存或推理失败"),inference_failed:L("推理失败")};
+    storage_or_inference_error:L("保存或推理失败"),inference_failed:L("推理失败"),
+    retry_available:L("已保留进度，请检查模型后继续")};
   if(!savedAPIJobs.length)return `<p class="emptyJobs">${L("还没有保存的 API 作业。")}</p>`;
   return savedAPIJobs.map(job=>{
     const attrs=`data-key="${esc(job.id)}"`;
@@ -22,7 +41,7 @@ function jobRows(){
       (job.status==="paused"?button("resumeJob",L("继续"),"play","control",attrs+(state.paused?" disabled":"")):"")+
       (job.status==="completed"?button("saveJob",L("保存结果"),"download","control",attrs):"")+
       (active?button("cancelJob",L("取消"),"","control",attrs):button("clearJob",L("清除"),"","flat danger",attrs));
-    return field(title,summary,`<div class="row jobActions">${buttons}</div>`);
+    return field(title,summary+`<span class="jobProgress" id="progress-${esc(job.id)}"></span>`,`<div class="row jobActions">${buttons}</div>`);
   }).join("");
 }
 function jobsPanel(){

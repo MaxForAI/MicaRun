@@ -44,7 +44,11 @@ def job_routes(paths, error):
     job={"type":"object","required":["id","status","kind","created_at","expires_at"],
          "properties":{"id":key,"object":{"const":"local.job"},"model":{"type":"string"},
                        "status":{"enum":["queued","running","paused","completed","failed","cancelled"]},
-                       "kind":{"enum":[*KINDS,"unknown"]},"cursor":{"type":"integer"},
+                       "kind":{"enum":[*KINDS,"unknown"]},"phase":{"enum":list(KINDS)},
+                       "cursor":{"type":"integer","minimum":0},"total":{"type":"integer","minimum":1},
+                       "cursor_unit":{"enum":["tokens","milliseconds","frames","segments","steps"]},
+                       "size":{"type":"integer","minimum":1},"content_type":{"type":"string"},
+                       "updated_at":{"type":"integer"},"attempt":{"type":"integer","minimum":0},
                        "created_at":{"type":"integer"},"expires_at":{"type":"integer"},"error":{"type":"string"}}}
     job_id={"name":"job_id","in":"path","required":True,"schema":key}
     def response(spec):
