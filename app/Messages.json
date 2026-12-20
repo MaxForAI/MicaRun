@@ -229,7 +229,7 @@
   "为前台语音识别预留": ["Reserved for foreground transcription","手前の文字起こし用に予約","포그라운드 받아쓰기용 예약"],
   "为视频分析释放闲置文本模型": ["Unloading idle text model for video analysis","ビデオ解析のため待機中のテキストモデルを解放中","동영상 분석을 위해 유휴 텍스트 모델 해제 중"],
   "为视频生成释放闲置文本模型": ["Unloading idle text model for video generation","動画生成のため待機中のテキストモデルを解放中","동영상 생성을 위해 유휴 텍스트 모델 해제 중"],
-  "为语音对话让行，保留 {0} 个 token": ["Yielding to voice chat · Kept {0} tokens","音声会話を優先 · {0} トークン保持","음성 대화 우선 · 토큰 {0}개 유지"],
+  "为前台任务让行，保留 {0} 个 token": ["Yielding to foreground work · Kept {0} tokens","フォアグラウンド処理を優先 · {0} トークン保持","포그라운드 작업 우선 · 토큰 {0}개 유지"],
   "为语音释放闲置文本模型": ["Unloading idle text model for speech","音声処理のため待機中のテキストモデルを解放中","음성 처리를 위해 유휴 텍스트 모델 해제 중"],
   "为量化释放闲置对话模型": ["Unloading idle chat model for quantization","量子化のため待機中の会話モデルを解放中","양자화를 위해 유휴 대화 모델 해제 중"],
   "九种固定人声，包含北京话和四川话。此 0.6B 版本按说话人选择，使用默认语速。": ["Nine preset voices, including Beijing and Sichuan dialects. This 0.6B model uses the selected speaker’s default speed.","北京語と四川語を含む9種類の声です。0.6B版は選択した話者の標準速度で読み上げます。","베이징어와 쓰촨어를 포함한 기본 목소리 9종을 제공합니다. 이 0.6B 버전은 선택한 화자의 기본 속도로 읽습니다."],

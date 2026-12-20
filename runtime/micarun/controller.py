@@ -519,8 +519,8 @@ class Controller:
                 if self.suspended:
                     job.stage = ("已暂停，已在本机保存进度" if job.record and not job.record.warned
                                  else "已暂停，进度保留在本次会话" if job.cursor else "已暂停，恢复时重试")
-                elif job.interrupted:
-                    job.stage = f"为语音对话让行，保留 {job.cursor} 个 token"
+                elif job.kept_worker:
+                    job.stage = f"为前台任务让行，保留 {job.cursor} 个 token"
                 event_type="handoff" if job.kept_worker else "yield"
                 self.history.append(dict(kind=job.kind, event=event_type, cursor=job.cursor))
                 self.queue.append(job)
@@ -578,6 +578,50 @@ class Controller:
             job.stage="等待本机生成 4 位副本"
             self._send(job,"stage",label=job.stage)
         return True
+
+    def _plan(self, task, available, pressure, footprints, now, *, releasing=None):
+        """Preview a handoff with exactly the same policy as final admission.
+
+        The background lane goes away, but its weights and measured footprint
+        remain resident. No capacity is borrowed from unrelated workers.
+        """
+        engine = self.engines.chat
+        busy = self.busy
+        if releasing:
+            busy = {k: v for k, v in busy.items() if v is not releasing}
+        return plan(task, models=self.engines.models, installed=self.installed,
+                    asr_reserve=self._asr_budget(),
+                    preference="compact" if self.conserve else self.preference,
+                    cap=self.cap, available=available, timings=self.timings,
+                    pressure=pressure, busy=busy, warm=engine.model if engine.pid else "",
+                    warm_bits=getattr(engine, "bits", 0),
+                    warm_charge=releasing.charge if releasing else getattr(engine, "charge", 0),
+                    warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
+                    restore_warm=bool(self.relaxed_since and now-self.relaxed_since >= RESTORE_DELAY),
+                    footprints={k: v or 0 for k, v in footprints.items()})
+
+    def _preempt(self, task, other, available, pressure, footprints, now):
+        if (task.background or not other or not other.background or task.waits_for
+                or other.yield_requested.is_set() or other.cancel.is_set()):
+            return
+        keep = False
+        if other.kind == "chat" and not other.next_bits and pressure == "normal":
+            engine = self.engines.chat
+            incoming = task.args["model"]
+            # Restarting a cold prefill can double its latency. Wait until
+            # there is a committed token and the worker can acknowledge it.
+            if (not other.cursor and incoming in ("auto", other.args["model"])
+                    and now-other.started < 5):
+                return
+            choice = self._plan(task, available, pressure, footprints, now, releasing=other)
+            if choice.action in ("reject", "wait"):
+                return
+            keep = bool(self.idle and other.cursor and available is not None and engine.pid
+                        and choice.action == "run" and choice.model == other.args["model"] == engine.model
+                        and choice.bits == other.bits == getattr(engine, "bits", 0))
+        other.interrupted = keep
+        other.yield_requested.set()
+        other.stage = "正在为语音对话保存进度" if task.interactive else "正在为前台任务保存进度"
 
     def _tick(self):
         now = time.monotonic()
@@ -656,12 +700,6 @@ class Controller:
                         self._request_copy(job,wait=False)
                     policy(job, pressure, free, now)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
-            other=self.busy.get(task.kind)
-            if (not task.background and other and other.background and not task.waits_for
-                    and not other.yield_requested.is_set() and not other.cancel.is_set()):
-                other.interrupted=other.kind=="chat" and task.interactive and pressure=="normal"
-                other.yield_requested.set()
-                other.stage="正在为语音对话保存进度" if task.interactive else "正在为前台任务保存进度"
             if task.waits_for:
                 if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
                     continue
@@ -682,6 +720,7 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", reason="queue_timeout", message="排队超时 · " + task.stage)
                 continue
+            self._preempt(task, self.busy.get(task.kind), available, pressure, footprints, now)
             speech = task.checkpoint if task.kind == "tts" and task.resumed else None
             if task.background and pressure in ("warning","critical"):
                 if speech is not None:
@@ -711,15 +750,7 @@ class Controller:
                     # This same worker already occupies physical memory. The
                     # scheduler still reserves its full cost against the app cap.
                     room += min(voice.charge, footprints.get("tts") or 0)
-            decision = plan(task, models=self.engines.models, installed=self.installed,
-                            asr_reserve=self._asr_budget(),
-                            preference="compact" if self.conserve else self.preference,
-                            cap=self.cap, available=room,timings=self.timings,
-                            pressure=pressure, busy=self.busy, warm=engine.model if engine.pid else "",
-                            warm_bits=getattr(engine,"bits",0), warm_charge=getattr(engine,"charge",0),
-                            warm_level=warm_level,
-                            restore_warm=bool(self.relaxed_since and now-self.relaxed_since>=RESTORE_DELAY),
-                            footprints={k: v or 0 for k, v in footprints.items()})
+            decision = self._plan(task, room, pressure, footprints, now)
             if speech is not None:
                 ready = speech.may_resume(now, decision.action == "run")
                 if not ready and decision.action == "run":
@@ -739,6 +770,7 @@ class Controller:
                 if not task.background and decision.reason == "等待可用内存":
                     for other in self.busy.values():
                         if other.background or (task.kind in ("asr", "tts") and other.kind == "chat"):
+                            other.interrupted = False
                             other.yield_requested.set()
                             other.stage = "正在为前台请求让出内存"
                 task.stage = decision.reason

@@ -159,7 +159,7 @@ class Chat:
         while True:
             remaining(task.cancel, deadline)
             if task.yield_requested.is_set():
-                # Only an explicit voice preemption can retain weights. For
+                # Only a compatible foreground request retains weights. For
                 # pressure, pause and a stalled prefill, use the exit path.
                 if (not streaming or not task.interrupted or task.next_bits or
                         (self.handoff_at and time.monotonic()-self.handoff_at>1.2)):
