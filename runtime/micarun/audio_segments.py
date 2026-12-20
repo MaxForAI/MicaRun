@@ -48,19 +48,23 @@ def transcribe(engine,task,emit,work,wav,model,duration):
             count=segment_size(samples,total-start<=28*RATE)
             if count<=0:
                 raise RunError("音频片段不完整。")
-            piece=work/"clip.wav"
-            with wave.open(str(piece),"wb") as out:
-                out.setparams((1,2,RATE,0,"NONE",""))
-                out.writeframes(samples[:count*2])
-            prefix=work/"captions"
-            result=prefix.with_suffix(".json")
-            result.unlink(missing_ok=True)
-            lang=task.args["language"]
-            emit("stage",label=f"转写中 · {start//RATE} / {round(duration)} 秒")
-            engine._call(task,[str(engine.whisper),"-m",str(model),"-l",lang,"-t","4",
-                               "-ng","-np","-oj","-of",str(prefix),"-f",str(piece)],
-                         120,"语音转写失败，请检查本地模型和文件。")
-            rows=read_segments(result,count/RATE,task.args["simplified"] and lang in ("auto","zh"))
+            # A completely silent tail can produce a fabricated final sentence.
+            # Advance its checkpoint without losing even very quiet speech.
+            rows=[]
+            if samples.count(b"\x00",0,count*2)!=count*2:
+                piece=work/"clip.wav"
+                with wave.open(str(piece),"wb") as out:
+                    out.setparams((1,2,RATE,0,"NONE",""))
+                    out.writeframes(samples[:count*2])
+                prefix=work/"captions"
+                result=prefix.with_suffix(".json")
+                result.unlink(missing_ok=True)
+                lang=task.args["language"]
+                emit("stage",label=f"转写中 · {start//RATE} / {round(duration)} 秒")
+                engine._call(task,[str(engine.whisper),"-m",str(model),"-l",lang,"-t","4",
+                                   "-ng","-np","-oj","-of",str(prefix),"-f",str(piece)],
+                             120,"语音转写失败，请检查本地模型和文件。")
+                rows=read_segments(result,count/RATE,task.args["simplified"] and lang in ("auto","zh"))
             end=round((start+count)*1000/RATE)
             past=spans[-1]["to"] if spans else 0
             for row in rows:

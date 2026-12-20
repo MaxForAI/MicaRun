@@ -2,7 +2,10 @@
 from collections import Counter
 import math
 import re
+import sys
 import unicodedata
+
+from .language import simplify
 
 TOKEN=re.compile(r"[a-zà-ž0-9]+|[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]+",re.I)
 COMMON=set("a an the this it that is were to our from we for of or and about where please what are can in on does do "
@@ -11,14 +14,14 @@ COMMON=set("a an the this it that is were to our from we for of or and about whe
            "오늘 우리 하는 무엇 있는 에서".split())
 ACTION=re.compile(
     r"待办|行动项|行动点|负责|截止|请(?:大家|你|您|在|于|把|将|记得|各位|务必|跟进|确认|完成|发|提交|整理)|"
-    r"需要.{0,26}(?:提交|发给|交付|跟进|整理|确认|更新|完成)|(?:我|我们|由.{1,12})会.{0,10}(?:发|整理|提交|跟进|修|确认|安排)|"
-    r"(?:前|之前|务必|记得|明天|下周).{0,18}(?:交|发|完成|跟进|更新)|"
+    r"需要.{0,26}(?:提交|发给|交付|跟进|整理|确认|更新|完成)|(?:我|我们|由.{1,12})会.{0,10}(?:发送|发给|发出|整理|提交|跟进|修改|修复|确认|安排|公布|分享)|"
+    r"(?:之前|[号点日一二三四五六七天]前|务必|记得|明天|下周|本周|这周)[^。?！]{0,18}(?:提交|交付|交给|发送|发给|发出|完成|跟进|更新|整理|共享|分享)|"
     r"担当|までに|お願いします|してください|共有します|宿題|期限|依頼|やること|"
     r"담당|까지.{0,24}(?:공유|전달|작성|제출|완료)|해 주세요|해주세요|하겠습니다|해야 합|하기로|기한|"
     r"\b(?:action items?|follow[- ]up|assigned to|to[- ]do|responsible for|due by|deadline|i['’]ll|we['’]ll|"
     r"(?:need|needs|has|have) to|(?:will|please|must|should) (?:\w+ ){0,2}(?:send|prepare|finish|review|contact|update|share|"
     r"deliver|confirm|write|draft|check|follow|schedule|submit|complete|call|arrange|meet|publish))\b",re.I)
-NEGATED=re.compile(r"无需|不用|取消(?:了|这)|已完成|不必|没必要|取り消|不要です|할 필요 없|취소했|"
+NEGATED=re.compile(r"无需|不用|不需要|不要再|取消(?:了|这)|已经?完成|不必|没必要|取り消|不要です|할 필요 없|취소했|"
                    r"\b(?:no need|do not|already done|cancelled|canceled|won['’]t|not needed|no action)\b",re.I)
 DECISION=re.compile(r"敲定|决定|决议|确认|一致同意|通过了|结论|改为|定在|计划|决定|确定|风险|上线|发布|预算|"
                     r"決定|合意|結論|確定|予算|リスク|결정|합의|예산|결론|확정|위험|"
@@ -29,7 +32,26 @@ FILLER=re.compile(r"^(?:嗯+|啊+|好的?|大家好|谢谢大家?|你好|はい|
 
 
 def fold(text):
-    return unicodedata.normalize("NFKC",text).casefold()
+    """Normalize for matching only. Keep the original words and timecodes."""
+    value=unicodedata.normalize("NFKC",text).casefold()
+    if sys.platform=="darwin" and not re.search(r"[\u3040-\u30ff\uac00-\ud7af]",value):
+        value=simplify(value)
+    return CLOCK_NUMBER.sub(_clock_digits,value)
+
+
+CLOCK_NUMBER=re.compile(r"(?<![\d零〇一二两三四五六七八九十])(\d{1,2}|[零〇一二两三四五六七八九]?十[一二三四五六七八九]?|[零〇一二两三四五六七八九])\s*(?=点|时|分|秒|月|号|万元|元)")
+DIGITS={k:i for i,k in enumerate("零一二三四五六七八九")}
+DIGITS.update({"〇":0,"两":2})
+
+
+def _clock_digits(match):
+    raw=match[1]
+    if raw.isdecimal():
+        return raw
+    if "十" in raw:
+        hi,lo=raw.split("十")
+        return str(DIGITS.get(hi,1)*10+DIGITS.get(lo,0))
+    return str(DIGITS[raw])
 
 
 def terms(text):
@@ -99,12 +121,14 @@ def digest(rows,kind):
     decisions=[]
     for i,row in enumerate(rows):
         text=row["text"].strip()
-        key=fold(text).strip(" .，。！!")
-        if not key or key in unique or FILLER.fullmatch(text):
+        match_text=fold(text)
+        key=match_text.strip(" .，。！!")
+        if not key or key in unique or FILLER.fullmatch(match_text) or (kind=="meeting" and key=="[blank_audio]"):
             continue
         unique.add(key)
-        action=ACTION.search(text) and not NEGATED.search(text) and not text.endswith(("?","？"))
-        decision=bool(DECISION.search(text))
+        action=any(ACTION.search(part) and not NEGATED.search(part) and not part.endswith("?")
+                   for part in re.split(r"(?<=[。!?])|[;；]",match_text) if part)
+        decision=bool(DECISION.search(match_text))
         if action and kind!="chat":
             actions.append(i)
         if decision:

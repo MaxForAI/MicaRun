@@ -19,11 +19,20 @@ EXAMPLES=[
 ]
 
 
-def fixture(b,home,count):
+CHINESE=[
+    "大家好，今天我们讨论产品发布的安排。我们决定在下周四上午十点召开发布会。",
+    "会议决定保留原来的设计方案。小王负责整理会议记录，请在周三之前发给大家。",
+    "项目预算是五万元。请在星期五以前提交财务报告，并确认实际费用。",
+    "这次培训定在下午三点，地点是二楼会议室。请各位提前十分钟到场。",
+    "这周先完成测试。下周一，我们会公布新的工作计划。谢谢大家。"
+]
+
+
+def fixture(b,home,count,examples=EXAMPLES,voice="Samantha"):
     clips=[]
-    for i,phrase in enumerate(EXAMPLES):
+    for i,phrase in enumerate(examples):
         name="voice"+str(i)
-        b.submit(name,"tts",voice="Samantha",model="macos-speech",text=phrase)
+        b.submit(name,"tts",voice=voice,model="macos-speech",text=phrase)
         path=b.done(name)["path"]
         wav=home/(name+".wav")
         subprocess.run(["afconvert","-f","WAVE","-d","LEI16@16000","-c","1",path,str(wav)],check=True)
@@ -66,19 +75,22 @@ def ask_while_transcribing(b,path,first):
                 firstPacketMs=audio,synthesizedAnswer=True,expectedCity=True)
 
 
-def run(engine,source,home,count,talk=False):
+def run(engine,source,home,count,talk=False,language="en"):
+    zh=language=="zh"
+    lookup="预算" if zh else "report"
+    voice="Tingting" if zh else "Samantha"
     def new():
         return Bridge(engine/"python/bin/python3.13",engine,home)
     with closing(new()) as b:
         b.send("importLegacy",folder=str(source))
         assert b.wait(lambda e:e.get("name")=="legacy-app" and "result" in e)["result"]=="installed"
-        original=fixture(b,home,count)
+        original=fixture(b,home,count,CHINESE if zh else EXAMPLES,voice)
         if talk:
             assert count>=15
             b.submit("question","tts",model="macos-speech",text="What is the capital of France?",voice="Samantha")
             clip=b.done("question")["path"]
         start=time.monotonic()
-        b.submit("meeting","asr",model="whisper-base",path=str(original),language="en",noteTitle=original.stem)
+        b.submit("meeting","asr",model="whisper-base",path=str(original),language=language,noteTitle=original.stem)
         first=b.wait(lambda e:e.get("id")=="meeting" and e.get("committed"))
         if talk:
             interruption=ask_while_transcribing(b,clip,first)
@@ -111,12 +123,21 @@ def run(engine,source,home,count,talk=False):
         assert item["rows"][-1]["to"]>(count-1)*28000
         assert all(x["to"]<=y["from"] for x,y in zip(item["rows"],item["rows"][1:]))
         assert item["rows"][0]["from"]<first["cursor"]<item["rows"][-1]["to"]
-        b.send("notes",action="find",key=key,query="report")
+        b.send("notes",action="find",key=key,query=lookup)
         found=b.wait(lambda e:e["event"]=="noteHits")
         assert found["items"] and found["items"][0]["key"]==key
-        b.send("notes",action="select",key=key,question="Who will send the sales report?")
+        extra={}
+        if zh:
+            for tag,phrase in [("speaker","小王"),("clock","下午3 点"),("clockText","下午三点"),("traditional","預算")]:
+                b.send("notes",action="find",key=key,query=phrase)
+                extra[tag]=len(b.wait(lambda e:e["event"]=="noteHits")["items"])
+            assert all(extra.values()) and extra["clock"]==extra["clockText"],extra
+            actions=[item["rows"][i]["text"] for i in item["digest"]["actions"]]
+            assert any("小王" in t for t in actions) and not any("召开发布会" in t for t in actions),actions
+            assert all(r["from"]<((count*28-1)*1000) for r in item["rows"])
+        b.send("notes",action="select",key=key,question="项目预算是多少？" if zh else "Who will send the sales report?")
         matched=b.wait(lambda e:e["event"]=="noteSelection")["indices"]
-        assert matched and "report" in item["rows"][matched[0]]["text"].lower()
+        assert matched and lookup in item["rows"][matched[0]]["text"].lower()
         index=item["digest"]["actions"][0]
         b.send("notes",action="toggle",key=key,index=index)
         assert b.wait(lambda e:e["event"]=="noteOpened")["item"]["checked"]==[index]
@@ -139,7 +160,8 @@ def run(engine,source,home,count,talk=False):
         b.send("notes",action="delete",key=key)
         assert not b.wait(lambda e:e["event"]=="notes")["items"]
         assert not Path(cue["path"]).exists() and original.exists()
-    return dict(seconds=count*28,elapsed=elapsed,source="Samantha, five English fixtures repeated",
+    return dict(seconds=count*28,elapsed=elapsed,language=language,checks=extra,
+                source=voice+", five synthetic phrases repeated",
                 model="whisper-base",resumedAtMs=pending[0]["cursor"],segments=len(item["rows"]),
                 highlights=len(item["digest"]["highlights"]),actions=len(item["digest"]["actions"]),
                 searchMatches=len(found["items"]),reference=[cue["start"],cue["end"]],
@@ -153,10 +175,11 @@ if __name__=="__main__":
     args.add_argument("--source",type=Path,required=True)
     args.add_argument("--out",type=Path)
     args.add_argument("--count",type=int,default=30,choices=range(4,258))
+    args.add_argument("--language",choices=["zh","en"],default="en")
     args.add_argument("--talk",action="store_true",help="Also interrupt with a spoken question. Use >=15 clips.")
     a=args.parse_args()
     with tempfile.TemporaryDirectory(prefix="MicaRun-Notes-") as tmp:
-        result=run(a.engine.resolve(),a.source.resolve(),Path(tmp),a.count,a.talk)
+        result=run(a.engine.resolve(),a.source.resolve(),Path(tmp),a.count,a.talk,a.language)
     print(json.dumps(result))
     if a.out:
         a.out.write_text(json.dumps(result,indent=2)+"\n")

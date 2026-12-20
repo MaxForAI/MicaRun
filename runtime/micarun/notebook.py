@@ -113,10 +113,20 @@ class Notebook:
                         item.pop("audioHash",None)
                     require(len(self.items)<LIMIT)
                     validate_rows(item["rows"],item["kind"])
+                    # Rebuild extracts from source, retaining checked references
+                    # even if an updated classifier no longer selects the row.
+                    old=item.get("digest",{}).get("actions",[])
+                    size=len(item["rows"]) if item["kind"]!="chat" else 0
+                    require(isinstance(old,list) and len(old)<=size and
+                            all(type(i) is int and 0<=i<size for i in old))
                     item["digest"]=digest(item["rows"],item["kind"])
-                    allowed=set(item["digest"]["actions"])
-                    require(isinstance(item["checked"],list) and len(item["checked"])<=len(allowed) and
-                            all(type(i) is int and i in allowed for i in item["checked"]))
+                    actions=set(item["digest"]["actions"])
+                    allowed=actions.union(old)
+                    checked=item["checked"]
+                    require(isinstance(checked,list) and len(checked)<=len(allowed) and
+                            all(type(i) is int and i in allowed for i in checked) and
+                            len(checked)==len(set(checked)))
+                    item["digest"]["actions"]=sorted(actions.union(checked))
                     item["saved"]=True
                     self.items[item["key"]]=item
                 except ERRORS:

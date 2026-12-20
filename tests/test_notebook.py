@@ -4,12 +4,15 @@ import threading
 import re
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock,patch
+import wave
+import sys
 from types import SimpleNamespace
 
 from test_core import RunError
 from micarun.notebook import Notebook,validate_rows,MAX_TEXT
 from micarun.passages import digest,split,rank
+from micarun.audio_segments import transcribe
 
 
 def clip(text,at=0):
@@ -43,6 +46,46 @@ class Retrieval(unittest.TestCase):
         self.assertNotIn(3,summary["highlights"])
         self.assertEqual(summary["highlights"],sorted(set(summary["highlights"])))
         self.assertFalse(digest(rows,"chat")["actions"])
+
+    def test_clock_phrases_and_distinct_actions(self):
+        texts=["下周四上午十点召开发布会。","小王负责发给大家。","小王负责发给大家！",
+               "培训定在下午三点，请各位提前十分钟到场。","项目预算是五万元。"]
+        rows=[clip(t,i*3000) for i,t in enumerate(texts)]
+        summary=digest(rows,"meeting")
+        self.assertEqual(summary["actions"],[1,3])
+        self.assertIn(0,summary["decisions"])
+        self.assertEqual(rank(rows,"下午3 点",exact=True),[3])
+        self.assertEqual(rank(rows,"提前10分钟",exact=True),[3])
+        self.assertEqual(rank(rows,"预算是多少？")[0],4)
+        if sys.platform=="darwin":
+            self.assertEqual(rank(rows,"預算",exact=True),[4])
+        self.assertEqual(rank([clip("下午 3 点")],"三点",exact=True),[0])
+        self.assertEqual([row["text"] for row in rows],texts)
+
+    def test_skip_zero_pcm_but_not_soft_audio(self):
+        with tempfile.TemporaryDirectory() as home:
+            work=Path(home)
+            wav=work/"source.wav"
+            def run(samples):
+                with wave.open(str(wav),"wb") as out:
+                    out.setparams((1,2,16000,0,"NONE",""))
+                    out.writeframes(samples)
+                task=SimpleNamespace(progress={},cursor=0,cancel=threading.Event(),
+                    yield_requested=threading.Event(),args=dict(language="zh",simplified=True))
+                rows=transcribe(engine,task,emit,work,wav,"whisper-base",0.2)
+                return task,rows
+            engine=Mock(whisper="worker")
+            emit=Mock()
+            task,rows=run(bytes(6400))
+            self.assertEqual(rows,[])
+            self.assertEqual(task.cursor,200)
+            self.assertEqual(task.progress["samples"],3200)
+            self.assertTrue(emit.call_args.kwargs["committed"])
+            engine._call.assert_not_called()
+            engine._call.side_effect=RunError("whisper invoked")
+            with self.assertRaisesRegex(RunError,"whisper invoked"):
+                run(bytes(6398)+bytes([1,0]))
+            engine._call.assert_called_once()
 
     def test_search_and_retrieval(self):
         rows=[{"text":x} for x in ("Water is cold.","预算定在四月。","공유할 자료","予算の確認。",
@@ -89,6 +132,25 @@ class Archive(unittest.TestCase):
     def meeting(self):
         return self.book.create("meeting","Session",
                  [clip("Hi"),clip("Bob will send the report on Tuesday.",4000)],self.source)
+
+    def test_old_checked_actions_survive_reclassification(self):
+        key=self.meeting()
+        self.book.handle(dict(action="toggle",key=key,index=1))
+        self.book.save(key,7,False,"Saved meeting")
+        with patch("micarun.notebook.digest",return_value=dict(actions=[],decisions=[],highlights=[0])):
+            other=self.restore()
+            self.assertEqual(other.damaged,0)
+            restored=other.items[key]
+            self.assertEqual(restored["digest"]["actions"],[1])
+            self.assertEqual(restored["checked"],[1])
+            self.assertEqual(restored["digest"]["highlights"],[0])
+        path=self.book.root/key/"note.json"
+        payload=json.loads(path.read_text())
+        for invalid in ([2],[-1],[True],[1,1]):
+            payload["digest"]["actions"]=invalid
+            payload["checked"]=invalid
+            path.write_text(json.dumps(payload))
+            self.assertEqual(self.restore().damaged,1)
 
     def test_session_only_by_default(self):
         key=self.meeting()
