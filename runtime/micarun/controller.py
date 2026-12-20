@@ -41,6 +41,7 @@ class Controller:
         self.timings = None
         self.quality = None
         self.recovery = None
+        self.notebook = None
         self.keep_tasks = True
         self.adaptive = True
         self.deep = False
@@ -476,6 +477,10 @@ class Controller:
             if job.cancel.is_set():
                 raise Cancelled
             result = self.engines.run(job, progress)
+            if (job.kind=="asr" and job.sink is None and not job.interactive and
+                    self.notebook and "noteTitle" in job.args):
+                # Capture before the original recovery record is retired.
+                self.notebook.capture(job,result)
             if job.kind == "chat" and job.reloads:
                 result["reloads"] = job.reloads
         except Cancelled:
@@ -738,7 +743,10 @@ class Controller:
                 task.variants[key]=self.bank.versions[key]["bytes"]
                 task.waits_for=""
                 task.requeued=now
-            timeout = self.wait_seconds * (10 if task.resumed or task.advancing or task.automatic_copy else 1)
+            # A local quality pass consists of short, cancellable background turns.
+            # Let its next turn wait for memory like other resumable work.
+            patient = task.resumed or task.advancing or task.automatic_copy or task.probing
+            timeout = self.wait_seconds * (10 if patient else 1)
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
                 if task.record and (task.resumed or task.cursor):

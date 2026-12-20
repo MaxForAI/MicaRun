@@ -113,7 +113,11 @@ def validate(kind, args):
             raise RunError("转写语言无效。")
         if not isinstance(path, str) or not path.startswith("/") or "\0" in path:
             raise RunError("请先选择音频文件。")
-        return dict(model=model, path=path, language=language, simplified=args.get("simplified", True) is not False)
+        result=dict(model=model, path=path, language=language, simplified=args.get("simplified", True) is not False)
+        title=args.get("noteTitle")
+        if isinstance(title,str) and title.strip() and len(title)<=512:
+            result["noteTitle"]=title
+        return result
     raise RunError("未知任务类型。")
 
 

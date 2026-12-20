@@ -3,7 +3,7 @@ import AppKit
 import WebKit
 
 extension UICheck {
-    private func pickLanguage(_ id:String) async throws {
+    func pickLanguage(_ id:String) async throws {
         try await visit("settings")
         try await perform("""
             const picker=$('interfaceLanguage');

@@ -1,0 +1,189 @@
+from pathlib import Path
+import json
+import threading
+import tempfile
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+
+from test_core import RunError
+from micarun.notebook import Notebook,validate_rows,MAX_TEXT
+from micarun.passages import digest,split,rank
+
+
+def clip(text,at=0):
+    return {"from":at,"to":at+1250,"text":text}
+
+
+class Retrieval(unittest.TestCase):
+    def test_actions_are_exact_references_with_late_coverage(self):
+        rows=[clip("大家好"),clip("请在周三前提交明细。",3000),
+              clip("无需再跟进，已经取消了。",5000),clip("请在周三前提交明细。",12000),
+              clip("Alice will send a report on Tuesday.",450000),
+              clip("Do not send the reminder.",465000),clip("金曜日までに確認してください。",630000),
+              clip("수요일까지 공유해 주세요.",660000),
+              clip("我们决定周一上线，预算 420 元。",2200000)]
+        summary=digest(rows,"meeting")
+        self.assertEqual(summary["actions"],[1,4,6,7])
+        self.assertIn(8,summary["decisions"])
+        self.assertIn(8,summary["highlights"])
+        self.assertNotIn(3,summary["highlights"])
+        self.assertEqual(summary["highlights"],sorted(set(summary["highlights"])))
+        self.assertFalse(digest(rows,"chat")["actions"])
+
+    def test_search_and_retrieval(self):
+        rows=[{"text":x} for x in ("Water is cold.","预算定在四月。","공유할 자료","予算の確認。",
+                                     "The cobalt report goes to Ann.","ＣＯＢＡＬＴ and iron")]
+        self.assertEqual(rank(rows,"CoBaLt",exact=True),[4,5])
+        self.assertEqual(rank(rows,"预算是多少？")[0],1)
+        self.assertEqual(rank(rows,"予算について")[0],3)
+        self.assertEqual(rank(rows,"공유할")[0],2)
+        self.assertEqual(rank(rows,"nope"),[])
+        pieces=list(split("开头。\n\n" + "abc"*600))
+        self.assertEqual(pieces[0],"开头。")
+        self.assertEqual("".join(pieces[1:]),"abc"*600)
+        self.assertLessEqual(max(map(len,pieces)),510)
+
+    def test_malformed_or_oversized_content_is_refused(self):
+        for rows,kind in (([clip("ok",1200),clip("overlap")],"meeting"),
+                          ([clip("ok",7200000)],"meeting"),
+                          ([clip(" ")],"meeting"),
+                          ([dict(role="assistant",text="test")]*2,"chat"),
+                          ([dict(page=-1,text="bad page")],"document"),
+                          ([dict(page=1,text="汉"*(MAX_TEXT//2))],"document"),
+                          ([dict(page=1,text="info",path="/tmp/unexpected")],"document")):
+            with self.subTest(kind=kind),self.assertRaises(RunError):
+                validate_rows(rows,kind)
+
+
+class Archive(unittest.TestCase):
+    def setUp(self):
+        workspace=tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        root=Path(workspace.name)
+        self.data=root/"data"
+        self.temp=root/"session"
+        self.data.mkdir()
+        self.temp.mkdir()
+        self.events=[]
+        self.source=root/"original.wav"
+        self.source.write_bytes(b"original audio")
+        self.book=self.restore()
+
+    def restore(self):
+        return Notebook(self.data,self.temp,self.events.append)
+
+    def meeting(self):
+        return self.book.create("meeting","Session",
+                 [clip("Hi"),clip("Bob will send the report on Tuesday.",4000)],self.source)
+
+    def test_session_only_by_default(self):
+        key=self.meeting()
+        self.assertFalse((self.data/"notes").exists())
+        self.assertEqual(self.restore().listing(),[])
+        self.book.audio(key,1)
+        message=self.events[-1]
+        self.assertEqual((message["start"],message["end"]),(4000,5250))
+        audio=Path(message["path"])
+        self.assertEqual(audio.parent,self.temp/"notes")
+        self.book.handle(dict(action="delete",key=key))
+        self.assertFalse(audio.exists())
+        self.assertEqual(self.source.read_bytes(),b"original audio")
+
+    def test_retention_toggle_search_and_reference_integrity(self):
+        key=self.meeting()
+        self.book.handle(dict(action="toggle",key=key,index=1))
+        self.book.save(key,7,True,"Saved meeting")
+        restored=self.restore()
+        self.assertEqual(len(restored.listing()),1)
+        restored.open(key)
+        note=self.events[-1]["item"]
+        self.assertNotIn("audioHash",note)
+        self.assertNotIn(str(self.data),json.dumps(note))
+        self.assertEqual(note["checked"],[1])
+        restored.audio(key,1)
+        copy=Path(self.events[-1]["path"])
+        self.assertEqual(copy.read_bytes(),self.source.read_bytes())
+        self.assertEqual(copy.stat().st_mode&0o777,0o600)
+        self.assertEqual(restored.search("rEPORT")[0]["ms"],4000)
+        restored.handle(dict(action="select",key=key,question="Who will send a report?"))
+        self.assertEqual(self.events[-1]["indices"],[1])
+        restored.handle(dict(action="toggle",key=key,index=1))
+        self.assertFalse(self.restore().items[key]["checked"])
+        with patch("micarun.notebook.time.time",return_value=note["expires"]+1):
+            self.assertEqual(self.restore().listing(),[])
+        self.assertFalse(copy.exists())
+        self.assertTrue(self.source.is_file())
+
+    def test_text_only_means_no_audio_after_quit(self):
+        key=self.meeting()
+        self.book.save(key,0,False,"Meeting notes")
+        restored=self.restore()
+        self.assertFalse(restored.listing()[0]["audio"])
+        self.assertEqual(restored.listing()[0]["expires"],0)
+        self.assertFalse(list((restored.root/key).glob("audio.*")))
+        self.assertFalse(list((self.temp/"notes").iterdir()))
+        with self.assertRaises(RunError):
+            restored.audio(key,0)
+        self.assertEqual(self.source.read_bytes(),b"original audio")
+
+    def test_untrusted_archive_is_never_played_or_removed(self):
+        key=self.meeting()
+        self.book.save(key,7,True,"demo")
+        root=self.book.root/key
+        (root/"audio.wav").write_bytes(b"changed")
+        with self.assertRaises(RunError):
+            self.book.audio(key,0)
+        (root/"audio.wav").unlink()
+        (root/"audio.wav").symlink_to(self.source)
+        with self.assertRaises(RunError):
+            self.book.audio(key,1)
+        with self.assertRaises(RunError):
+            self.book.drop(key)
+        (root/"note.json").write_text("{")
+        other=self.restore()
+        self.assertEqual(other.damaged,1)
+        self.assertFalse(other.items)
+        self.assertEqual(self.source.read_bytes(),b"original audio")
+        self.assertTrue(root.is_dir())
+
+    def test_root_and_duplicate_destination_guards(self):
+        key=self.meeting()
+        self.book.root.symlink_to(self.temp,target_is_directory=True)
+        with self.assertRaises(RunError):
+            self.book.save(key,7,True,"edited")
+        self.book.root.unlink()
+        target=self.book.root/key
+        target.mkdir(parents=True)
+        (target/"unrelated").write_bytes(b"keep")
+        with self.assertRaises(OSError):
+            self.book.save(key,7,True,"edited")
+        self.assertEqual((target/"unrelated").read_bytes(),b"keep")
+        self.assertFalse(self.book.items[key]["saved"])
+
+    def test_cancelled_meeting_and_out_of_range_requests(self):
+        task=SimpleNamespace(cancel=threading.Event(),args=dict(noteTitle="note",path=str(self.source)))
+        task.cancel.set()
+        result=dict(segments=[clip("test")])
+        self.book.capture(task,result)
+        self.assertNotIn("noteKey",result)
+        self.assertFalse(self.book.items)
+        key=self.meeting()
+        for request in (dict(action="listen",index=-1),dict(action="listen",index=True),
+                        dict(action="open",index=3),dict(action="toggle",index=0),
+                        dict(action="save",days=1,title="test"),dict(action="document",pages=[])):
+            self.book.handle(dict(request,key=key))
+            self.assertEqual(self.events[-1]["event"],"error")
+        self.book.handle(dict(action="delete",key="../../original.wav"))
+        self.assertTrue(self.source.exists())
+
+    def test_documents_and_chat_are_independent_of_source(self):
+        key=self.book.add_document("Budget",[dict(page=1,text="First page."),
+                                             dict(page=7,text="计划周一上线。\n\n预算 4 万元。")])
+        self.book.handle(dict(action="find",query="预算",key=key))
+        self.assertEqual(self.events[-1]["items"][0]["page"],7)
+        chat=self.book.add_chat("Title",[dict(role="user",text="How?"),dict(role="assistant",text="Like this.")])
+        self.book.save(chat,30,False,"My conversation")
+        self.assertEqual(list(self.restore().items),[chat])
+        self.assertEqual(self.restore().items[chat]["rows"][-1]["role"],"assistant")
+        self.assertNotIn("How?",str(self.book.listing()))

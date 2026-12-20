@@ -9,6 +9,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     private var wantsRecording = false
     private var player: AVAudioPlayer?
     private var heldPreview = false
+    private var citationTimer:Timer?
     private(set) var live: LiveSpeech?
     private var files: [String: URL] = [:]
     private var movies = Set<String>()
@@ -73,7 +74,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     var syntheticInput: String?
     #endif
 
-    func startRecording(_ id: String) {
+    func startRecording(_ id: String, meeting:Bool = false) {
         guard recorder == nil && !wantsRecording else { return }
         wantsRecording = true
         recordingID = id
@@ -100,7 +101,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
                 do {
                     self.recorder = try AVAudioRecorder(url: url, settings: format)
                     self.recorder?.delegate = self
-                    guard self.recorder?.record(forDuration: 600) == true else { throw CocoaError(.fileWriteUnknown) }
+                    guard self.recorder?.record(forDuration: meeting ? 7199 : 600) == true else { throw CocoaError(.fileWriteUnknown) }
                     self.send?(["event":"recording", "id":id])
                 } catch {
                     self.recorder = nil
@@ -150,6 +151,44 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
         }
     }
 
+    func playCitation(_ item:Message, archive:URL) {
+        guard let path = item["path"] as? String, let key = item["key"] as? String,
+              let index = item["index"] as? Int, let start = item["start"] as? Int,
+              let end = item["end"] as? Int, start>=0, end>start, end<=7200000,
+              key.range(of:"^[0-9a-f]{32}$",options:.regularExpression) != nil else { return }
+        let file = URL(fileURLWithPath:path).resolvingSymlinksInPath()
+        let session = cache.resolvingSymlinksInPath().path + "/"
+        let saved = archive.resolvingSymlinksInPath().path + "/notes/" + key + "/"
+        let stem = file.deletingPathExtension().lastPathComponent
+        guard (file.path.hasPrefix(session) && stem == key) ||
+              (file.path.hasPrefix(saved) && stem == "audio") else {
+            failure(L("找不到原来的录音或文件已改变。"))
+            return
+        }
+        stopPlaying()
+        do {
+            let sound = try AVAudioPlayer(contentsOf:file)
+            guard Double(start)/1000 < sound.duration else { throw CocoaError(.fileReadCorruptFile) }
+            sound.delegate = self
+            player = sound
+            sound.currentTime = Double(start)/1000
+            #if UI_CHECKS
+            if ProcessInfo.processInfo.environment["MICARUN_TEST_NOTES"] == "1" { sound.volume = 0 }
+            #endif
+            guard sound.play() else { throw CocoaError(.fileReadUnknown) }
+            let limit = min(Double(end)/1000 + 0.15,sound.duration)
+            citationTimer = Timer.scheduledTimer(withTimeInterval:0.05,repeats:true) { [weak self, weak sound] timer in
+                guard let self, let sound, self.player === sound else { timer.invalidate(); return }
+                if sound.currentTime >= limit { self.stopPlaying() }
+            }
+            send?(["event":"playing","id":"note-" + key + "-" + String(index),
+                   "position":Int(sound.currentTime*1000)])
+        } catch {
+            stopPlaying()
+            failure(L("音频播放失败，请检查输出设备。"))
+        }
+    }
+
     func play(_ id: String) {
         stopPlaying()
         guard let url = files[id] else { failure(L("音频已失效，请重新合成。")); return }
@@ -179,6 +218,8 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     }
 
     func stopPlaying() {
+        citationTimer?.invalidate()
+        citationTimer = nil
         heldPreview = false
         live?.stop()
         live = nil
@@ -222,7 +263,7 @@ final class Media: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate, NSW
     }
 
     func exportText(_ request:Message, in window:NSWindow) {
-        guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 2*1024*1024,
+        guard let text = request["text"] as? String, !text.isEmpty, text.utf8.count <= 5*1024*1024,
               let ext = request["format"] as? String, ["srt","md"].contains(ext) else {
             failure(L("没有可保存的内容。"))
             return

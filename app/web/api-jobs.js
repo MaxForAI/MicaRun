@@ -52,7 +52,7 @@ function jobOperation(b,action){
       ${button("confirmJob",L("确认"),"","destructive",`data-key="${key}" data-mode="${action}"`)}</div>`);
   }else post("apiJob",{key,action});
 }
-const jobActions={
+const apiJobActions={
   saveJob:b=>jobOperation(b,"export"),resumeJob:b=>jobOperation(b,"resume"),
   clearJob:b=>jobOperation(b,"delete"),cancelJob:b=>jobOperation(b,"cancel"),
   confirmJob:b=>{$("dialog").close();post("apiJob",{key:b.dataset.key,action:b.dataset.mode});},

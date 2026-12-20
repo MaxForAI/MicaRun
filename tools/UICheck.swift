@@ -500,6 +500,12 @@ final class UICheck {
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_NOTES"] == "1" {
+                    try await checkNotes()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_RECOVERY"] == "1" {
                     try await checkRecovery()
                     let phase=ProcessInfo.processInfo.environment["MICARUN_RECOVERY_PHASE"] ?? "invalid"

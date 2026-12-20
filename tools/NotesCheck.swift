@@ -1,0 +1,96 @@
+// Runs in an isolated preview. The voice comes from a synthetic audio fixture.
+import AppKit
+import WebKit
+import CoreText
+
+extension UICheck {
+    private func samplePDF() throws {
+        var rect=CGRect(x:0, y:0, width:540, height:310)
+        let file=output.appendingPathComponent("Sample.pdf")
+        guard let pdf=CGContext(file as CFURL,mediaBox:&rect,nil) else { throw CocoaError(.fileWriteUnknown) }
+        for text in ["Budget review. The agreed budget is 250 dollars.", "Alice will send the cobalt report on Monday."] {
+            pdf.beginPDFPage(nil)
+            pdf.textPosition=CGPoint(x:30,y:210)
+            let line=NSAttributedString(string:text,attributes:[.font:NSFont.systemFont(ofSize:15)])
+            CTLineDraw(CTLineCreateWithAttributedString(line),pdf)
+            pdf.endPDFPage()
+        }
+        pdf.closePDF()
+        let pages=try LocalDocument.extract(file)
+        guard pages.count==2, (pages.last?["text"] as? String)?.contains("cobalt")==true else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    func checkNotes() async throws {
+        try await expect("!profile.current && state.installed.includes('whisper-base') && state.installed.includes('qwen3-06-4bit')",tries:300)
+        try await pickLanguage("zh-Hans")
+        try await visit("asr")
+        try await perform("""
+            window.eventsQA=[];
+            window.mica.receive=e=>{if(e.event==='playing')eventsQA.push(e);receive(e)};
+            remember('asr','whisper-base');post('checkNoteAudio',{id:key()})
+            """)
+        try await expect("recognition.file?.name.endsWith('.wav')")
+        try await perform("recognition.language='en';document.querySelector('[data-action=transcribe]').click()")
+        try await expect("recognition.task?.noteKey && document.querySelector('[data-action=viewNote]')",tries:450)
+        try await perform("document.querySelector('[data-action=viewNote]').click()")
+        try await expect("route==='notes' && notebook.current?.audio && notebook.current.digest.actions.length && document.querySelector('[data-action=hearNote]')")
+        try await snap("meeting")
+        try await perform("document.querySelector('[data-tab=original]').click()")
+        try await perform("""
+            window.passage=notebook.current.rows.findIndex(r=>r.from>=2500 && r.to-r.from>900);
+            document.querySelector('[data-action=hearNote][data-i="'+passage+'"]').click()
+            """)
+        try await expect("eventsQA.some(e=>e.id==='note-'+notebook.current.key+'-'+passage && Math.abs(e.position-notebook.current.rows[passage].from)<200)")
+        try await perform("stopNoteAudio();document.querySelector('[data-tab=actions]').click()")
+        try await perform("document.querySelector('[data-note-check]').click()")
+        try await expect("notebook.current.checked.length===1 && document.querySelector('.noteLine.checked')")
+        try await perform("document.querySelector('[data-action=saveNote]').click()")
+        try await perform("$('noteAudio').click();$('noteTitle').value='Quarterly Review';document.querySelector('[data-action=commitNote]').click()")
+        try await expect("notebook.current.saved && notebook.current.audio && notebook.current.expires && notebook.current.title==='Quarterly Review'")
+        try await perform("document.querySelector('[data-action=exportNote]').click()")
+        let markdown=try String(contentsOf:output.appendingPathComponent("MicaRun.md"),encoding:.utf8)
+        guard markdown.contains("- [x] **"),markdown.contains("## 逐字稿"),markdown.contains("Quarterly Review") else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try await perform("document.querySelector('[data-action=notesBack]').click()")
+        try await expect("!notebook.current && $('noteList').innerText.includes('Quarterly Review')")
+        try await perform("$('noteQuery').value='report';noteSearch()")
+        try await expect("notebook.hits.length>0")
+        try await perform("document.querySelector('.noteRow').click()")
+        try await expect("notebook.current.saved && document.querySelector('.noteLine.target')")
+        try await perform("document.querySelector('.noteLine.target [data-action=hearNote]').click()")
+        try await expect("eventsQA.filter(e=>e.id).length===2 && !eventsQA.some(e=>e.path)")
+        try await perform("stopNoteAudio();document.querySelector('[data-action=notesBack]').click()")
+        try samplePDF()
+        try await perform("post('checkDocument')")
+        try await expect("notebook.current?.kind==='document' && notebook.current.rows[1].page===2")
+        try await perform("document.querySelector('[data-tab=ask]').click()")
+        try await perform("""
+            $('noteModel').value='qwen3-06-4bit';$('noteModel').dispatchEvent(new Event('change'));
+            $('noteQuestion').value='Who will send the cobalt report?';
+            document.querySelector('[data-action=askNote]').click();
+            """)
+        try await expect("notebook.answer?.status==='done' && notebook.answer.references[0]===1 && $('noteReply').innerText.length>0 && $('noteSources').innerText.includes('cobalt')",tries:380)
+        try await snap("ask")
+        try await perform("document.querySelector('#noteSources [data-action=locateNote]').click()")
+        try await expect("notebook.tab==='original' && $('passage-1').classList.contains('target')")
+        for code in ["en","ja","ko","zh-Hans"] {
+            try await pickLanguage(code)
+            try await visit("notes")
+            try await expect("notebook.current?.kind==='document' && document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth+1")
+            try await snap("document-"+code)
+        }
+        try await perform("actions.deleteNote();document.querySelector('[data-action=confirmDeleteNote]').click()")
+        try await expect("!notebook.current && notebook.items.length===1")
+        try await visit("chat")
+        try await perform("setDraft('用一个字问好');$('send').click()")
+        try await expect("document.querySelector('[data-action=chatToNotes]')",tries:270)
+        try await perform("document.querySelector('[data-action=chatToNotes]').click()")
+        try await expect("notebook.current?.kind==='chat' && notebook.current.rows.length===2")
+        try await perform("document.querySelector('[data-action=continueChat]').click()")
+        try await expect("route==='chat' && chats.length>1 && chat.history[1].task.archived && chat.history[0].text==='用一个字问好'")
+        print("PASS native transcript, seek, saved copy, task, export, PDF, source links and chat")
+    }
+}

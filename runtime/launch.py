@@ -22,6 +22,7 @@ from micarun.store import Store
 from micarun.precision import PrecisionBank
 from micarun.p14 import descriptor
 from micarun.profile import Profile
+from micarun.notebook import Notebook
 from micarun.quality import Quality
 from micarun.voices import Voices
 from micarun.selection import Timings
@@ -98,6 +99,7 @@ def main():
         control.timings = Timings(data,control.machine,registry)
         control.voices = Voices(data, ROOT/"bin/voice-worker")
         control.api_jobs=ApiJobs(control,data,emit)
+        control.notebook=Notebook(data,engines.temp,emit)
         api = API(control)
         profile = Profile(control,data)
         try:
@@ -113,6 +115,7 @@ def main():
                 for row in registry.values()]})
             control.recovery.publish()
             control.api_jobs.publish()
+            control.notebook.publish()
             control.quality.publish()
             control.voices.refresh()
             emit(control.voices.snapshot())
@@ -179,6 +182,8 @@ def main():
                     elif op == "removeModel":
                         store.remove(msg.get("model"))
                         save(data,control.settings({}))
+                    elif op == "notes":
+                        control.notebook.handle(msg)
                     elif op == "apiJob":
                         key=msg.get("key","")
                         action=msg.get("action")

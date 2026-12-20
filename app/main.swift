@@ -57,6 +57,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 self.media.live?.receive(item)
             }
             if item["event"] as? String == "audio" { return }
+            if item["event"] as? String == "noteAudio" {
+                self.media.playCitation(item, archive:self.bridge.dataDirectory)
+                return
+            }
             if item["event"] as? String == "jobOutput" {
                 if let path = item["path"] as? String {
                     self.media.exportJob(URL(fileURLWithPath:path), in:self.window)
@@ -102,7 +106,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Keep long checks behind other windows. Input tests address the
         // QA web view directly and never send keyboard events to the desktop.
-        let tests=["MICARUN_TEST_RECOVERY","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        let tests=["MICARUN_TEST_NOTES","MICARUN_TEST_RECOVERY","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
         if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
@@ -198,6 +202,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             bridge.send(msg)
         case "suspend","background","releaseIdle","restoreTask","discardTask":
             bridge.send(msg)
+        case "pickDocument":
+            LocalDocument.choose(in:window, deliver:{ [weak self] in self?.deliver($0) },
+                                 send:{ [weak self] in self?.bridge.send($0) })
+        case "notes":
+            guard let action = msg["action"] as? String,
+                  ["find","list","chat","open","toggle","listen","delete","save","select"].contains(action)
+                else { return }
+            bridge.send(msg)
         case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
             bridge.send(msg)
         case "pause":
@@ -229,6 +241,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "pickVideo": media.filePanel(in:window, id:id, movie:true)
         case "saveText": media.exportText(msg, in:window)
         #if UI_CHECKS
+        case "checkNoteAudio":
+            if let file = ProcessInfo.processInfo.environment["MICARUN_TEST_NOTE_AUDIO"] {
+                media.choose(URL(fileURLWithPath:file), id:id, movie:false)
+            }
+        case "checkDocument":
+            if let dir = ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"] {
+                let url=URL(fileURLWithPath:dir).appendingPathComponent("Sample.pdf")
+                if let pages=try? LocalDocument.extract(url) {
+                    bridge.send(["op":"notes","action":"document","title":url.lastPathComponent,"pages":pages])
+                }
+            }
         case "checkInput":
             media.syntheticInput = id
             deliver(["event":"notice","message":"QA input ready"])
@@ -239,7 +262,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 media.choose(URL(fileURLWithPath:file), id:id, movie:true)
             }
         #endif
-        case "record": media.startRecording(id)
+        case "record": media.startRecording(id, meeting:msg["meeting"] as? Bool == true)
         case "discardRecord": media.stopRecording(discard:true)
         case "stopRecord": media.stopRecording()
         case "play": media.play(id)

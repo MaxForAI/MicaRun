@@ -20,7 +20,8 @@ final class SidebarState: ObservableObject {
         Page("generate", "视频生成", "movieclapper"),
         Page("models", "模型库", "shippingbox"),
         Page("queue", "运行状态", "gauge.with.dots.needle.50percent"),
-        Page("api", "本地 API", "chevron.left.forwardslash.chevron.right")
+        Page("api", "本地 API", "chevron.left.forwardslash.chevron.right"),
+        Page("notes", "会议与文档", "doc.text.magnifyingglass")
     ]
     struct Thread: Equatable, Identifiable {
         let id: String
@@ -94,13 +95,13 @@ struct Sidebar: View {
                 if let id, id != state.selection { state.select(id) }
             })) {
                 Section(L("工作区")) {
-                    ForEach(SidebarState.pages.prefix(5)) { page in
+                    ForEach(SidebarState.pages.filter { !["models","queue","api"].contains($0.id) }) { page in
                         Label(L(page.title), systemImage: page.symbol)
                             .tag(page.id)
                     }
                 }
                 Section(L("管理")) {
-                    ForEach(SidebarState.pages.dropFirst(5)) { page in
+                    ForEach(SidebarState.pages.filter { ["models","queue","api"].contains($0.id) }) { page in
                         Label(L(page.title), systemImage: page.symbol)
                             .badge(page.id == "queue" ? state.meter.count : 0)
                             .tag(page.id)

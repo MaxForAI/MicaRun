@@ -47,8 +47,8 @@ function windowCommand(e){
   if($("dialog").open)return;
   if(e.event==="navigate")return navigateTo(e.key);
   if(e.event==="find"){
-    if(!$("modelQuery")&&!$("movieSearch"))navigateTo("models");
-    const search=$("modelQuery")||$("movieSearch");
+    if(!$("modelQuery")&&!$("movieSearch")&&!$("noteQuery"))navigateTo("models");
+    const search=$("noteQuery")||$("modelQuery")||$("movieSearch");
     if(search){search.focus();search.select();}
     return;
   }

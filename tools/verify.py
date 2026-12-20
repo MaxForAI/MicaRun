@@ -67,8 +67,18 @@ def verify(app):
                 compile(copied.read_bytes(), str(copied), "exec")
             if item.suffix==".js" and shutil.which("node"):
                 subprocess.run(["node","--check",copied],check=True)
+    # Defer scripts share one global lexical scope in WebKit. Per-file syntax
+    # checks miss a function/const collision and can ship an empty window.
+    if shutil.which("node"):
+        web=bundle/"Resources/web"
+        scripts=re.findall(r'<script defer src="([A-Za-z0-9_.-]+\.js)"></script>',
+                           (web/"index.html").read_text())
+        if not scripts or scripts[-1]!="ui.js" or len(scripts)!=len(set(scripts)):
+            raise ValueError("Unexpected application script list")
+        subprocess.run(["node","--check","-"],check=True,text=True,
+                       input="\n;\n".join((web/name).read_text() for name in scripts))
     components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/whisper-quantize", engine / "bin/video-worker",
-                  engine / "bin/movie-writer", engine / "python/bin/python3.13",
+                  engine / "bin/movie-writer", engine / "bin/voice-worker", engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]
     targets = Counter(check_macho(f) for f in components)
     print("Mac targets", info["CFBundleShortVersionString"], "arm64", dict(targets))
