@@ -8,7 +8,7 @@
 Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.13.0/MicaRun-0.13.0-full-arm64.dmg"><strong>下载 v0.13.0 完整版</strong></a>　·　
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.13.0/MicaRun-0.13.0-full-arm64.dmg"><strong>下载公开版 v0.13.0</strong></a>　·　
   <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.13.0">版本说明</a>　·　
   <a href="docs/api.md">本地 API</a>　·　
   <a href="LICENSE">Apache 2.0</a>
@@ -20,6 +20,16 @@ Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 **v0.13.0 随包只带一款 270M 文本模型。** 不用单独安装推理服务，离线即可开始对话、检测本机性能。界面支持中文、英文、日文和韩文。需要转写、进阶语音或视频生成时再按需安装权重。
 
 > **从 v0.11 或 v0.12 更新前**，如果你要在断网时继续使用旧包附带的 Qwen3 0.6B 和 Whisper Base，请先[复制这两个模型目录](docs/v0.13-release.md)。它们在新版中改为选装。已下载到资料库的模型和原有设置会保留。
+
+## v0.14.0 本地测试版
+
+上面的下载链接仍指向 v0.13.0。以下功能已在本地版加入，详见[使用说明和实测记录](docs/v0.14.0.md)。
+
+- **自动选模型**　在模型库点「仅手动」或「自动候选」。可以先检查手头的权重，按中文、英文、日文、韩文分别查看任务得分、首字和内存采样，决定哪些模型加入自动选择。选择具体模型或精度时，手动设置优先。
+- **长任务让行**　后台正在生成时，前台请求可以复用同一模型、相同精度的权重。压力过高时仍允许工作进程退出。查看[交接实测](docs/v0.14.0.md#同模型交接)了解短请求等待和长任务总耗时。
+- **会议与文档**　把转写变成带时间的要点和待办，按原句回听。可以导入文字版 PDF、Markdown 和文本，离线搜索、向本地模型提问、回查引用、导出 Markdown。是否留存录音副本单独决定。
+- **本地 API**　支持文本数组、部分 JSON Schema、函数参数增量、无状态 Responses 和文本向量。需要退出后取回结果时，显式提交[可恢复作业](docs/api.md)。本地 API 页面可以在关闭服务时管理作业。
+- **找回旧版随包模型**　在模型库点「从旧版应用导入…」，选择旧应用或只读安装镜像内的应用。旧版 Qwen3 0.6B 与 Whisper Base 校验通过后写入资料库，已有的同版本文件直接复用。
 
 ## 先试一轮
 
@@ -33,7 +43,7 @@ Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 
 ## 在模型库里选一款合适的模型
 
-构建 1302 新增 **20 家提供方的 65 款文本模型、67 个可下载版本**，从 0.5B 的问答、代码模型到 72B 的 3、4、8 位权重。按厂商、参数量和用途筛选，点模型名称查看版本、许可、API ID 和验证情况。新版本都要手动选择。安装包仍只含 270M 入门模型。
+构建 1302 新增 **20 家提供方的 65 款文本模型、67 个可下载版本**，从 0.5B 的问答、代码模型到 72B 的 3、4、8 位权重。按厂商、参数量和用途筛选，点模型名称查看版本、许可、API ID 和验证情况。公开版中新增的版本默认手动选择，本地 v0.14.0 支持检查后加入自动候选。安装包仍只含 270M 入门模型。
 
 - 想立即试用，选「对话 → ≤1B」，勾选「仅预算内」。中文短问答可先试 Qwen2.5 0.5B 或 Gemma 3 1B。
 - 想看更大的模型，取消「仅预算内」。下载大小按 GB，预留内存按 GiB，两项分开显示。超预算的模型依然可以查阅和下载，实际运行时由调度器再次检查。
@@ -83,7 +93,7 @@ Local chat, speech and video in one Mac app, with a shared memory budget.</p>
 
 ## 数据与隐私
 
-预览版的模型、音色、偏好与测速记录单独保存在 `~/Library/Application Support/MicaRun Preview/` 和应用自己的偏好域。正式版使用 `~/Library/Application Support/MicaRun/`。默认在本机暂存未完成的桌面任务，包含继续所需的输入、部分录音和进度。完成、取消或删除任务后移除对应进度。可在「设置 → 保留未完成的任务」关闭新任务的保存。实时语音和 API 请求不进入跨会话恢复列表。已完成的对话、临时音视频请在退出前另行保存。模型下载需要联网，装好的功能可以离线使用。请在使用第三方模型前核对[相应许可](licenses/README.md)。
+预览版的模型、音色、偏好与测速记录单独保存在 `~/Library/Application Support/MicaRun Preview/` 和应用自己的偏好域。正式版使用 `~/Library/Application Support/MicaRun/`。默认在本机暂存未完成的桌面任务，包含继续所需的输入、部分录音和进度。完成、取消或删除任务后移除对应进度。可在「设置 → 保留未完成的任务」关闭新任务的保存。实时语音和普通 HTTP 请求不进入跨会话恢复列表。v0.14.0 中，只有明确提交给 `/v1/jobs` 的作业会在本机保存输入、进度和结果，当前访问密钥可管理这些作业。会议、文档与对话资料默认为仅本次使用，可选保存 7 天、30 天或直到手动删除。临时音视频请在退出前另行保存。模型下载需要联网，装好的功能可以离线使用。请在使用第三方模型前核对[相应许可](licenses/README.md)。
 
 安装包中的 Gemma 3 270M IT 由 Google 提供，使用 mlx-community 的 DWQ 转换。使用与分发模型和衍生品须遵守 [Gemma 条款](https://gemma.ai/resources/terms/)及其第 3.2 节和[使用限制](https://gemma.ai/resources/prohibited-use/)。安装包内含条款副本。应用源码采用 Apache-2.0。
 
@@ -108,7 +118,7 @@ make recovery-ui-test
 make preview-input-test
 ```
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。各预览构建共用同一个预览资料库，请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、故障恢复和 API 测试的方法见[实测记录](docs/v0.13.0.md#验证与复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。各预览构建共用同一个预览资料库，请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
 
 ## 设计与版本
 

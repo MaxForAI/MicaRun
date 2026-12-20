@@ -1,0 +1,3930 @@
+{
+  "version": "0.14.0",
+  "build": 1400,
+  "hardware": {
+    "device": "Apple M3 Pro",
+    "total": 38654705664,
+    "macOS": "27.2.1",
+    "arch": "arm64"
+  },
+  "matchedVersions": {
+    "rounds": 10,
+    "tokens": 512,
+    "rows": [
+      {
+        "version": "previous",
+        "trial": 1,
+        "lang": "zh",
+        "soloMs": 21.55,
+        "startPressure": "normal",
+        "longMs": 4410.33,
+        "firstMs": 2723.4,
+        "shortMs": 2757.29,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 1,
+        "lang": "zh",
+        "soloMs": 25.73,
+        "startPressure": "normal",
+        "longMs": 1806.96,
+        "firstMs": 23.67,
+        "shortMs": 55.98,
+        "cursor": 32,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 1,
+        "lang": "en",
+        "soloMs": 19.08,
+        "startPressure": "normal",
+        "longMs": 1717.59,
+        "firstMs": 26.3,
+        "shortMs": 59.31,
+        "cursor": 32,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 1,
+        "lang": "en",
+        "soloMs": 21.0,
+        "startPressure": "normal",
+        "longMs": 4499.7,
+        "firstMs": 2779.89,
+        "shortMs": 2816.68,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 2,
+        "lang": "en",
+        "soloMs": 19.73,
+        "startPressure": "normal",
+        "longMs": 4471.77,
+        "firstMs": 2761.01,
+        "shortMs": 2797.85,
+        "cursor": 30,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 2,
+        "lang": "en",
+        "soloMs": 19.77,
+        "startPressure": "normal",
+        "longMs": 1736.43,
+        "firstMs": 26.42,
+        "shortMs": 56.17,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 2,
+        "lang": "zh",
+        "soloMs": 21.32,
+        "startPressure": "normal",
+        "longMs": 1728.7,
+        "firstMs": 25.07,
+        "shortMs": 57.52,
+        "cursor": 30,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 2,
+        "lang": "zh",
+        "soloMs": 22.01,
+        "startPressure": "normal",
+        "longMs": 4432.8,
+        "firstMs": 2756.52,
+        "shortMs": 2787.69,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 3,
+        "lang": "zh",
+        "soloMs": 19.68,
+        "startPressure": "normal",
+        "longMs": 1746.32,
+        "firstMs": 27.34,
+        "shortMs": 55.52,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 3,
+        "lang": "zh",
+        "soloMs": 21.83,
+        "startPressure": "normal",
+        "longMs": 5258.94,
+        "firstMs": 3464.29,
+        "shortMs": 3495.51,
+        "cursor": 30,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 3,
+        "lang": "en",
+        "soloMs": 18.86,
+        "startPressure": "normal",
+        "longMs": 4276.97,
+        "firstMs": 2803.52,
+        "shortMs": 2845.34,
+        "cursor": 28,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 3,
+        "lang": "en",
+        "soloMs": 20.32,
+        "startPressure": "normal",
+        "longMs": 1516.8,
+        "firstMs": 21.41,
+        "shortMs": 60.37,
+        "cursor": 25,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 4,
+        "lang": "en",
+        "soloMs": 23.11,
+        "startPressure": "normal",
+        "longMs": 1670.37,
+        "firstMs": 25.65,
+        "shortMs": 54.42,
+        "cursor": 32,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 4,
+        "lang": "en",
+        "soloMs": 18.79,
+        "startPressure": "normal",
+        "longMs": 4509.69,
+        "firstMs": 2734.31,
+        "shortMs": 2779.34,
+        "cursor": 30,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 4,
+        "lang": "zh",
+        "soloMs": 17.24,
+        "startPressure": "normal",
+        "longMs": 4461.79,
+        "firstMs": 2745.41,
+        "shortMs": 2808.88,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 4,
+        "lang": "zh",
+        "soloMs": 22.36,
+        "startPressure": "normal",
+        "longMs": 1782.71,
+        "firstMs": 23.61,
+        "shortMs": 53.08,
+        "cursor": 32,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 5,
+        "lang": "zh",
+        "soloMs": 19.78,
+        "startPressure": "normal",
+        "longMs": 4450.92,
+        "firstMs": 2709.55,
+        "shortMs": 2734.43,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 5,
+        "lang": "zh",
+        "soloMs": 21.33,
+        "startPressure": "normal",
+        "longMs": 1673.76,
+        "firstMs": 21.44,
+        "shortMs": 51.73,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 5,
+        "lang": "en",
+        "soloMs": 19.37,
+        "startPressure": "normal",
+        "longMs": 1754.17,
+        "firstMs": 26.3,
+        "shortMs": 55.1,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 5,
+        "lang": "en",
+        "soloMs": 21.33,
+        "startPressure": "normal",
+        "longMs": 4402.03,
+        "firstMs": 2728.7,
+        "shortMs": 2759.54,
+        "cursor": 30,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 6,
+        "lang": "en",
+        "soloMs": 19.52,
+        "startPressure": "normal",
+        "longMs": 4523.8,
+        "firstMs": 2782.17,
+        "shortMs": 2822.93,
+        "cursor": 28,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 6,
+        "lang": "en",
+        "soloMs": 23.35,
+        "startPressure": "normal",
+        "longMs": 1848.57,
+        "firstMs": 28.03,
+        "shortMs": 54.94,
+        "cursor": 36,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 6,
+        "lang": "zh",
+        "soloMs": 18.28,
+        "startPressure": "normal",
+        "longMs": 1730.64,
+        "firstMs": 25.7,
+        "shortMs": 54.08,
+        "cursor": 34,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 6,
+        "lang": "zh",
+        "soloMs": 19.1,
+        "startPressure": "normal",
+        "longMs": 4586.42,
+        "firstMs": 2774.28,
+        "shortMs": 2812.0,
+        "cursor": 31,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 7,
+        "lang": "zh",
+        "soloMs": 22.14,
+        "startPressure": "normal",
+        "longMs": 1760.83,
+        "firstMs": 28.64,
+        "shortMs": 59.2,
+        "cursor": 38,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 7,
+        "lang": "zh",
+        "soloMs": 26.03,
+        "startPressure": "normal",
+        "longMs": 4381.13,
+        "firstMs": 2728.75,
+        "shortMs": 2759.94,
+        "cursor": 34,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 7,
+        "lang": "en",
+        "soloMs": 19.71,
+        "startPressure": "normal",
+        "longMs": 4443.75,
+        "firstMs": 2714.95,
+        "shortMs": 2750.74,
+        "cursor": 32,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 7,
+        "lang": "en",
+        "soloMs": 21.31,
+        "startPressure": "normal",
+        "longMs": 1693.66,
+        "firstMs": 24.65,
+        "shortMs": 59.06,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 8,
+        "lang": "en",
+        "soloMs": 20.05,
+        "startPressure": "normal",
+        "longMs": 1747.4,
+        "firstMs": 32.43,
+        "shortMs": 70.61,
+        "cursor": 28,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 8,
+        "lang": "en",
+        "soloMs": 20.25,
+        "startPressure": "normal",
+        "longMs": 4480.15,
+        "firstMs": 2781.85,
+        "shortMs": 2818.26,
+        "cursor": 31,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 8,
+        "lang": "zh",
+        "soloMs": 17.98,
+        "startPressure": "normal",
+        "longMs": 4439.51,
+        "firstMs": 2708.6,
+        "shortMs": 2736.35,
+        "cursor": 32,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 8,
+        "lang": "zh",
+        "soloMs": 21.61,
+        "startPressure": "normal",
+        "longMs": 1699.4,
+        "firstMs": 25.5,
+        "shortMs": 48.97,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 9,
+        "lang": "zh",
+        "soloMs": 22.3,
+        "startPressure": "normal",
+        "longMs": 4401.08,
+        "firstMs": 2704.47,
+        "shortMs": 2733.54,
+        "cursor": 26,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 9,
+        "lang": "zh",
+        "soloMs": 21.19,
+        "startPressure": "normal",
+        "longMs": 1722.76,
+        "firstMs": 22.15,
+        "shortMs": 52.4,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 9,
+        "lang": "en",
+        "soloMs": 17.82,
+        "startPressure": "normal",
+        "longMs": 1681.37,
+        "firstMs": 25.29,
+        "shortMs": 58.81,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 9,
+        "lang": "en",
+        "soloMs": 23.71,
+        "startPressure": "normal",
+        "longMs": 4522.33,
+        "firstMs": 2764.02,
+        "shortMs": 2798.49,
+        "cursor": 32,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 10,
+        "lang": "en",
+        "soloMs": 16.86,
+        "startPressure": "normal",
+        "longMs": 4559.97,
+        "firstMs": 2856.38,
+        "shortMs": 2887.32,
+        "cursor": 31,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 10,
+        "lang": "en",
+        "soloMs": 20.87,
+        "startPressure": "normal",
+        "longMs": 1654.06,
+        "firstMs": 25.2,
+        "shortMs": 59.44,
+        "cursor": 32,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "current",
+        "trial": 10,
+        "lang": "zh",
+        "soloMs": 17.32,
+        "startPressure": "normal",
+        "longMs": 1731.18,
+        "firstMs": 21.11,
+        "shortMs": 48.13,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "version": "previous",
+        "trial": 10,
+        "lang": "zh",
+        "soloMs": 19.83,
+        "startPressure": "normal",
+        "longMs": 4598.67,
+        "firstMs": 2903.55,
+        "shortMs": 2939.71,
+        "cursor": 29,
+        "workerChanged": true,
+        "streamOK": true,
+        "pressure": "normal"
+      }
+    ],
+    "builds": {
+      "previous": {
+        "version": "0.13.0",
+        "build": "1302"
+      },
+      "current": {
+        "version": "0.14.0",
+        "build": "1400"
+      }
+    },
+    "environment": {
+      "chip": "Apple M3 Pro",
+      "total": 38654705664,
+      "cap": 25769803776,
+      "model": "gemma3-270m-dwq",
+      "revision": "3bac6099af3cdd730fd802b98c4c9d58db586093",
+      "bits": 4
+    },
+    "medians": {
+      "zh": {
+        "previous": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 20.69,
+            "firstMs": 2737.08,
+            "longMs": 4445.215
+          },
+          "workerChanges": 10
+        },
+        "current": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 21.325,
+            "firstMs": 24.37,
+            "longMs": 1730.91
+          },
+          "workerChanges": 0
+        }
+      },
+      "en": {
+        "previous": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 19.72,
+            "firstMs": 2771.955,
+            "longMs": 4489.925
+          },
+          "workerChanges": 10
+        },
+        "current": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 20.185,
+            "firstMs": 25.975,
+            "longMs": 1705.625
+          },
+          "workerChanges": 0
+        }
+      }
+    }
+  },
+  "queue": {
+    "environment": {
+      "chip": "Apple M3 Pro",
+      "total": 38654705664,
+      "cap": 25769803776,
+      "installed": [
+        "gemma3-270m-dwq"
+      ],
+      "pressure": "normal"
+    },
+    "rows": [
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "serial",
+        "soloMs": 15.31,
+        "longMs": 1471.93,
+        "firstMs": 1383.83,
+        "shortMs": 1408.13
+      },
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "desktop",
+        "soloMs": 15.31,
+        "longMs": 1537.47,
+        "firstMs": 22.09,
+        "shortMs": 46.78,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "job",
+        "soloMs": 15.31,
+        "longMs": 1544.42,
+        "firstMs": 28.43,
+        "shortMs": 53.77,
+        "cursor": 27,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "serial",
+        "soloMs": 15.8,
+        "longMs": 1532.37,
+        "firstMs": 1439.8,
+        "shortMs": 1469.13
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "desktop",
+        "soloMs": 15.8,
+        "longMs": 1585.43,
+        "firstMs": 25.2,
+        "shortMs": 54.12,
+        "cursor": 34,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "job",
+        "soloMs": 15.8,
+        "longMs": 1576.62,
+        "firstMs": 25.51,
+        "shortMs": 50.39,
+        "cursor": 30,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "desktop",
+        "soloMs": 15.99,
+        "longMs": 1536.96,
+        "firstMs": 24.57,
+        "shortMs": 57.04,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "serial",
+        "soloMs": 15.99,
+        "longMs": 1484.65,
+        "firstMs": 1393.97,
+        "shortMs": 1424.97
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "job",
+        "soloMs": 15.99,
+        "longMs": 1575.37,
+        "firstMs": 27.21,
+        "shortMs": 55.28,
+        "cursor": 26,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "desktop",
+        "soloMs": 16.41,
+        "longMs": 1547.1,
+        "firstMs": 21.81,
+        "shortMs": 45.83,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "serial",
+        "soloMs": 16.41,
+        "longMs": 1546.45,
+        "firstMs": 1474.34,
+        "shortMs": 1499.46
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "job",
+        "soloMs": 16.41,
+        "longMs": 1586.5,
+        "firstMs": 22.62,
+        "shortMs": 48.99,
+        "cursor": 31,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "serial",
+        "soloMs": 16.37,
+        "longMs": 1585.71,
+        "firstMs": 1501.35,
+        "shortMs": 1529.12
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "desktop",
+        "soloMs": 16.37,
+        "longMs": 1655.76,
+        "firstMs": 22.6,
+        "shortMs": 49.69,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "job",
+        "soloMs": 16.37,
+        "longMs": 1734.84,
+        "firstMs": 29.95,
+        "shortMs": 56.84,
+        "cursor": 25,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "serial",
+        "soloMs": 17.83,
+        "longMs": 1579.63,
+        "firstMs": 1489.77,
+        "shortMs": 1518.5
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "desktop",
+        "soloMs": 17.83,
+        "longMs": 1656.26,
+        "firstMs": 24.48,
+        "shortMs": 52.99,
+        "cursor": 36,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "job",
+        "soloMs": 17.83,
+        "longMs": 1679.01,
+        "firstMs": 26.0,
+        "shortMs": 59.21,
+        "cursor": 26,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "desktop",
+        "soloMs": 15.28,
+        "longMs": 1675.02,
+        "firstMs": 24.57,
+        "shortMs": 58.32,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "serial",
+        "soloMs": 15.28,
+        "longMs": 1578.73,
+        "firstMs": 1489.86,
+        "shortMs": 1521.73
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "job",
+        "soloMs": 15.28,
+        "longMs": 1584.68,
+        "firstMs": 24.71,
+        "shortMs": 54.59,
+        "cursor": 23,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "desktop",
+        "soloMs": 15.68,
+        "longMs": 1569.23,
+        "firstMs": 22.18,
+        "shortMs": 49.28,
+        "cursor": 36,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "serial",
+        "soloMs": 15.68,
+        "longMs": 1485.13,
+        "firstMs": 1395.31,
+        "shortMs": 1425.95
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "job",
+        "soloMs": 15.68,
+        "longMs": 1545.47,
+        "firstMs": 25.82,
+        "shortMs": 53.59,
+        "cursor": 26,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "serial",
+        "soloMs": 14.42,
+        "longMs": 1540.28,
+        "firstMs": 1451.23,
+        "shortMs": 1481.63
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "desktop",
+        "soloMs": 14.42,
+        "longMs": 1581.26,
+        "firstMs": 23.82,
+        "shortMs": 50.7,
+        "cursor": 34,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "job",
+        "soloMs": 14.42,
+        "longMs": 1534.6,
+        "firstMs": 23.82,
+        "shortMs": 49.67,
+        "cursor": 27,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "serial",
+        "soloMs": 15.5,
+        "longMs": 1519.42,
+        "firstMs": 1429.95,
+        "shortMs": 1460.25
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "desktop",
+        "soloMs": 15.5,
+        "longMs": 1650.65,
+        "firstMs": 20.92,
+        "shortMs": 49.27,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "job",
+        "soloMs": 15.5,
+        "longMs": 1601.96,
+        "firstMs": 27.77,
+        "shortMs": 56.93,
+        "cursor": 28,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "desktop",
+        "soloMs": 19.19,
+        "longMs": 1548.32,
+        "firstMs": 22.51,
+        "shortMs": 52.91,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "serial",
+        "soloMs": 19.19,
+        "longMs": 1506.2,
+        "firstMs": 1419.97,
+        "shortMs": 1453.49
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "job",
+        "soloMs": 19.19,
+        "longMs": 1488.77,
+        "firstMs": 25.43,
+        "shortMs": 54.16,
+        "cursor": 28,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "desktop",
+        "soloMs": 16.42,
+        "longMs": 1656.12,
+        "firstMs": 31.22,
+        "shortMs": 68.41,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "serial",
+        "soloMs": 16.42,
+        "longMs": 1532.15,
+        "firstMs": 1444.64,
+        "shortMs": 1475.52
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "job",
+        "soloMs": 16.42,
+        "longMs": 1665.08,
+        "firstMs": 26.45,
+        "shortMs": 55.42,
+        "cursor": 25,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "serial",
+        "soloMs": 15.18,
+        "longMs": 1561.46,
+        "firstMs": 1474.63,
+        "shortMs": 1504.82
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "desktop",
+        "soloMs": 15.18,
+        "longMs": 1537.92,
+        "firstMs": 24.65,
+        "shortMs": 51.19,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "job",
+        "soloMs": 15.18,
+        "longMs": 1652.73,
+        "firstMs": 29.56,
+        "shortMs": 66.97,
+        "cursor": 28,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "serial",
+        "soloMs": 14.25,
+        "longMs": 1549.26,
+        "firstMs": 1463.51,
+        "shortMs": 1492.93
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "desktop",
+        "soloMs": 14.25,
+        "longMs": 1631.57,
+        "firstMs": 23.32,
+        "shortMs": 52.27,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "job",
+        "soloMs": 14.25,
+        "longMs": 1650.33,
+        "firstMs": 27.12,
+        "shortMs": 60.85,
+        "cursor": 26,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "desktop",
+        "soloMs": 14.2,
+        "longMs": 1556.05,
+        "firstMs": 20.19,
+        "shortMs": 53.07,
+        "cursor": 31,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "serial",
+        "soloMs": 14.2,
+        "longMs": 1521.45,
+        "firstMs": 1430.74,
+        "shortMs": 1458.89
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "job",
+        "soloMs": 14.2,
+        "longMs": 1534.65,
+        "firstMs": 25.02,
+        "shortMs": 52.92,
+        "cursor": 28,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "desktop",
+        "soloMs": 17.2,
+        "longMs": 1520.85,
+        "firstMs": 25.63,
+        "shortMs": 51.47,
+        "cursor": 35,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "serial",
+        "soloMs": 17.2,
+        "longMs": 1500.66,
+        "firstMs": 1416.91,
+        "shortMs": 1445.06
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "job",
+        "soloMs": 17.2,
+        "longMs": 1545.03,
+        "firstMs": 23.86,
+        "shortMs": 53.58,
+        "cursor": 27,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "serial",
+        "soloMs": 14.87,
+        "longMs": 1411.85,
+        "firstMs": 1321.38,
+        "shortMs": 1342.82
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "desktop",
+        "soloMs": 14.87,
+        "longMs": 1347.16,
+        "firstMs": 19.55,
+        "shortMs": 41.48,
+        "cursor": 42,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "job",
+        "soloMs": 14.87,
+        "longMs": 1495.73,
+        "firstMs": 25.26,
+        "shortMs": 47.62,
+        "cursor": 34,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "serial",
+        "soloMs": 14.22,
+        "longMs": 1555.88,
+        "firstMs": 1468.54,
+        "shortMs": 1495.48
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "desktop",
+        "soloMs": 14.22,
+        "longMs": 1561.9,
+        "firstMs": 21.27,
+        "shortMs": 49.76,
+        "cursor": 34,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "job",
+        "soloMs": 14.22,
+        "longMs": 1669.24,
+        "firstMs": 24.58,
+        "shortMs": 53.34,
+        "cursor": 27,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "desktop",
+        "soloMs": 37.6,
+        "longMs": 1626.6,
+        "firstMs": 22.0,
+        "shortMs": 53.72,
+        "cursor": 33,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "serial",
+        "soloMs": 37.6,
+        "longMs": 1535.4,
+        "firstMs": 1452.71,
+        "shortMs": 1477.8
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "job",
+        "soloMs": 37.6,
+        "longMs": 1716.92,
+        "firstMs": 37.21,
+        "shortMs": 80.35,
+        "cursor": 18,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "desktop",
+        "soloMs": 14.74,
+        "longMs": 1584.01,
+        "firstMs": 24.45,
+        "shortMs": 53.17,
+        "cursor": 34,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "serial",
+        "soloMs": 14.74,
+        "longMs": 1634.48,
+        "firstMs": 1544.04,
+        "shortMs": 1571.18
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "job",
+        "soloMs": 14.74,
+        "longMs": 1519.42,
+        "firstMs": 24.91,
+        "shortMs": 51.27,
+        "cursor": 28,
+        "workerChanged": false,
+        "completedTokens": 512,
+        "deleted": true,
+        "pressure": "normal"
+      }
+    ],
+    "criticalExitAndResume": {
+      "zh": {
+        "cursor": 1,
+        "tokens": 300,
+        "finish": "length",
+        "workerExited": true,
+        "streamOK": true,
+        "suffixChars": 462
+      },
+      "en": {
+        "cursor": 1,
+        "tokens": 300,
+        "finish": "length",
+        "workerExited": true,
+        "streamOK": true,
+        "suffixChars": 468
+      }
+    },
+    "medians": {
+      "zh": {
+        "serial": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.495,
+            "firstMs": 1447.935,
+            "longMs": 1536.215
+          }
+        },
+        "desktop": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.495,
+            "firstMs": 23.21,
+            "longMs": 1558.165
+          },
+          "workerChanges": 0
+        },
+        "job": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.495,
+            "firstMs": 25.54,
+            "longMs": 1545.25
+          },
+          "workerChanges": 0
+        }
+      },
+      "en": {
+        "serial": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.65,
+            "firstMs": 1446.255,
+            "longMs": 1533.885
+          }
+        },
+        "desktop": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.65,
+            "firstMs": 22.915,
+            "longMs": 1606.015
+          },
+          "workerChanges": 0
+        },
+        "job": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 15.65,
+            "firstMs": 25.755,
+            "longMs": 1593.32
+          },
+          "workerChanges": 0
+        }
+      }
+    }
+  },
+  "oldBundles": {
+    "device": "Apple M3 Pro",
+    "total": 38654705664,
+    "target": {
+      "version": "0.14.0",
+      "build": "1400"
+    },
+    "macOS": "27.2.1",
+    "arch": "arm64",
+    "outboundDenied": true,
+    "upgrades": [
+      {
+        "source": "0.11.0",
+        "verified": true,
+        "settingsAndPartialUnchanged": true,
+        "duplicateImportRetained": true,
+        "runs": [
+          {
+            "mode": "hardware",
+            "simulatedGiB": null,
+            "schedulerBytes": 38654705664,
+            "cap": 25769803776,
+            "pressure": "normal",
+            "available": 18548588544,
+            "engineReadyMs": 577,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 2841,
+            "chatResidentBytes": 780141864,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 851,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 21
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 8,
+            "schedulerBytes": 8589934592,
+            "cap": 5368709120,
+            "pressure": "normal",
+            "available": 5368709120,
+            "engineReadyMs": 588,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 1996,
+            "chatResidentBytes": 781534480,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 855,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 11
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 16,
+            "schedulerBytes": 17179869184,
+            "cap": 11453246122,
+            "pressure": "normal",
+            "available": 13958643712,
+            "engineReadyMs": 585,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 2003,
+            "chatResidentBytes": 782091560,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 855,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 11
+          }
+        ]
+      },
+      {
+        "source": "0.12.1",
+        "verified": true,
+        "settingsAndPartialUnchanged": true,
+        "duplicateImportRetained": true,
+        "runs": [
+          {
+            "mode": "hardware",
+            "simulatedGiB": null,
+            "schedulerBytes": 38654705664,
+            "cap": 25769803776,
+            "pressure": "normal",
+            "available": 17825841152,
+            "engineReadyMs": 587,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 1997,
+            "chatResidentBytes": 780338424,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 845,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 11
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 8,
+            "schedulerBytes": 8589934592,
+            "cap": 5368709120,
+            "pressure": "normal",
+            "available": 5368709120,
+            "engineReadyMs": 583,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 2024,
+            "chatResidentBytes": 782550288,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 847,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 21
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 16,
+            "schedulerBytes": 17179869184,
+            "cap": 11453246122,
+            "pressure": "normal",
+            "available": 13958643712,
+            "engineReadyMs": 589,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 2021,
+            "chatResidentBytes": 782648592,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 862,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 11
+          }
+        ]
+      }
+    ]
+  },
+  "upgradeData": [
+    {
+      "source": "0.11.0",
+      "target": "0.14.0",
+      "unchanged": 35,
+      "migrated": [
+        "qwen3-06-4bit",
+        "whisper-base"
+      ],
+      "verified8bit": true,
+      "deferredBusy": true,
+      "privateVoice": false,
+      "verifiedCopyAndRoutes": true
+    },
+    {
+      "source": "0.12.1",
+      "target": "0.14.0",
+      "unchanged": 36,
+      "migrated": [
+        "qwen3-06-4bit",
+        "whisper-base"
+      ],
+      "verified8bit": true,
+      "deferredBusy": true,
+      "privateVoice": true,
+      "verifiedCopyAndRoutes": true
+    },
+    {
+      "source": "0.13.0",
+      "target": "0.14.0",
+      "unchanged": 36,
+      "migrated": [],
+      "verified8bit": true,
+      "deferredBusy": true,
+      "privateVoice": true,
+      "verifiedCopyAndRoutes": true
+    }
+  ],
+  "candidateImport": {
+    "bits": 4,
+    "scores": {
+      "zh": 5,
+      "en": 4,
+      "ja": 3,
+      "ko": 4
+    },
+    "selected": {
+      "zh": true,
+      "en": true,
+      "ja": true,
+      "ko": true
+    },
+    "pinned": true,
+    "excluded": true,
+    "invalidated": true
+  },
+  "sdk": [
+    {
+      "model": "qwen3-06-4bit",
+      "python": {
+        "version": "2.54.0",
+        "city": "Paris",
+        "toolParts": 6,
+        "roundTrip": true,
+        "errors": [
+          400,
+          404,
+          422
+        ],
+        "disconnected": true,
+        "responses": {
+          "textParts": 6,
+          "toolParts": 6,
+          "roundTrip": true,
+          "errors": [
+            400,
+            404,
+            422
+          ],
+          "disconnected": true,
+          "embeddingDimensions": 1024,
+          "sameVector": true
+        }
+      },
+      "defaultEmbedding": {
+        "starter": "gemma3-270m-dwq",
+        "dimensions": 640,
+        "excluded": true
+      },
+      "javascript": {
+        "version": "6.49.0",
+        "city": "Paris",
+        "toolParts": 6,
+        "roundTrip": true,
+        "responses": {
+          "textParts": 6,
+          "toolParts": 6,
+          "roundTrip": true,
+          "errors": [
+            400,
+            404,
+            422
+          ],
+          "disconnected": true,
+          "embeddingDimensions": 1024,
+          "sameVector": true
+        },
+        "errors": [
+          400,
+          404,
+          422
+        ],
+        "disconnected": true
+      }
+    },
+    {
+      "model": "qwen3-4b-instruct",
+      "python": {
+        "version": "2.54.0",
+        "city": "Paris",
+        "toolParts": 5,
+        "roundTrip": true,
+        "errors": [
+          400,
+          404,
+          422
+        ],
+        "disconnected": true,
+        "responses": {
+          "textParts": 6,
+          "toolParts": 5,
+          "roundTrip": true,
+          "errors": [
+            400,
+            404,
+            422
+          ],
+          "disconnected": true,
+          "embeddingDimensions": 2560,
+          "sameVector": true
+        }
+      },
+      "defaultEmbedding": {
+        "starter": "gemma3-270m-dwq",
+        "dimensions": 640,
+        "excluded": true
+      },
+      "javascript": {
+        "version": "6.49.0",
+        "city": "Paris",
+        "toolParts": 5,
+        "roundTrip": true,
+        "responses": {
+          "textParts": 6,
+          "toolParts": 5,
+          "roundTrip": true,
+          "errors": [
+            400,
+            404,
+            422
+          ],
+          "disconnected": true,
+          "embeddingDimensions": 2560,
+          "sameVector": true
+        },
+        "errors": [
+          400,
+          404,
+          422
+        ],
+        "disconnected": true
+      }
+    }
+  ],
+  "jobs": {
+    "chat": {
+      "beforeQuit": 20,
+      "saved": 20,
+      "resumedTokens": 77,
+      "speechBytes": 209018,
+      "asrSegments": 1,
+      "videoFrames": 6,
+      "captions": 1,
+      "newSessionKey": true,
+      "retainedAfterRestart": true,
+      "deleted": true
+    },
+    "abrupt": {
+      "plain": {
+        "cursor": 123,
+        "tokens": 720,
+        "prefixChars": 228,
+        "prefixMatched": true,
+        "oldKeyRevoked": true,
+        "workerExited": true,
+        "verifiedAfterRestart": true,
+        "deleted": true,
+        "checkedFields": 0
+      },
+      "structured": {
+        "cursor": 96,
+        "tokens": 368,
+        "prefixChars": 211,
+        "prefixMatched": true,
+        "oldKeyRevoked": true,
+        "workerExited": true,
+        "verifiedAfterRestart": true,
+        "deleted": true,
+        "checkedFields": 24
+      }
+    },
+    "asr": {
+      "saved": 27960,
+      "unit": "milliseconds",
+      "final": 112000,
+      "finalUnit": "milliseconds",
+      "bytes": 1754,
+      "segments": 8,
+      "lastMs": 94280,
+      "elapsed": 6.0,
+      "deleted": true
+    },
+    "video": {
+      "saved": 1,
+      "unit": "frames",
+      "final": 4765,
+      "finalUnit": "milliseconds",
+      "bytes": 1079,
+      "frames": 6,
+      "captions": 1,
+      "elapsed": 4.79,
+      "deleted": true
+    },
+    "ttsQueued": {
+      "saved": 0,
+      "unit": "segments",
+      "final": 1,
+      "finalUnit": "segments",
+      "bytes": 108150,
+      "sampleRate": 24000,
+      "samples": 54053,
+      "elapsed": 3.36,
+      "deleted": true
+    },
+    "tts": {
+      "saved": 2,
+      "unit": "segments",
+      "final": 11,
+      "finalUnit": "segments",
+      "bytes": 5053296,
+      "sampleRate": 24000,
+      "samples": 2526626,
+      "prefixVerifiedBytes": 977710,
+      "elapsed": 15.63,
+      "deleted": true
+    },
+    "generate": {
+      "saved": 2,
+      "unit": "steps",
+      "final": 5,
+      "finalUnit": "steps",
+      "bytes": 126104,
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 3.022,
+        "rgbSHA256": "32aee1f5eb2f30474b759d1ee1b2ab118979f4917a64687f88cfdfef5405760e"
+      },
+      "sha256": "49a7d461e0782cc5a0413f131c82dce178ff366dfb63ab9f509313698b916580",
+      "elapsed": 20.36,
+      "deleted": true
+    }
+  },
+  "meetings": [
+    {
+      "seconds": 840,
+      "elapsed": 31.67,
+      "language": "zh",
+      "checks": {
+        "speaker": 12,
+        "clock": 11,
+        "clockText": 11,
+        "traditional": 11
+      },
+      "source": "Tingting, five synthetic phrases repeated",
+      "model": "whisper-base",
+      "resumedAtMs": 27960,
+      "segments": 59,
+      "highlights": 4,
+      "actions": 6,
+      "searchMatches": 11,
+      "reference": [
+        8440,
+        15920
+      ],
+      "privateDraftExpired": true,
+      "savedAudioVerified": true,
+      "deletedOnlyArchive": true,
+      "voiceInterruption": null
+    },
+    {
+      "seconds": 840,
+      "elapsed": 28.41,
+      "language": "en",
+      "checks": {},
+      "source": "Samantha, five synthetic phrases repeated",
+      "model": "whisper-base",
+      "resumedAtMs": 167760,
+      "segments": 63,
+      "highlights": 4,
+      "actions": 8,
+      "searchMatches": 24,
+      "reference": [
+        6000,
+        10340
+      ],
+      "privateDraftExpired": true,
+      "savedAudioVerified": true,
+      "deletedOnlyArchive": true,
+      "voiceInterruption": {
+        "yieldMs": 27960,
+        "nextClipMs": 55920,
+        "asrMs": 792,
+        "firstPacketMs": 5972,
+        "synthesizedAnswer": true,
+        "expectedCity": true
+      }
+    }
+  ],
+  "render": {
+    "yieldMs": 83,
+    "cursor": 2,
+    "resumed": {
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 2.999,
+        "rgbSHA256": "9db312a92c13886511e74246529944ce2b321ecbfa2a49a8145e46b007bb63ef"
+      },
+      "stages": [
+        3,
+        4,
+        5
+      ],
+      "finalBits": 6,
+      "peaks": [
+        218717198,
+        1957632062,
+        805084784
+      ],
+      "latentDigest": "0a456e3865d7a26ae8d9f7467d87bd9ad3d8e3817d1d0847d93105c81057bfcd",
+      "width": 320,
+      "height": 176,
+      "mp4Bytes": 126217
+    },
+    "straight": {
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 2.999,
+        "rgbSHA256": "9db312a92c13886511e74246529944ce2b321ecbfa2a49a8145e46b007bb63ef"
+      },
+      "stages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "finalBits": 6,
+      "peaks": [
+        218717198,
+        1957932230,
+        790486646
+      ],
+      "latentDigest": "0a456e3865d7a26ae8d9f7467d87bd9ad3d8e3817d1d0847d93105c81057bfcd",
+      "width": 320,
+      "height": 176,
+      "mp4Bytes": 126217
+    },
+    "sameLatents": true,
+    "sameFrames": true
+  },
+  "isolatedMultiTask": {
+    "noOutboundIP": true,
+    "overlap": 5,
+    "idleSettingSeconds": 30,
+    "exitSeconds": 30.93
+  },
+  "idleRecheck": {
+    "idleSettingSeconds": 120,
+    "exitSeconds": 120.77,
+    "reloaded": true,
+    "manualRelease": true
+  },
+  "queue4B": {
+    "environment": {
+      "chip": "Apple M3 Pro",
+      "total": 38654705664,
+      "cap": 25769803776,
+      "installed": [
+        "gemma3-270m-dwq",
+        "qwen3-4b-instruct"
+      ],
+      "pressure": "normal",
+      "model": "qwen3-4b-instruct"
+    },
+    "rows": [
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "serial",
+        "soloMs": 64.48,
+        "longMs": 4614.08,
+        "firstMs": 4506.22,
+        "shortMs": 4595.64
+      },
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "desktop",
+        "soloMs": 64.48,
+        "longMs": 5379.0,
+        "firstMs": 134.68,
+        "shortMs": 226.32,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 1,
+        "mode": "job",
+        "soloMs": 64.48,
+        "longMs": 4904.19,
+        "firstMs": 120.24,
+        "shortMs": 201.5,
+        "cursor": 8,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "serial",
+        "soloMs": 63.97,
+        "longMs": 4648.56,
+        "firstMs": 4533.36,
+        "shortMs": 4819.84
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "desktop",
+        "soloMs": 63.97,
+        "longMs": 5019.38,
+        "firstMs": 108.73,
+        "shortMs": 358.21,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 1,
+        "mode": "job",
+        "soloMs": 63.97,
+        "longMs": 4959.64,
+        "firstMs": 120.65,
+        "shortMs": 387.58,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "desktop",
+        "soloMs": 66.52,
+        "longMs": 4980.76,
+        "firstMs": 111.22,
+        "shortMs": 377.08,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "serial",
+        "soloMs": 66.52,
+        "longMs": 4466.94,
+        "firstMs": 4346.27,
+        "shortMs": 4612.88
+      },
+      {
+        "lang": "en",
+        "trial": 2,
+        "mode": "job",
+        "soloMs": 66.52,
+        "longMs": 4962.12,
+        "firstMs": 122.89,
+        "shortMs": 379.99,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "desktop",
+        "soloMs": 66.23,
+        "longMs": 4605.07,
+        "firstMs": 121.9,
+        "shortMs": 202.54,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "serial",
+        "soloMs": 66.23,
+        "longMs": 4467.37,
+        "firstMs": 4357.21,
+        "shortMs": 4443.61
+      },
+      {
+        "lang": "zh",
+        "trial": 2,
+        "mode": "job",
+        "soloMs": 66.23,
+        "longMs": 4727.59,
+        "firstMs": 132.6,
+        "shortMs": 216.43,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "serial",
+        "soloMs": 68.56,
+        "longMs": 4438.35,
+        "firstMs": 4322.03,
+        "shortMs": 4401.21
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "desktop",
+        "soloMs": 68.56,
+        "longMs": 4646.09,
+        "firstMs": 108.01,
+        "shortMs": 188.02,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 3,
+        "mode": "job",
+        "soloMs": 68.56,
+        "longMs": 4722.47,
+        "firstMs": 128.24,
+        "shortMs": 211.58,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "serial",
+        "soloMs": 63.84,
+        "longMs": 4457.49,
+        "firstMs": 4357.22,
+        "shortMs": 4606.27
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "desktop",
+        "soloMs": 63.84,
+        "longMs": 4788.86,
+        "firstMs": 103.02,
+        "shortMs": 358.03,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 3,
+        "mode": "job",
+        "soloMs": 63.84,
+        "longMs": 4929.79,
+        "firstMs": 130.35,
+        "shortMs": 393.5,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "desktop",
+        "soloMs": 72.99,
+        "longMs": 4599.45,
+        "firstMs": 109.85,
+        "shortMs": 372.97,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "serial",
+        "soloMs": 72.99,
+        "longMs": 4519.94,
+        "firstMs": 4391.63,
+        "shortMs": 4658.98
+      },
+      {
+        "lang": "en",
+        "trial": 4,
+        "mode": "job",
+        "soloMs": 72.99,
+        "longMs": 4639.92,
+        "firstMs": 136.64,
+        "shortMs": 403.9,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "desktop",
+        "soloMs": 68.68,
+        "longMs": 4439.55,
+        "firstMs": 110.84,
+        "shortMs": 194.06,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "serial",
+        "soloMs": 68.68,
+        "longMs": 4407.0,
+        "firstMs": 4296.17,
+        "shortMs": 4379.8
+      },
+      {
+        "lang": "zh",
+        "trial": 4,
+        "mode": "job",
+        "soloMs": 68.68,
+        "longMs": 4732.66,
+        "firstMs": 122.38,
+        "shortMs": 204.37,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "serial",
+        "soloMs": 69.2,
+        "longMs": 4505.0,
+        "firstMs": 4390.06,
+        "shortMs": 4478.09
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "desktop",
+        "soloMs": 69.2,
+        "longMs": 4688.77,
+        "firstMs": 108.13,
+        "shortMs": 191.57,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 5,
+        "mode": "job",
+        "soloMs": 69.2,
+        "longMs": 4621.35,
+        "firstMs": 122.15,
+        "shortMs": 208.5,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "serial",
+        "soloMs": 66.86,
+        "longMs": 4440.53,
+        "firstMs": 4322.41,
+        "shortMs": 4572.1
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "desktop",
+        "soloMs": 66.86,
+        "longMs": 4876.99,
+        "firstMs": 119.2,
+        "shortMs": 370.31,
+        "cursor": 7,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 5,
+        "mode": "job",
+        "soloMs": 66.86,
+        "longMs": 4844.13,
+        "firstMs": 123.12,
+        "shortMs": 385.98,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "desktop",
+        "soloMs": 69.47,
+        "longMs": 4881.7,
+        "firstMs": 124.98,
+        "shortMs": 379.2,
+        "cursor": 7,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "serial",
+        "soloMs": 69.47,
+        "longMs": 4442.49,
+        "firstMs": 4332.48,
+        "shortMs": 4590.69
+      },
+      {
+        "lang": "en",
+        "trial": 6,
+        "mode": "job",
+        "soloMs": 69.47,
+        "longMs": 4831.56,
+        "firstMs": 127.44,
+        "shortMs": 383.7,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "desktop",
+        "soloMs": 67.38,
+        "longMs": 4664.6,
+        "firstMs": 107.69,
+        "shortMs": 191.5,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "serial",
+        "soloMs": 67.38,
+        "longMs": 4434.39,
+        "firstMs": 4339.1,
+        "shortMs": 4417.31
+      },
+      {
+        "lang": "zh",
+        "trial": 6,
+        "mode": "job",
+        "soloMs": 67.38,
+        "longMs": 4639.75,
+        "firstMs": 123.01,
+        "shortMs": 204.23,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "serial",
+        "soloMs": 67.63,
+        "longMs": 4443.22,
+        "firstMs": 4326.04,
+        "shortMs": 4412.74
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "desktop",
+        "soloMs": 67.63,
+        "longMs": 4662.0,
+        "firstMs": 111.3,
+        "shortMs": 195.61,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 7,
+        "mode": "job",
+        "soloMs": 67.63,
+        "longMs": 4629.97,
+        "firstMs": 110.78,
+        "shortMs": 190.87,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "serial",
+        "soloMs": 65.13,
+        "longMs": 4384.95,
+        "firstMs": 4274.71,
+        "shortMs": 4533.05
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "desktop",
+        "soloMs": 65.13,
+        "longMs": 4918.51,
+        "firstMs": 113.61,
+        "shortMs": 378.31,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 7,
+        "mode": "job",
+        "soloMs": 65.13,
+        "longMs": 4924.14,
+        "firstMs": 131.66,
+        "shortMs": 392.78,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "desktop",
+        "soloMs": 65.48,
+        "longMs": 4794.62,
+        "firstMs": 110.73,
+        "shortMs": 410.25,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "serial",
+        "soloMs": 65.48,
+        "longMs": 4361.04,
+        "firstMs": 4249.27,
+        "shortMs": 4506.03
+      },
+      {
+        "lang": "en",
+        "trial": 8,
+        "mode": "job",
+        "soloMs": 65.48,
+        "longMs": 4937.64,
+        "firstMs": 117.29,
+        "shortMs": 380.91,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "desktop",
+        "soloMs": 64.7,
+        "longMs": 4732.58,
+        "firstMs": 104.09,
+        "shortMs": 187.22,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "serial",
+        "soloMs": 64.7,
+        "longMs": 4375.32,
+        "firstMs": 4266.78,
+        "shortMs": 4344.24
+      },
+      {
+        "lang": "zh",
+        "trial": 8,
+        "mode": "job",
+        "soloMs": 64.7,
+        "longMs": 4627.78,
+        "firstMs": 119.68,
+        "shortMs": 204.15,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "serial",
+        "soloMs": 65.51,
+        "longMs": 4448.55,
+        "firstMs": 4340.08,
+        "shortMs": 4428.77
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "desktop",
+        "soloMs": 65.51,
+        "longMs": 4651.13,
+        "firstMs": 111.63,
+        "shortMs": 195.73,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 9,
+        "mode": "job",
+        "soloMs": 65.51,
+        "longMs": 4782.17,
+        "firstMs": 144.8,
+        "shortMs": 232.06,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "serial",
+        "soloMs": 67.63,
+        "longMs": 4568.23,
+        "firstMs": 4453.16,
+        "shortMs": 4705.16
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "desktop",
+        "soloMs": 67.63,
+        "longMs": 4985.92,
+        "firstMs": 127.0,
+        "shortMs": 403.58,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 9,
+        "mode": "job",
+        "soloMs": 67.63,
+        "longMs": 4746.03,
+        "firstMs": 135.9,
+        "shortMs": 404.38,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "desktop",
+        "soloMs": 86.01,
+        "longMs": 4958.44,
+        "firstMs": 118.47,
+        "shortMs": 415.52,
+        "cursor": 6,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "serial",
+        "soloMs": 86.01,
+        "longMs": 4582.51,
+        "firstMs": 4478.43,
+        "shortMs": 4734.2
+      },
+      {
+        "lang": "en",
+        "trial": 10,
+        "mode": "job",
+        "soloMs": 86.01,
+        "longMs": 4954.65,
+        "firstMs": 122.09,
+        "shortMs": 391.58,
+        "cursor": 9,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "desktop",
+        "soloMs": 67.22,
+        "longMs": 4769.05,
+        "firstMs": 130.12,
+        "shortMs": 218.08,
+        "cursor": 7,
+        "workerChanged": false,
+        "streamOK": true,
+        "pressure": "normal"
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "serial",
+        "soloMs": 67.22,
+        "longMs": 4544.96,
+        "firstMs": 4440.49,
+        "shortMs": 4534.73
+      },
+      {
+        "lang": "zh",
+        "trial": 10,
+        "mode": "job",
+        "soloMs": 67.22,
+        "longMs": 4805.28,
+        "firstMs": 117.33,
+        "shortMs": 207.06,
+        "cursor": 8,
+        "workerChanged": false,
+        "completedTokens": 192,
+        "deleted": true,
+        "pressure": "normal"
+      }
+    ],
+    "tokens": 192,
+    "rounds": 10,
+    "criticalExitAndResume": {
+      "zh": {
+        "cursor": 1,
+        "tokens": 300,
+        "finish": "length",
+        "workerExited": true,
+        "streamOK": true,
+        "suffixChars": 430
+      },
+      "en": {
+        "cursor": 1,
+        "tokens": 300,
+        "finish": "length",
+        "workerExited": true,
+        "streamOK": true,
+        "suffixChars": 963
+      }
+    },
+    "medians": {
+      "zh": {
+        "serial": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 67.3,
+            "firstMs": 4339.59,
+            "longMs": 4445.885
+          }
+        },
+        "desktop": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 67.3,
+            "firstMs": 111.07,
+            "longMs": 4663.3
+          },
+          "workerChanges": 0
+        },
+        "job": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 67.3,
+            "firstMs": 122.265,
+            "longMs": 4725.03
+          },
+          "workerChanges": 0
+        }
+      },
+      "en": {
+        "serial": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 66.69,
+            "firstMs": 4351.745,
+            "longMs": 4462.215
+          }
+        },
+        "desktop": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 66.69,
+            "firstMs": 112.415,
+            "longMs": 4900.105
+          },
+          "workerChanges": 0
+        },
+        "job": {
+          "samples": 10,
+          "medianMs": {
+            "soloMs": 66.69,
+            "firstMs": 125.28,
+            "longMs": 4926.965
+          },
+          "workerChanges": 0
+        }
+      }
+    }
+  },
+  "resumeFrom1302": {
+    "chat": {
+      "retained": 50,
+      "final": 750,
+      "prefix": true,
+      "greedyMatches": false,
+      "streamMatches": true
+    },
+    "tts": {
+      "retained": 1,
+      "total": 7,
+      "firstSegmentIdentical": true,
+      "seconds": 67.012
+    },
+    "asr": {
+      "resumeMs": 24160,
+      "total": 51.368,
+      "retained": 12,
+      "segments": 26,
+      "ordered": true,
+      "lastDecision": true,
+      "straightMatches": true
+    },
+    "video": {
+      "retained": 1,
+      "total": 6,
+      "ordered": true
+    },
+    "quantize": {
+      "percent": 23,
+      "check": {
+        "automatic": false,
+        "probes": 2,
+        "kl": 1.464038,
+        "agreement": 0.4,
+        "group": 64
+      },
+      "blocks": 468,
+      "reusedBytes": 62390272,
+      "reusedBlocks": 68,
+      "repairedBlocks": 1,
+      "bytes": 276882846
+    },
+    "whisper": {
+      "q8": {
+        "size": 81768585,
+        "recognized": true,
+        "byteIdentical": true,
+        "resumedAt": 30,
+        "reusedBlocks": 4,
+        "blocks": 14
+      },
+      "q5": {
+        "size": 55295433,
+        "recognized": true,
+        "byteIdentical": true,
+        "resumedAt": 23,
+        "reusedBlocks": 3,
+        "blocks": 14
+      }
+    },
+    "generate": {
+      "yieldMs": 105,
+      "cursor": 2,
+      "resumed": {
+        "decoded": {
+          "decoded": 33,
+          "distinct": 33,
+          "rate": 16,
+          "codec": "h264",
+          "duration": 2.0625,
+          "meanAbsFrameDelta": 6.683,
+          "rgbSHA256": "df290d0fa29ada8d95e1fdf8df46dec116c9f25fe7e0c177562464442414bb2a"
+        },
+        "stages": [
+          3,
+          4,
+          5
+        ],
+        "finalBits": 6,
+        "peaks": [
+          218717198,
+          2618526770,
+          1353916012
+        ],
+        "latentDigest": "92c518f3065d939d07fab1a15fca9508be432c305cf7418f3100fa8b5e02baf1",
+        "width": 448,
+        "height": 256,
+        "mp4Bytes": 446231
+      },
+      "straight": {
+        "decoded": {
+          "decoded": 33,
+          "distinct": 33,
+          "rate": 16,
+          "codec": "h264",
+          "duration": 2.0625,
+          "meanAbsFrameDelta": 6.683,
+          "rgbSHA256": "df290d0fa29ada8d95e1fdf8df46dec116c9f25fe7e0c177562464442414bb2a"
+        },
+        "stages": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "finalBits": 6,
+        "peaks": [
+          218717198,
+          2619893938,
+          1353916780
+        ],
+        "latentDigest": "92c518f3065d939d07fab1a15fca9508be432c305cf7418f3100fa8b5e02baf1",
+        "width": 448,
+        "height": 256,
+        "mp4Bytes": 446231
+      },
+      "sameLatents": true,
+      "sameFrames": true
+    }
+  },
+  "precision": [
+    {
+      "model": "qwen3-4b-instruct",
+      "chip": "Apple M3 Pro",
+      "source": 4,
+      "calibration": {
+        "status": "calibrated",
+        "checked": 32,
+        "counts": [
+          0,
+          4,
+          10
+        ],
+        "savings": [
+          0,
+          37355520,
+          93388800
+        ],
+        "quality": [
+          {
+            "kl": 0.0217014,
+            "agreement": 0.93333,
+            "layout": "middle",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0165815,
+              "agreement": 0.94286,
+              "worstKL": 0.028438815847039223,
+              "leastAgreement": 0.8571429252624512
+            }
+          },
+          {
+            "kl": 0.0695182,
+            "agreement": 0.86667,
+            "layout": "sensitivity",
+            "compared": 2,
+            "selection": {
+              "kl": 0.0679245,
+              "agreement": 0.91429,
+              "worstKL": 0.09900651127099991,
+              "leastAgreement": 0.8571429252624512
+            }
+          }
+        ],
+        "limits": [
+          [
+            0.04,
+            0.68
+          ],
+          [
+            0.1,
+            0.5
+          ]
+        ],
+        "workspace": 99614720,
+        "elapsedMs": 7185,
+        "cached": false,
+        "low": 3
+      },
+      "pressure": "injected",
+      "transitions": [
+        {
+          "at": 3,
+          "layers": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            25
+          ],
+          "layerCount": 36,
+          "bits": 3,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 2,
+          "before": 2265005064,
+          "after": 2171616264,
+          "elapsedMs": 159
+        },
+        {
+          "at": 165,
+          "layers": [],
+          "layerCount": 36,
+          "bits": 4,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 0,
+          "before": 2171632648,
+          "after": 2265021448,
+          "elapsedMs": 58
+        }
+      ],
+      "streamMatched": true,
+      "fixedMatched": true,
+      "reused": true
+    },
+    {
+      "model": "qwen3-8b-4bit",
+      "chip": "Apple M3 Pro",
+      "source": 4,
+      "calibration": {
+        "status": "calibrated",
+        "checked": 32,
+        "counts": [
+          0,
+          4,
+          10
+        ],
+        "savings": [
+          0,
+          75497472,
+          188743680
+        ],
+        "quality": [
+          {
+            "kl": 0.0145736,
+            "agreement": 1.0,
+            "layout": "balanced",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0230022,
+              "agreement": 0.94286,
+              "worstKL": 0.03420402854681015,
+              "leastAgreement": 0.8571429252624512
+            }
+          },
+          {
+            "kl": 0.0403365,
+            "agreement": 0.93333,
+            "layout": "middle",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0632357,
+              "agreement": 0.88571,
+              "worstKL": 0.1358678936958313,
+              "leastAgreement": 0.7142857313156128
+            }
+          }
+        ],
+        "limits": [
+          [
+            0.04,
+            0.68
+          ],
+          [
+            0.1,
+            0.5
+          ]
+        ],
+        "workspace": 201326592,
+        "elapsedMs": 13190,
+        "cached": false,
+        "low": 3
+      },
+      "pressure": "injected",
+      "transitions": [
+        {
+          "at": 3,
+          "layers": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22
+          ],
+          "layerCount": 36,
+          "bits": 3,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 2,
+          "before": 4608043016,
+          "after": 4419299336,
+          "elapsedMs": 314
+        },
+        {
+          "at": 101,
+          "layers": [],
+          "layerCount": 36,
+          "bits": 4,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 0,
+          "before": 4419299336,
+          "after": 4608043016,
+          "elapsedMs": 118
+        }
+      ],
+      "streamMatched": true,
+      "fixedMatched": true,
+      "reused": true
+    },
+    {
+      "model": "qwen3-14b-4bit",
+      "chip": "Apple M3 Pro",
+      "source": 4,
+      "calibration": {
+        "status": "calibrated",
+        "checked": 36,
+        "counts": [
+          0,
+          4,
+          11
+        ],
+        "savings": [
+          0,
+          133693440,
+          367656960
+        ],
+        "quality": [
+          {
+            "kl": 0.0138039,
+            "agreement": 1.0,
+            "layout": "middle",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0223685,
+              "agreement": 0.88571,
+              "worstKL": 0.03129417449235916,
+              "leastAgreement": 0.7142857313156128
+            }
+          },
+          {
+            "kl": 0.0451566,
+            "agreement": 0.86667,
+            "layout": "middle",
+            "compared": 3,
+            "selection": {
+              "kl": 0.0657584,
+              "agreement": 0.8,
+              "worstKL": 0.08625181764364243,
+              "leastAgreement": 0.7142857313156128
+            }
+          }
+        ],
+        "limits": [
+          [
+            0.04,
+            0.68
+          ],
+          [
+            0.1,
+            0.5
+          ]
+        ],
+        "workspace": 356515840,
+        "elapsedMs": 23214,
+        "cached": false,
+        "low": 3
+      },
+      "pressure": "injected",
+      "transitions": [
+        {
+          "at": 3,
+          "layers": [
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24
+          ],
+          "layerCount": 40,
+          "bits": 3,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 2,
+          "before": 8308111368,
+          "after": 7940454408,
+          "elapsedMs": 589
+        },
+        {
+          "at": 67,
+          "layers": [],
+          "layerCount": 40,
+          "bits": 4,
+          "baseBits": 4,
+          "scope": "mlp",
+          "level": 0,
+          "before": 7940454408,
+          "after": 8308111368,
+          "elapsedMs": 242
+        }
+      ],
+      "streamMatched": true,
+      "fixedMatched": true,
+      "reused": true
+    }
+  ],
+  "models": [
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "gemma3-270m-dwq",
+      "revision": "3bac6099af3cdd730fd802b98c4c9d58db586093",
+      "bits": 4,
+      "time": 1797777479,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "follow",
+            "writing"
+          ],
+          "score": 2,
+          "eligible": true,
+          "firstMs": 13.5,
+          "coldMs": 2352,
+          "tps": 417.96,
+          "peak": 1083704760,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "writing"
+          ],
+          "score": 1,
+          "eligible": false,
+          "firstMs": 13,
+          "coldMs": null,
+          "tps": 408.12,
+          "peak": 685851848,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "writing"
+          ],
+          "score": 1,
+          "eligible": false,
+          "firstMs": 14,
+          "coldMs": null,
+          "tps": 420.43,
+          "peak": 684901576,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [],
+          "score": 0,
+          "eligible": false,
+          "firstMs": 14,
+          "coldMs": null,
+          "tps": 424.56,
+          "peak": 685163720,
+          "errors": []
+        }
+      }
+    },
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen3-4b-instruct",
+      "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+      "bits": 4,
+      "time": 1797777473,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 103.5,
+          "coldMs": 2765,
+          "tps": 42.63,
+          "peak": 2931919488,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 82,
+          "coldMs": null,
+          "tps": 42.28,
+          "peak": 2927086208,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "follow",
+            "code"
+          ],
+          "score": 3,
+          "eligible": true,
+          "firstMs": 125,
+          "coldMs": null,
+          "tps": 44.59,
+          "peak": 2976991872,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 126,
+          "coldMs": null,
+          "tps": 42.2,
+          "peak": 2971568768,
+          "errors": []
+        }
+      }
+    },
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen3-8b-4bit",
+      "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+      "bits": 4,
+      "time": 1797783327,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 236.5,
+          "coldMs": 5515,
+          "tps": 24.54,
+          "peak": 5285122320,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 235,
+          "coldMs": null,
+          "tps": 24.53,
+          "peak": 5303439632,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 3,
+          "eligible": true,
+          "firstMs": 239,
+          "coldMs": null,
+          "tps": 27.0,
+          "peak": 5318054160,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 237,
+          "coldMs": null,
+          "tps": 24.09,
+          "peak": 5311418640,
+          "errors": []
+        }
+      }
+    },
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen3-14b-4bit",
+      "revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+      "bits": 4,
+      "time": 1797787398,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 446.5,
+          "coldMs": 7438,
+          "tps": 14.79,
+          "peak": 8866700032,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 441,
+          "coldMs": null,
+          "tps": 14.16,
+          "peak": 8896748288,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 457,
+          "coldMs": null,
+          "tps": 13.6,
+          "peak": 8890866432,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 452,
+          "coldMs": null,
+          "tps": 14.15,
+          "peak": 8887261952,
+          "errors": []
+        }
+      }
+    },
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen36-35b-p14",
+      "revision": "6b3e9cde8a65cf667a04b19c528ecb3567c329f1a5ef368951f28a654e44cbf2",
+      "bits": 0,
+      "time": 1797777537,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 171.0,
+          "coldMs": 13108,
+          "tps": 54.5,
+          "peak": 14622525984,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 167,
+          "coldMs": null,
+          "tps": 51.38,
+          "peak": 14557710400,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 172,
+          "coldMs": null,
+          "tps": 53.68,
+          "peak": 14558808128,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 174,
+          "coldMs": null,
+          "tps": 53.97,
+          "peak": 14558791744,
+          "errors": []
+        }
+      }
+    }
+  ],
+  "repeatChecks": [
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen3-8b-4bit",
+      "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+      "bits": 4,
+      "time": 1797783358,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 239.5,
+          "coldMs": 4949,
+          "tps": 24.13,
+          "peak": 5285302544,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 236,
+          "coldMs": null,
+          "tps": 25.27,
+          "peak": 5303357712,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 3,
+          "eligible": true,
+          "firstMs": 234,
+          "coldMs": null,
+          "tps": 27.73,
+          "peak": 5317972240,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 239,
+          "coldMs": null,
+          "tps": 23.82,
+          "peak": 5311467792,
+          "errors": []
+        }
+      }
+    },
+    {
+      "device": "Apple M3 Pro",
+      "total": 38654705664,
+      "model": "qwen3-14b-4bit",
+      "revision": "a4d9b2df59d2c150bef02fcbe0d91046b7ca33a4",
+      "bits": 4,
+      "time": 1797787428,
+      "languages": {
+        "zh": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 5,
+          "eligible": true,
+          "firstMs": 474.5,
+          "coldMs": 6047,
+          "tps": 13.11,
+          "peak": 8866126592,
+          "errors": []
+        },
+        "en": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 449,
+          "coldMs": null,
+          "tps": 14.36,
+          "peak": 8895994624,
+          "errors": []
+        },
+        "ja": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "instruction",
+            "general",
+            "follow",
+            "code"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 448,
+          "coldMs": null,
+          "tps": 14.38,
+          "peak": 8890211072,
+          "errors": []
+        },
+        "ko": {
+          "tested": [
+            "instruction",
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "passed": [
+            "general",
+            "follow",
+            "code",
+            "writing"
+          ],
+          "score": 4,
+          "eligible": true,
+          "firstMs": 454,
+          "coldMs": null,
+          "tps": 14.63,
+          "peak": 8886606592,
+          "errors": []
+        }
+      }
+    }
+  ]
+}
