@@ -1,5 +1,7 @@
 # 本机接口使用指南
 
+**v0.13.0 本地预览**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。预览版独立保存设置，与已安装版同时使用时请选不同端口。
+
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥只影响新的请求。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 
 接口只面向同一台 Mac 上的非浏览器客户端，支持下列 OpenAI 风格的请求子集。无管理、任意文件路径、远程 URL、插件、工具调用或浏览器跨域接口。请勿通过代理将端口转发到公网。API 和界面共享任务队列、模型、取消、空闲回收与暂停状态。关闭接口会取消它自己的任务。「只释放闲置模型」不会断开调用。「暂停并保留进度」仅在本次会话内保留任务，客户端需保持连接并注意自身超时。「停止任务并释放」取消所有推理任务，保留本地监听，直到恢复接单。用户数据只在处理期间进入工作进程，状态页显示接口任务的类型和阶段。
@@ -31,10 +33,10 @@ curl -fsS "$base/openapi.json" -H "Authorization: Bearer $MICARUN_API_KEY" -o mi
 curl -N "$base/chat/completions" \
   -H "Authorization: Bearer $MICARUN_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"auto","messages":[{"role":"user","content":"请把 hello 翻译成中文"}],"max_tokens":128,"stream":true}'
+  -d '{"model":"auto","messages":[{"role":"user","content":"你好！请用中文打个招呼。"}],"max_tokens":128,"stream":true}'
 ```
 
-将一句中文合成为 WAV，再把同一个文件交给本机转写。
+第一个请求将一句中文合成为 WAV。使用系统语音时，`voice="auto"` 会根据文本中的假名、韩文、汉字等选择可用的日语、韩语、中文或英语声音。全汉字日文和多语言混排文本建议手动指定。第二个请求使用 Whisper Base 转写这份文件，请先在模型库下载或导入该模型。
 
 ```sh
 voice_dir=$(mktemp -d)
@@ -65,7 +67,7 @@ curl -fsS "$base/audio/speech" \
 
 | 合成模型 ID | 可用参数 |
 |---|---|
-| `macos-speech` | `voice` 可选 auto、Tingting、Samantha、Meijia、Daniel、Karen，具体取决于本机已装声音。支持 `speed`，不接受声音描述 |
+| `macos-speech` | `voice` 可用 `auto` 或已安装的兼容声音 Tingting、Samantha、Meijia、Daniel、Karen。支持 `speed`，不接受声音描述。其他系统声音需先保存为「我的音色」并授权，以 `preset_` ID 调用 |
 | `kokoro-82m` | `auto`、`zf_xiaobei`、`zf_xiaoni`、`zf_xiaoxiao`、`zf_xiaoyi`、`zm_yunjian`、`zm_yunxi`、`zm_yunxia`、`zm_yunyang`、`af_heart` 或 `am_michael`。可设 `speed` |
 | `qwen3-tts-06-4bit` | `auto`、`vivian`、`serena`、`uncle_fu`、`dylan`、`eric`、`ryan`、`aiden`、`ono_anna` 或 `sohee`。此 0.6B 版语速固定为 1，不能传入风格描述 |
 | `voxcpm2-4bit` | 通过 `instructions` 指定语速，`speed` 只能为 1 |
@@ -122,7 +124,7 @@ curl -fsS --no-buffer "$base/audio/speech" \
 
 ### 视频分析和生成
 
-两个视频接口是 MicaRun 扩展，均同步返回结果。示例会用两种视频模型中的 FastMetal 生成一段无声短片，再切到第二版文字识别。分析自己的有声视频时可将 `audio=false` 换成 `audio=true` 和 `audio_model=whisper-base` 两个表单字段。
+两个视频接口是 MicaRun 扩展，均同步返回结果。示例会用两种视频模型中的 FastMetal 生成一段无声短片，再切到第二版文字识别。先安装 FastMetal 即可运行这两个示例。使用已有视频时可直接调用画面分析。另行安装 Whisper Base 后，可将 `audio=false` 换成 `audio=true` 和 `audio_model=whisper-base` 两个表单字段。
 
 ```sh
 curl -fsS "$base/videos/generations" \
@@ -141,12 +143,12 @@ curl -fsS "$base/videos/analysis" \
 | GET /v1/models | 列出本机可用的 chat、tts、asr、video、generate 模型和默认值。视频字幕使用 asr 模型，默认值见 `defaults.videoAsr` |
 | GET /v1/audio/voices | 读取授权音色列表，可用 `?model=模型ID` 筛选 |
 | GET /v1/openapi.json | 读取当前可用模型、字段和接口说明 |
-| POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 auto、qwen3-06-4bit 或已安装的可选 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
+| POST /v1/chat/completions | JSON。messages 接受 system、user、assistant 纯文本。模型可选 `auto`、`gemma3-270m-dwq` 或其他已安装的对话模型 ID。temperature 取 0 到 2，max_tokens 或 max_completion_tokens 取 1 到 2048，二者选一。stream 为布尔值。可用 stream_options.include_usage |
 | POST /v1/audio/speech | JSON。input 最多 5000 字符，speed 取 0.55 到 1.63，默认 1。默认返回 WAV，流式 PCM 用 `response_format="pcm"` 或 `stream=true`。VoxCPM2 和 Fish 可加 `lightweight=true`。不同模型的限制见上表 |
 | POST /v1/audio/transcriptions | multipart/form-data。model 可选 `whisper-tiny`、`whisper-base`、`whisper-small`、`whisper-large-v3-turbo-q5`。file 为 WAV、AIFF、MP3 或 M4A 文件。language 可选 auto、zh、en、ja、ko、fr、de、es。返回文本与实际模型 ID |
-| POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。返回画面文字、标签和可用的字幕 |
+| POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。只做画面分析时请传 `audio=false`，否则未安装转写模型会返回 404。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
 
-每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须在 8192 tokens 内。SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
+每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。预览版内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
 
 请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频或视频上传含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。

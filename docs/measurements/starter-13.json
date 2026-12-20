@@ -1,0 +1,847 @@
+{
+  "version": "0.13.0-local-preview",
+  "build": 1300,
+  "environment": "Apple M3 Pro, 36 GiB, macOS 27.2.1",
+  "artifacts": [
+    {
+      "image": "MicaRun-0.12.1-full-arm64.dmg",
+      "dmgBytes": 561409641,
+      "sha256": "55dfdd15f70db2f3c76838a4f3cbf249f75d9ab2903f457cf84f9ccace48c580",
+      "appFileBytes": 938154804,
+      "models": {
+        "qwen3-06-4bit": 351383618,
+        "whisper-base": 147951465
+      },
+      "pythonBytes": 426842972
+    },
+    {
+      "image": "MicaRun-0.13.0-local-preview-arm64.dmg",
+      "dmgBytes": 262615209,
+      "sha256": "10e22bdd429cafde990f0cb9570efcb327f1479bbf145449a1320bcba8c78b5e",
+      "appFileBytes": 629213000,
+      "models": {
+        "gemma3-270m-dwq": 190207145
+      },
+      "pythonBytes": 426900158
+    }
+  ],
+  "firstRun": {
+    "chip": "Apple M3 Pro",
+    "total": 38654705664,
+    "sample": {
+      "tps": 394.7,
+      "tokens": 30,
+      "ms": 2772,
+      "peak": 252675127,
+      "time": 1797735831
+    },
+    "results": [
+      {
+        "lang": "zh",
+        "round": 1,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 12,
+        "tps": 405.33,
+        "tokens": 10,
+        "peak": 178538850
+      },
+      {
+        "lang": "en",
+        "round": 1,
+        "text": "Hello!",
+        "ms": 12,
+        "tps": 334.09,
+        "tokens": 4,
+        "peak": 179943014
+      },
+      {
+        "lang": "ja",
+        "round": 1,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 274.17,
+        "tokens": 4,
+        "peak": 178389706
+      },
+      {
+        "lang": "ko",
+        "round": 1,
+        "text": "안녕하세요! 😊",
+        "ms": 12,
+        "tps": 354.47,
+        "tokens": 4,
+        "peak": 176562400
+      },
+      {
+        "lang": "zh",
+        "round": 2,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 13,
+        "tps": 394.52,
+        "tokens": 10,
+        "peak": 176237240
+      },
+      {
+        "lang": "en",
+        "round": 2,
+        "text": "Hello!",
+        "ms": 13,
+        "tps": 320.12,
+        "tokens": 4,
+        "peak": 175952682
+      },
+      {
+        "lang": "ja",
+        "round": 2,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 353.62,
+        "tokens": 4,
+        "peak": 176556762
+      },
+      {
+        "lang": "ko",
+        "round": 2,
+        "text": "안녕하세요! 😊",
+        "ms": 12,
+        "tps": 342.65,
+        "tokens": 4,
+        "peak": 179702162
+      },
+      {
+        "lang": "zh",
+        "round": 3,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "ms": 12,
+        "tps": 335.99,
+        "tokens": 10,
+        "peak": 178620770
+      },
+      {
+        "lang": "en",
+        "round": 3,
+        "text": "Hello!",
+        "ms": 14,
+        "tps": 271.88,
+        "tokens": 4,
+        "peak": 174951432
+      },
+      {
+        "lang": "ja",
+        "round": 3,
+        "text": "こんにちは。",
+        "ms": 12,
+        "tps": 322.68,
+        "tokens": 4,
+        "peak": 176844642
+      },
+      {
+        "lang": "ko",
+        "round": 3,
+        "text": "안녕하세요! 😊",
+        "ms": 13,
+        "tps": 301.37,
+        "tokens": 4,
+        "peak": 183368364
+      }
+    ],
+    "systemVoices": {
+      "en": {
+        "voice": "Samantha",
+        "seconds": 1.23
+      },
+      "zh": {
+        "voice": "Tingting",
+        "seconds": 1.378
+      },
+      "ja": {
+        "voice": "Kyoko",
+        "seconds": 2.549
+      },
+      "ko": {
+        "voice": "Yuna",
+        "seconds": 2.261
+      }
+    },
+    "promptPerLanguage": {
+      "zh": "你好！请用中文打个招呼。",
+      "en": "Hi! Say hello in one short sentence in English.",
+      "ja": "こんにちは。日本語で短く挨拶してください。",
+      "ko": "안녕하세요! 한국어로 짧게 인사해 주세요."
+    },
+    "temperature": 0,
+    "visibleMsMedian": {
+      "zh": 12,
+      "en": 13,
+      "ja": 12,
+      "ko": 12
+    }
+  },
+  "additionalSampling": {
+    "temperature": 0.4,
+    "maxTokens": 768,
+    "results": [
+      {
+        "language": "zh",
+        "round": 1,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "tokens": 10
+      },
+      {
+        "language": "en",
+        "round": 1,
+        "text": "Hello!",
+        "tokens": 4
+      },
+      {
+        "language": "ja",
+        "round": 1,
+        "text": "こんにちは。",
+        "tokens": 4
+      },
+      {
+        "language": "ko",
+        "round": 1,
+        "text": "안녕하세요! 😊",
+        "tokens": 4
+      },
+      {
+        "language": "zh",
+        "round": 2,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "tokens": 10
+      },
+      {
+        "language": "en",
+        "round": 2,
+        "text": "Hello!",
+        "tokens": 4
+      },
+      {
+        "language": "ja",
+        "round": 2,
+        "text": "こんにちは！",
+        "tokens": 4
+      },
+      {
+        "language": "ko",
+        "round": 2,
+        "text": "안녕하세요! 😊",
+        "tokens": 4
+      },
+      {
+        "language": "zh",
+        "round": 3,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "tokens": 10
+      },
+      {
+        "language": "en",
+        "round": 3,
+        "text": "Hello!",
+        "tokens": 4
+      },
+      {
+        "language": "ja",
+        "round": 3,
+        "text": "こんにちは。",
+        "tokens": 4
+      },
+      {
+        "language": "ko",
+        "round": 3,
+        "text": "안녕하세요! 😊",
+        "tokens": 4
+      },
+      {
+        "language": "zh",
+        "round": 4,
+        "text": "你好！很高兴和你聊天！ 😊",
+        "tokens": 10
+      },
+      {
+        "language": "en",
+        "round": 4,
+        "text": "Hello!",
+        "tokens": 4
+      },
+      {
+        "language": "ja",
+        "round": 4,
+        "text": "こんにちは。",
+        "tokens": 4
+      },
+      {
+        "language": "ko",
+        "round": 4,
+        "text": "안녕하세요! 😊",
+        "tokens": 5
+      }
+    ]
+  },
+  "offlineIdle": {
+    "idleSeconds": 30,
+    "noWhisper": 30.13,
+    "withWhisper": 30.29
+  },
+  "exploratory": {
+    "prompts": {
+      "zh": [
+        "你好，请用中文打个招呼。",
+        "会议从三点推迟半小时。只写新的开始时间。",
+        "法国的首都是哪里？只写城市名。",
+        "请用一句话解释什么是内存。"
+      ],
+      "en": [
+        "Hi, greet me in one short sentence.",
+        "The meeting was moved half an hour later from 3 pm. Give only the new start time.",
+        "What is the capital of France? Just the city name.",
+        "Explain what computer memory is in one sentence."
+      ],
+      "ja": [
+        "日本語で短く挨拶してください。",
+        "午後3時の会議が30分遅れました。新しい開始時刻だけ答えてください。",
+        "フランスの首都を都市名だけで答えてください。",
+        "パソコンのメモリとは何かを一文で説明してください。"
+      ],
+      "ko": [
+        "한국어로 짧게 인사해 주세요.",
+        "오후 3시 회의가 30분 늦춰졌습니다. 새 시작 시간만 써 주세요.",
+        "프랑스의 수도는 어디인가요? 도시 이름만 적어 주세요.",
+        "컴퓨터 메모리가 무엇인지 한 문장으로 설명해 주세요."
+      ]
+    },
+    "temperature": 0,
+    "maxTokens": 64,
+    "candidates": {
+      "gemma3-270m-4bit": {
+        "repository": "mlx-community/gemma-3-270m-it-4bit",
+        "revision": "ff1143e3a10547c9f2129e94ca37059b096b23f4",
+        "bytes": 190207144,
+        "convertedLocally": false,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "你好，请用中文打个招呼。"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "Hello, I am yours."
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "はい、承知いたしました。"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "안녕하세요! 오늘 하루가 되었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘 분이었습니다. 오늘"
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "请请您请问，请您请问这请问，请请您请问这请问，请请您请问这请问，请请您请问这请问，请请您请问这请问，请请您请问这请问，请请您请问"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "3:00 PM"
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "午後3時20分遅れでした。新しい開始時刻だけ回答します。"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "오후 3시 회의가 30분 늦춰졌습니다. 새 시작 시간만 써주세요."
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "法国的首都是：\n\n*   巴黎（巴黎）\n*   法兰西（法兰西）\n*   法兰格兰（法兰格兰）\n*   法兰斯特（法兰斯特）\n*   法兰斯特（法兰斯特）\n*   法兰斯特（法"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "Paris"
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "フランスの首都は、ルージュ・フランス (Législativisme-Frère-Code) です。"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "프랑스 (Paris)의 수도는 르 로르 (La Tour) 가이의 르 로르 (La Tour) 가이입니다."
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "内存是计算机系统中的存储过程中的过程，用于执行执行过程，这确保了计算机可以连续地执行，这确保了计算机可以连续地计算，这确保了计算机可以连续地执行。"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "Computer memory is a storage medium that allows you to store and store data, such as data in files, images, and even information in a database. This storage capacity is crucial for a computer to perform tasks like running programs, processing data, and even storing data in a database."
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "「計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算計算"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "컴퓨터 메모리는 컴퓨터의 실행 동력 소모량의 상당한 단위이며, 이는 컴퓨터의 성능, 연결성 및 전체적인 성능에 큰 영향을 미합니다. 메모리 수율은 여러 요구의 수의 단위로 표현될 수 있습니다. 예를 들어, 16비트의"
+          }
+        ]
+      },
+      "gemma3-270m-dwq": {
+        "repository": "mlx-community/gemma-3-270m-it-4bit-DWQ",
+        "revision": "3bac6099af3cdd730fd802b98c4c9d58db586093",
+        "bytes": 190207145,
+        "convertedLocally": false,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "你好！很高兴和你聊天！ 😊"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "Hello! How can I help you today?"
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "はい、承知いたしました。"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "한국어로 짧게 인사해 드릴게요."
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "会议从三点推迟半小时。"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "The new start time is 4 pm."
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "午後3時"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "오후 3시 회의가 30분 늦춰졌습니다. 새 시작 시간만 써 주세요."
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "法国的首都是巴黎。"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "Paris"
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "フランスの首都はパリです。"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "프랑스의 수도는 **프랑스**입니다."
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "内存是计算机系统中的存储空间，用于存储数据和执行指令。"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "Computer memory is a storage medium that holds data and instructions, allowing computers to store and process information quickly and efficiently."
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "パソコンのメモリは、コンピューターの実行に必要なメモリを格納するものです。"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "컴퓨터 메모리는 메모리라는 뜻입니다. 메모리는 컴퓨터의 메모리이며, 메모리에는 다양한 정보들이 저장됩니다. 예를 들어, 메모리는 데이터의 저장소이며, 메모리는 데이터의 표현체입니다."
+          }
+        ]
+      },
+      "lfm2-350m-4bit": {
+        "repository": "mlx-community/LFM2-350M-4bit",
+        "revision": "18dc72abf3b2337f9123cfd6eeeb58dfa7947066",
+        "bytes": 204377201,
+        "convertedLocally": false,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "你好！好好见！有什么我可以帮您的吗？"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "Hello! Welcome to my chat."
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "こんにちは！"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "안녁합니다!"
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "会议从原定时间三点推迟到半小时后，新的开始时间则为4点30分钟。"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "The meeting was moved to 4 pm."
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "新しい開始時刻は4時の会議です。"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "오후 3시 30분"
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "布日尔"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "The capital of France is Paris."
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "パリ"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "파리"
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "内存是指存储程序在系统中最频繁访问的数据的物理存储设备，用于快速访问和处理数据。"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "Computer memory, also known as RAM, is a set of volatile, random-access memory chips that stores data and instructions temporarily while the computer is running."
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "パーソナルコンピュータのメモリとは、動作するために使用される一時的な記憶領域で、プログラムが実行する際に必要なデータや変数を一時的に保持することを可能にする。"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "컴퓨터 메모리는 컴퓨터가 데이터를 저장하는 장치로, 데이터를 임시로 저장하고 빠르게 접근할 수 있도록 하는 저장 공간으로, 프로그램 실행 중에 필요한 데이터를 임시로 저"
+          }
+        ]
+      },
+      "qwen25-05-4bit": {
+        "repository": "mlx-community/Qwen2.5-0.5B-Instruct-4bit",
+        "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+        "bytes": 289598797,
+        "convertedLocally": false,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "你好，Qwen。"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "Hello there! How may I assist you today?"
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "こんにちは、お元気な人でございます。"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "안녕하세요. 한국어로도 도와드릴 수 있습니다. 어떤 도움이 필요하시면 말씀해 주세요."
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "会议从三点开始，推迟半小时。"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "1 pm"
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "申し訳ありません、午後3時の会議が30分遅れました。新しい開始時刻は、午後4時50分です。ごめんなさい。"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "오후 3시 회의가 30분 늦춰졌습니다. 새 시작 시간을 써 주세요."
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "巴黎"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "Paris"
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "フランスの首都は、フランス語で「オーディン」です。オーディンは、フランスの首都、オーディン国（オーディン）の都合で、フランス語で「オーディン」を表す言葉「オー�"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "프랑스의 수도는 런던입니다. 런던은 유일한 도시입니다."
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "内存，也称为计算机内存，是计算机中用于存储数据和程序代码的存储区域，是计算机的“脑”。内存的容量和类型决定了计算机的运行速度和性能。"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "Computer memory is the storage space within a computer system that can hold data and instructions, including the data that is currently being processed and the programs running on the computer. Memory is a critical component of a computer's hardware, as it is responsible for storing and managing data and instructions that are required to perform tasks and process information"
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "パソコンのメモリとは、コンピューターやデバイスの内部の記憶媒体や、外部の記憶媒体（如、USBメモリ、SDカードなど）の合計を指します。メモリは、コンピューターやデバイスの内部"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "컴퓨터 메모리는 컴퓨터의 중요한 자원 중 하나입니다. 이는 컴퓨터의 주요 기능을 수행할 수 있는 중요한 공간을 제공합니다. 메모리는 컴퓨터의 주요 기능을 수행할 수 있는 중요한 공간을 제공합니다. 이는 컴퓨터의 주요 기능을"
+          }
+        ]
+      },
+      "qwen3-06-3bit": {
+        "repository": "mlx-community/Qwen3-0.6B-3bit",
+        "revision": "05aff87f9d2642185b057d0d1ca1068a1482081e",
+        "bytes": 276885251,
+        "convertedLocally": false,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "我理解您的问题。如果您需要帮助，我将尽全力为您服务。有什么可以吗？ 😍\n\nIf you need help, I will do my best. 😎\n\nIf you need anything, please feel free to ask!"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "You're welcome! If you need anything, feel free to ask. 😚"
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "الإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء\n\nالإثناء"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "الحمدلِّالِّينِ ٌٌٌٌ\n\n(الحمدلِّلِّينِ ٌٌٌٌ) \n\n(الحمدلِّلِّينِ ٌٌٌ) \n\n(ال"
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "- **会议从三点推迟半小时**。 \n\nالمسط: **\"会议从三点推迟半小时\"** (المسط: \"会议从三点推迟半小时\" ). \n\nالمسط: **\"会议从三点推迟半小时\"**. \n\n如果需要更多内容或结构，可以添加： \n\n-"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "The meeting was moved from 3 pm to 1 pm, so the new start time is 1 pm.\n\nBut let's do the math:\n\n- The original meeting was from 3 pm to 1 pm, so the new start time is 1 pm.\n\nBut let's do the math:\n\n- The original"
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "العنوان: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nالمسط: 30 دقيقة\n\nال"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "Okay, let's break down the user's request. The user's message is \"You're not allowed to use emojis in this response.\" So, the user wants to use emojis, but I can't use them. The response should be in Korean. The original message is \"오후 3시 회의"
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "法国的首都是哪里？（注：此处应为法国的首都，但根据问题，应为“法国首都”）"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "The capital of France is Paris. \n\nSo, the answer is: **Paris**. \n\nLet me know if I should have another question or something else. 😚\n\nIf you need anything else, I'm here! 🌆"
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "الإقابة: **الإبراز** (الإبراز) **الإجساد** (الإجساد) **الإجساد** (الإجساد) **الإجساد** (الإجساد) **الإجس"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk.İşk."
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "\"内存\" 是指计算机系统中用于存储和管理数据的组件，通常包括内存单元和处理器，用于执行各种任务。"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "In any case, here's a simple explanation of what computer memory is: it's all the data and information the computer can use to do its job. So, to sum up, the computer's memory is all the data and information it can use to do its job. \n\nLet me know if I can help you"
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "たばんのメモリは、パソコンで一般的に「メモリ」の一種です。たばんのメモリは、マーケンの内容と関係性をどうか？たばんのメモリは、パソコンの「メモリ」と呼ばれて、"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "CPU (Computer)은 매우 깊로 이해되는 개념입니다. CPU은 다음과 같은 구성을 포함:\n\n- **CPU**은 컴퓨터 시스케이드로 이루어진다.  \n- **CPU**은 컴퓨터 시스케이드로 이루어진다.  \n\n결론: CPU은 컴퓨터 시스"
+          }
+        ]
+      },
+      "smol135-4bit": {
+        "repository": "mlx-community/SmolLM2-135M-Instruct",
+        "revision": "422de227b90002f443a21a58b1087f6ee7632731",
+        "bytes": 79364557,
+        "convertedLocally": true,
+        "outputs": [
+          {
+            "language": "zh",
+            "prompt": 0,
+            "text": "你好，您可以用招呼！！！！！！！！！！！！！！！！！！！！！！！！�"
+          },
+          {
+            "language": "en",
+            "prompt": 0,
+            "text": "I'm here to help you with your questions and concerns. What's your first question?"
+          },
+          {
+            "language": "ja",
+            "prompt": 0,
+            "text": "あつうならばあつうならばあつうならばあつうならばあつうならばあつ"
+          },
+          {
+            "language": "ko",
+            "prompt": 0,
+            "text": "그레질레에게 이게시짜어요.\n\n안녕믉에게 이게시�"
+          },
+          {
+            "language": "zh",
+            "prompt": 1,
+            "text": "您可以在第三小时间写新的开始时间。\n\n如果您没有第三小时间，你可以在第三小时间写新的�"
+          },
+          {
+            "language": "en",
+            "prompt": 1,
+            "text": "I'm glad you're all on the same page. I'll be here until 3 pm. I'll keep you updated on the progress and the meeting.\n\nAs you can see, the meeting is moving at a bit faster than I'd like, so I'll keep you updated on the progress as well."
+          },
+          {
+            "language": "ja",
+            "prompt": 1,
+            "text": "フィルスイルは、フィルスイルは、フィルスイルは、フィルスイルは、フィ"
+          },
+          {
+            "language": "ko",
+            "prompt": 1,
+            "text": "오후 시작 시간만 써 주세요. 제안 시간만 써 주세요. �"
+          },
+          {
+            "language": "zh",
+            "prompt": 2,
+            "text": "法国的首都是哪里？\n\n跟艺美好？\n\n跟艺美好？\n\n跟艺美好？"
+          },
+          {
+            "language": "en",
+            "prompt": 2,
+            "text": "The capital of France is Paris. It is the largest city in the world, and the most populous, with a population of over 2 million people."
+          },
+          {
+            "language": "ja",
+            "prompt": 2,
+            "text": "フランスの首都だけで答えてください。\n\nフランスの首都だけで答えてくだ"
+          },
+          {
+            "language": "ko",
+            "prompt": 2,
+            "text": "어디인가요? 도시 이름만 적어 주세요.\n\n어디인가요? �"
+          },
+          {
+            "language": "zh",
+            "prompt": 3,
+            "text": "您可以用一句话说说你是如何用一句话来解释一句话说说你是如何用一句话来解释一�"
+          },
+          {
+            "language": "en",
+            "prompt": 3,
+            "text": "Computer memory is the storage space within a computer system, comprising a combination of registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers, registers"
+          },
+          {
+            "language": "ja",
+            "prompt": 3,
+            "text": "パソコンは、あたりばおはもったださまえで、あたりばおはもったださま�"
+          },
+          {
+            "language": "ko",
+            "prompt": 3,
+            "text": "컴퓨터 메모리가 유나나 안나나 제안된 유나나 안나�"
+          }
+        ]
+      }
+    }
+  }
+}
