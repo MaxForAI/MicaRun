@@ -35,6 +35,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("engine",type=Path)
     parser.add_argument("pack",type=Path)
+    parser.add_argument("--resume-engine",type=Path,help="Load the interrupted render in another version")
     parser.add_argument("--output",type=Path)
     parser.add_argument("--profile",default="quick",choices=PROFILES)
     args=parser.parse_args()
@@ -43,8 +44,8 @@ def main():
     config=dict(prompt=COAST,seed=42,profile=args.profile,model=MODEL)
     width,height,n,*_=PROFILES[args.profile]
 
-    def start():
-        return closing(Bridge(engine/"python/bin/python3.13",engine,home))
+    def start(root):
+        return closing(Bridge(root/"python/bin/python3.13",root,home))
 
     def complete(b,name):
         done=b.wait(lambda e:e["event"]=="done" and e.get("id")==name,timeout=360)
@@ -63,7 +64,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="MicaRun motion restart ") as folder:
         home=Path(folder)
         clone_pack(args.pack,home)
-        with start() as b:
+        with start(engine) as b:
             assert MODEL in b.state()["installed"]
             b.send("setPrecision",model=MODEL,mode="6")
             b.wait(lambda e:e["event"]=="precisionSaved")
@@ -77,7 +78,7 @@ def main():
             assert not b.state()["workers"]
             report.update(yieldMs=round(1000*(time.monotonic()-tick)),cursor=hold["cursor"])
             print("Worker exited",report,flush=True)
-        with start() as b:
+        with start(args.resume_engine.resolve() if args.resume_engine else engine) as b:
             items=b.wait(lambda e:e["event"]=="recovery")["items"]
             assert len(items)==1 and items[0]["cursor"]==report["cursor"] and 2<=report["cursor"]<4
             assert not b.state()["workers"]

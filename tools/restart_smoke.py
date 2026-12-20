@@ -58,6 +58,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("engine",type=Path)
     parser.add_argument("whisper",type=Path)
+    parser.add_argument("--resume-engine",type=Path,help="Resume saved tasks in another app version")
     parser.add_argument("--movie",type=Path)
     parser.add_argument("--chat-model",type=Path)
     parser.add_argument("--parts",default="chat,tts,asr,video,quantize,whisper,encode")
@@ -66,8 +67,10 @@ def main():
     include=set(args.parts.split(","))
     report={}
 
-    def start():
-        return closing(Bridge(root/"python/bin/python3.13",root,home))
+    destination=args.resume_engine.resolve() if args.resume_engine else root
+
+    def start(engine=root):
+        return closing(Bridge(engine/"python/bin/python3.13",engine,home))
 
     def resume(b,kind):
         items=b.wait(lambda e:e["event"]=="recovery")["items"]
@@ -105,7 +108,7 @@ def main():
                     assert e["event"]=="delta",e["tokens"]
             task,_=saved()
             assert task["cursor"]==len(task["prefix"]) and task["cursor"]>=50
-            with start() as b:
+            with start(destination) as b:
                 ev=resume(b,"chat")
                 done=b.done("long")
                 parts=ev["text"]+"".join(e["text"] for e in b.events if e["event"]=="delta")
@@ -135,7 +138,7 @@ def main():
             # Simulate one corrupted block marker without touching the source.
             with log.open("rb+") as file:
                 file.write(bytes(32))
-            with start() as b:
+            with start(destination) as b:
                 ev=resume(b,"quantize")
                 data=b.done("pack")
                 assert data["reusedBytes"]>0 and data["repairedBlocks"]==1,data
@@ -157,7 +160,7 @@ def main():
                 b.wait(lambda e:e.get("id")=="read" and e.get("committed"))
             task,path=saved()
             first=(path/"0.pcm").read_bytes()
-            with start() as b:
+            with start(destination) as b:
                 ev=resume(b,"tts")
                 done=b.done("read")
                 assert 0<ev["cursor"]<done["segmentsCount"]
@@ -181,7 +184,7 @@ def main():
             state,_=saved()
             prev=state["progress"]["segments"]
             assert prev and state["cursor"]>=19000
-            with start() as b:
+            with start(destination) as b:
                 ev=resume(b,"asr")
                 output=b.done("captions")
                 rows=output["segments"]
@@ -216,7 +219,7 @@ def main():
                 with start() as b:
                     b.submit(key,"quantize",model="whisper-base",bits=bits)
                     b.wait(lambda e:e.get("id")==key and e.get("committed") and e.get("percent",0)>=22)
-                with start() as b:
+                with start(destination) as b:
                     ev=resume(b,"quantize")
                     pack=b.done(key)
                     output=home/"support/precisions"/f"whisper-base-q{bits}"/src.name
@@ -234,7 +237,7 @@ def main():
             print("whisper",report["whisper"],flush=True)
         if "encode" in include:
             model,w,h,n=simulate_decoded_movie(root,home)
-            with start() as b:
+            with start(destination) as b:
                 assert model not in b.state()["installed"]
                 assert resume(b,"generate")["cursor"]==5
                 output=b.done("encode")
@@ -253,7 +256,7 @@ def main():
                 b.submit("clip","video",path=str(args.movie.resolve()),model="apple-vision-v2",step=1,audio=False)
                 b.wait(lambda e:e["event"]=="frame")
             state,_=saved()
-            with start() as b:
+            with start(destination) as b:
                 ev=resume(b,"video")
                 done=b.done("clip")
                 frames=[e for e in b.events if e["event"]=="frame"]
