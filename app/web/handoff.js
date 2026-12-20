@@ -31,6 +31,7 @@ function timeline(filter="all"){
 }
 let transferDraft=null;
 function handoff(text,to,source,options={}){
+  if(options.dictate&&deferSpeech(()=>handoff(text,to,source,options)))return;
   const speechPage=to==="tts",thread=options.thread||chat;
   const draft=speechPage?speech.text:thread.draft;
   const prefix=options.prefix||"",limit=(speechPage?5000:3200)-prefix.length;
@@ -42,7 +43,11 @@ function handoff(text,to,source,options={}){
     const dest=options.newChat?chat:thread;
     dest.draft+=prefix+text;
     if(!options.dictate)go("chat");
-    if(route==="chat"&&chat===dest){setDraft(dest.draft);$("input").focus();}
+    if(route==="chat"&&chat===dest){
+      setDraft(dest.draft);
+      if(!options.dictate||document.activeElement===$("input"))$("input").focus();
+    }
+    if(options.dictate)recent();
     return;
   }
   transferDraft={to,thread,model,prefix,source,draft,limit,key:"all", index:0};

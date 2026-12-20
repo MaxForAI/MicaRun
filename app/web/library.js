@@ -84,7 +84,7 @@ function planPicker(m,dialog=false){
     ${info.damaged.includes(v)?"disabled":""}>${esc(modeTitle(m,v).replace("生成…","量化"))}</option>`);
   const attrs=dialog?'id="installMode"':`id="plan-${m.id}" data-plan="${m.id}"`;
   return `<span class="precisionPicker"><select ${attrs} aria-label="安装 ${esc(m.title)} 的推理精度"
-    ${fixedModel(m)||!info.choices.length||storeState.transfer?.name===m.id?"disabled":""}>${choices.join("")}</select>${icon("chevrons",14)}</span>`;
+    ${fixedModel(m)||!info.choices.length||storeState.transfer?.name===m.id?"disabled":""}>${choices.join("")}</select></span>`;
 }
 function modeTitle(m,mode){
   const info=packInfo(m.id);
@@ -108,7 +108,7 @@ function precisionPicker(m,locked=false){
     ${info.damaged.includes(v)||state.paused&&info.estimates[v]&&!info.versions[v]?"disabled":""}>${esc(modeTitle(m,v))}</option>`);
   return `<div class="precisionPicker"><select aria-label="${esc(m.title)} 源 ${esc(m.bits)} 位推理精度"
       id="precision-${m.id}" data-precision="${m.id}" ${locked||!info.choices.length?"disabled":""}>${choices.join("")}</select>
-      ${icon("chevrons",14)}</div>`;
+      </div>`;
 }
 function actualPrecision(m){
   const job=state.tasks.find(j=>j.kind===m.kind&&j.running&&j.model===m.id);
@@ -244,8 +244,16 @@ function changeMode(m,select){
 function modal(content){
   const dialog=$("dialog");
   dialog.innerHTML=content;
+  const heading=dialog.querySelector("h3,h2");
+  if(heading){
+    if(!heading.id)heading.id="dialogTitle";
+    dialog.setAttribute("aria-labelledby",heading.id);
+  }else dialog.removeAttribute("aria-labelledby");
   if(!dialog.open)dialog.showModal();
-  dialog.querySelector("button")?.focus({preventScroll:true});
+  dialog.scrollTop=0;
+  // Keep the safe action focused. A hidden file link inside <details>
+  // must never receive focus ahead of the cancel button.
+  (dialog.querySelector('[data-action="close"]')||dialog.querySelector("button:enabled"))?.focus({preventScroll:true});
 }
 function dialogEnd(confirm,close="取消"){
   return `<div class="row dialogEnd"><div class="spacer"></div>${button("close",close)}${confirm}</div>`;

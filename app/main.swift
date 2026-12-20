@@ -1,17 +1,10 @@
 import AppKit
 import WebKit
 
-final class DragStrip: NSView {
-    override var mouseDownCanMoveWindow: Bool { true }
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { window?.performZoom(nil) }
-        else { window?.performDrag(with: event) }
-    }
-}
-
-final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSMenuItemValidation {
     private var window: NSWindow!
     private var web: WKWebView!
+    let chrome = WindowChrome()
     private let bridge = Bridge()
     #if UI_CHECKS
     private let updates = AppUpdates(defaults:UserDefaults(suiteName:"app.micarun.uitest.updates")!, fetch:{
@@ -88,33 +81,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         web.allowsMagnification = false
-        web.autoresizingMask = [.width, .height]
+        chrome.deliver = { [weak self] in self?.deliver($0) }
         let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width:1240,height:860)
         let start = NSRect(x:0, y:0, width:min(1160, visible.width-36), height:min(770,visible.height-32))
         window = NSWindow(contentRect:start, styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],
                           backing:.buffered, defer:false)
-        window.title = "MicaRun"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = .windowBackgroundColor
-        window.minSize = NSSize(width:900, height:600)
-        window.isReleasedWhenClosed = false
-        let host = NSView(frame: NSRect(origin:.zero,size:start.size))
-        web.frame = host.bounds
-        host.addSubview(web)
-        window.contentView = host
-        let strip = DragStrip(frame:NSRect(x:0,y:start.height-31,width:start.width,height:31))
-        strip.autoresizingMask = [.width,.minYMargin]
-        host.addSubview(strip)
-        window.center()
+        chrome.attach(window:window,editor:web)
         #if UI_CHECKS
         if let dir = ProcessInfo.processInfo.environment["MICARUN_UI_CHECK"] {
             check = UICheck(view:web, output:URL(fileURLWithPath:dir))
         }
-        // Long neural speech checks run muted and should not take focus
-        // from a real desktop session.
-        if check != nil && (ProcessInfo.processInfo.environment["MICARUN_TEST_STREAM"] == "1" ||
-                            ProcessInfo.processInfo.environment["MICARUN_TEST_INPUT"] == "1") {
+        // Keep long checks behind other windows. Input tests address the
+        // QA web view directly and never send keyboard events to the desktop.
+        let tests=["MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
             window.makeKeyAndOrderFront(nil)
@@ -180,6 +160,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
               let op = msg["op"] as? String else { return }
         let id = msg["id"] as? String ?? ""
         switch op {
+        case "window": chrome.update(msg)
         case "checkUpdate": updates.check()
         case "setAutomaticUpdates":
             if let value = msg["enabled"] as? Bool { updates.setAutomatic(value) }
@@ -339,7 +320,28 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         try? FileManager.default.removeItem(at:cache)
     }
 
+    func validateMenuItem(_ item:NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(selectSection(_:)):
+            if let key=item.representedObject as? String {
+                let selected=chrome.sidebar.selection
+                let inChat=key=="chat" && chrome.sidebar.threads.contains(where:{ $0.id==selected })
+                item.state = selected==key || inChat ? .on : .off
+            }
+        case #selector(findInPage):
+            item.title = chrome.sidebar.selection=="video" ? "查找视频结果或模型…" : "查找模型…"
+        case #selector(newChat), #selector(preferences), #selector(checkUpdates):
+            break
+        default: return true
+        }
+        return booted && !closing && !chrome.sidebar.locked
+    }
+
     @objc func newChat() { deliver(["event":"newChat"]) }
+    @objc func selectSection(_ item: NSMenuItem) {
+        if let id=item.representedObject as? String { chrome.sidebar.select(id) }
+    }
+    @objc func findInPage() { deliver(["event":"find"]) }
     @objc func preferences() { deliver(["event":"settings"]) }
     @objc func checkUpdates() {
         window.makeKeyAndOrderFront(nil)
@@ -371,6 +373,21 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                                     ("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        edit.addItem(withTitle:"查找模型…", action:#selector(findInPage), keyEquivalent:"f").target = self
+        let view = submenu("显示")
+        let sidebar = view.addItem(withTitle:"切换侧栏", action:#selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent:"s")
+        sidebar.keyEquivalentModifierMask = [.command,.control]
+        sidebar.target = chrome.split
+        view.addItem(.separator())
+        for (i,page) in SidebarState.pages.enumerated() {
+            let item=view.addItem(withTitle:page.title,action:#selector(selectSection(_:)),keyEquivalent:String(i+1))
+            item.representedObject=page.id
+            item.target=self
+        }
+        view.addItem(.separator())
+        let fullscreen=view.addItem(withTitle:"进入全屏幕",action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
+        fullscreen.keyEquivalentModifierMask = [.command,.control]
         let win = submenu("窗口")
         win.addItem(withTitle:"最小化", action:#selector(NSWindow.performMiniaturize(_:)), keyEquivalent:"m")
         win.addItem(withTitle:"缩放", action:#selector(NSWindow.performZoom(_:)), keyEquivalent:"")

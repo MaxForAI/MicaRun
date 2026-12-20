@@ -35,7 +35,7 @@ function movieNote(){
 function videoView(){
   const v=film,t=v.task,busy=movieBusy(),info=t?.info;
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
-  const header=detailBar("视频分析","按时间采样画面，提取文字和分类标签。可同时把视频中的声音转成字幕。");
+  const header=detailBar("提取画面与字幕","按时间采样画面，提取文字和分类标签。可同时把视频中的声音转成字幕。");
   const selectors=`<section class="box controls modelPanel">${modelField("video",busy)}
     ${modelField("videoAsr",busy||!v.audio)}${v.audio?modelInstall("videoAsr"):""}</section>`;
   const mark='<div class="audioicon">'+icon("video",32)+'</div>';
@@ -82,11 +82,12 @@ function videoView(){
 function movieStats(){
   if(route!=="video"||!$("movieStatus"))return;
   const t=film.task,n=t.frames.length;
-  $("movieStatus").textContent=movieNote();
+  setText($("movieStatus"),movieNote());
   $("movieTrack").hidden=!running(t);
   $("movieProgress").style.width=(t.info?100*n/t.info.total:0)+"%";
-  $("frameTab").textContent="画面 "+n;
-  $("movieReport").disabled=$("movieChat").disabled=!n;
+  setText($("frameTab"),"画面 "+n);
+  setDisabled($("movieReport"),!n);
+  setDisabled($("movieChat"),!n);
 }
 function matchesMovie(s){
   return s.toLowerCase().includes(film.query.trim().toLowerCase());

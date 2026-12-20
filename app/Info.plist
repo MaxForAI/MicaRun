@@ -9,8 +9,8 @@
   <key>CFBundleIconFile</key><string>MicaRun.icns</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.12.0</string>
-  <key>CFBundleVersion</key><string>1200</string>
+  <key>CFBundleShortVersionString</key><string>0.12.1</string>
+  <key>CFBundleVersion</key><string>1201</string>
   <key>SUFeedURL</key><string>https://github.com/MaxForAI/MicaRun/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>9IZX58M/zaHgyh3dunC+0v0FPuODHEppHlBLQv9Vl+c=</string>
   <key>SURequireSignedFeed</key><true/>

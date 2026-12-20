@@ -36,14 +36,34 @@ document.addEventListener("keyup",()=>{justCommitted=null;},true);
 // On older WebKit without :open, hold it until selection, blur or dismissal.
 const canSeeMenu=CSS.supports("selector(select:open)");
 let pagePending=false, repaintTimer=0, legacyMenu=null;
+const pendingSpeech=[];
+// A transcript may arrive several seconds after recording ends. Never
+// steal focus from a marked word, a tracking popup, or a confirmation.
+function deferSpeech(apply){
+  if(!composing?.isConnected&&!menuOpen()&&!document.getElementById("dialog").open)return false;
+  pendingSpeech.push(apply);
+  scheduleRefresh();
+  return true;
+}
+document.getElementById("dialog").addEventListener("close",()=>scheduleRefresh());
 function clearRefresh(){
   clearTimeout(repaintTimer);
   repaintTimer=0;pagePending=false;legacyMenu=null;
+  if(pendingSpeech.length)scheduleRefresh();
 }
 function scheduleRefresh(delay=0){
-  if(pagePending&&!repaintTimer)repaintTimer=setTimeout(()=>{
+  if((pagePending||pendingSpeech.length)&&!repaintTimer)repaintTimer=setTimeout(()=>{
     repaintTimer=0;
+    if(composing?.isConnected)return;
+    if(menuOpen()){
+      if(canSeeMenu)scheduleRefresh(100);
+      return;
+    }
     if(pagePending)refreshPage();
+    if(pendingSpeech.length&&!$("dialog").open){
+      pendingSpeech.shift()();
+      if(pendingSpeech.length)scheduleRefresh();
+    }
   },delay);
 }
 function menuOpen(){
@@ -66,7 +86,7 @@ document.addEventListener("blur",e=>{
 function refreshPage(){
   if(composing?.isConnected||menuOpen()){
     pagePending=true;
-    if(!composing&&canSeeMenu)scheduleRefresh(100);
+    if(!composing?.isConnected&&canSeeMenu)scheduleRefresh(100);
     return;
   }
   clearRefresh();
@@ -78,15 +98,16 @@ function refreshPage(){
   const el=document.activeElement;
   const restore=el.id&&$("page").contains(el)&&el.matches("input,textarea,select");
   const caret=restore&&el.selectionStart!=null?[el.selectionStart,el.selectionEnd,el.selectionDirection]:null;
-  const scroll=$("page").querySelector(".scroll")?.scrollTop;
+  const top=el.scrollTop,scroll=$("page").querySelector(".scroll")?.scrollTop;
   views[route]();
   if(restore&&!el.isConnected&&$(el.id)){
     const next=$(el.id);
     next.focus({preventScroll:true});
     if(caret)next.setSelectionRange(...caret);
-    next.scrollTop=el.scrollTop;
-    if(scroll)$("page").querySelector(".scroll").scrollTop=scroll;
+    next.scrollTop=top;
   }
+  const scroller=$("page").querySelector(".scroll");
+  if(scroll&&scroller)scroller.scrollTop=scroll;
 }
 function setDisabled(el,value){
   if(el.disabled!==!!value)el.disabled=!!value;

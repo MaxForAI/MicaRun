@@ -52,11 +52,11 @@ function syncMotion(){
   const busy=!!running(t);
   for(const id of ["generateModel","motionSeed","motionFormat","motionText"])setDisabled($(id),busy);
   setDisabled($("motionAdaptive"),busy||(packInfo(motionModel).mode||"auto")!=="auto");
-  document.querySelectorAll('[data-action="scene"]').forEach(b=>b.disabled=busy);
-  $("motionCount").textContent=motion.prompt.length+" / 1200";
+  document.querySelectorAll('[data-action="scene"]').forEach(b=>setDisabled(b,busy));
+  setText($("motionCount"),motion.prompt.length+" / 1200");
   if(!has && m){
-    $("motionAction").innerHTML='<div class="box controls">'+modelRow(m)+'</div>'+
-      '<p class="description">模型包共 '+mb(m.bytes)+'，自动复用已校验的编码器和解码器。安装后可离线运行。</p>';
+    setMarkup($("motionAction"),'<div class="box controls">'+modelRow(m)+'</div>'+
+      '<p class="description">模型包共 '+mb(m.bytes)+'，自动复用已校验的编码器和解码器。安装后可离线运行。</p>');
     refreshProgress();return;
   }
   const row=state.tasks.find(r=>r.id===t?.id);
@@ -68,7 +68,8 @@ function syncMotion(){
   const action=busy?button("cancel","停止生成","stop","control danger",`data-id="${t.id}"`):
     button("makeMovie","生成短片","generate","primary",!has||!ready||state.paused||!motionParams()?"disabled":"");
   const progress=busy?`<div class="track"><i style="width:${Math.max(1,t.fraction*100)}%"></i></div>`:"";
-  $("motionAction").innerHTML=`<div class="row"><div class="motionStatus">${esc(detail)}${progress}</div><span class="spacer"></span>${action}</div>`;
+  setMarkup($("motionAction"),`<div class="row"><div class="motionStatus" role="status"></div><span class="spacer"></span>${action}</div>`);
+  setMarkup($("motionAction").querySelector(".motionStatus"),esc(detail)+progress);
 }
 function showClip(){
   const t=motion.clips[motion.selected];

@@ -1,5 +1,5 @@
 .movie-empty{padding:47px 15px 40px}
-.moviefile{padding:18px 21px}
+.moviefile{padding:16px var(--inset)}
 .moviefile .audioicon{width:46px;height:46px;border-radius:13px;margin:0}
 .moviefile .audioicon svg{width:26px}
 .filemeta{flex:1;min-width:0}
@@ -11,11 +11,8 @@
 .movieStatus .track[hidden]{display:none}
 .movieTools{gap:5px;margin-top:6px}
 .movieTools .flat{padding:0 10px}
-.segments{display:flex;gap:4px;border-radius:10px;padding:3px;background:var(--control);border:1px solid var(--edge)}
-.segments .flat{min-height:27px;border-radius:7px}
-.segments .selected{background:var(--paper);color:var(--accent);box-shadow:0 1px 5px var(--shadow);font-weight:600}
-#movieSearch{font:13px var(--ui);appearance:none;display:block;background:var(--control);height:35px;border-radius:10px;border:1px solid var(--edge);width:100%;margin:14px 0;padding:0 13px;-webkit-user-select:text;user-select:text;outline-color:var(--accent)}
-.movieResults{padding:0 18px}
+#movieSearch{font:13px var(--ui);appearance:none;display:block;background:var(--control);height:var(--control-h);border-radius:var(--field-radius);border:1px solid var(--edge);width:100%;margin:14px 0;padding:0 13px;-webkit-user-select:text;user-select:text;outline-color:var(--accent)}
+.movieResults{padding:0 var(--inset)}
 .movieResults .none{padding:33px 6px}
 .frame{display:flex;align-items:flex-start;gap:18px;padding:17px 0}
 .frame+.frame,.cue+.cue{border-top:1px solid var(--edge)}
@@ -30,19 +27,13 @@
 .cue{display:flex;gap:20px;align-items:baseline;padding:17px 0;line-height:1.8}
 .cue time{flex:none;font:12px "SFMono-Regular",Menlo,monospace;color:var(--accent)}
 @media(max-height:720px){
- .moviefile{padding:13px 16px}
+ .moviefile{padding:12px var(--inset)}
  .moviebar{padding-top:11px;margin-top:12px}
  .movieStatus{padding:9px 1px}
  .movieTools{margin-top:3px}
 }
-@media(max-width:940px){
+@media(max-width:730px){
  .movieTools .flat{padding:0 8px}
  .moviebar{gap:12px}
  .frame{gap:12px}
-}
-@media(max-height:640px){
- .nav{height:32px}
- .rule{margin:8px 9px}
- .smalltitle{display:none}
- .recentscroll{max-height:70px}
 }

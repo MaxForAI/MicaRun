@@ -32,7 +32,7 @@ function catalogBar(){
   const f=libraryFilters;
   const vendors=[...new Set(Object.values(providers).map(o=>o.vendor))].sort((a,b)=>a.localeCompare(b,"zh"));
   return `<div class="catalogToolbar">
-    <input type="search" id="modelQuery" maxlength="80" placeholder="搜索模型或厂商" aria-label="搜索模型或厂商" value="${esc(f.query)}">
+    <label class="searchModels">${icon("search",15)}<input type="search" id="modelQuery" maxlength="80" placeholder="搜索模型或厂商" aria-label="搜索模型或厂商" value="${esc(f.query)}"></label>
     ${opt("vendor",f.vendor,[["","所有厂商"],...vendors.map(v=>[v,v]),["Apple","Apple"],["本地导入","本地导入"]])}
     ${opt("kind",f.kind,[["","所有用途"],...Object.entries(kindTitles)])}
     ${opt("support",f.support,[["","全部状态"],["ready","本机可用"],["install","应用内安装"],["link","仅查看来源"],["import","本地导入"]])}
@@ -85,7 +85,7 @@ function libraryContent(){
 }
 function repoButton(url,title){
   if(!url?.startsWith(hf))return "";
-  return button("modelLink",esc(title),"","flat link",`data-ref="${esc(url.slice(hf.length))}"`);
+  return button("modelLink",esc(title),"","flat link",`data-ref="${esc(url.slice(hf.length))}" aria-label="在浏览器打开${esc(title)}"`);
 }
 function repoLinks(m,p=vendorInfo(m.id)){
   if(m.localOnly)return "";

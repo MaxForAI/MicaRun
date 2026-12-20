@@ -63,6 +63,19 @@ extension UICheck {
         if change.isEmpty { try await expect("picker===$('\(id)')") }
     }
 
+    // Direct delivery confines the native key press to this QA editor.
+    private func pressReturn(shift:Bool=false) throws {
+        guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
+        for kind in [NSEvent.EventType.keyDown,.keyUp] {
+            guard let event=NSEvent.keyEvent(with:kind,location:.zero,modifierFlags:shift ? [.shift] : [],
+                timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
+                characters:"\r",charactersIgnoringModifiers:"\r",isARepeat:false,keyCode:36) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            if kind == .keyDown { view.keyDown(with:event) } else { view.keyUp(with:event) }
+        }
+    }
+
     func checkInput() async throws {
         try await expect("!profile.current && voiceLoaded && profile.sample?.tps>0",tries:170)
         _=view.window?.makeFirstResponder(view)
@@ -100,13 +113,20 @@ extension UICheck {
         try await expect("editor.value==='nihao' && !chat.draft")
         client.insertText("你好",replacementRange:range)
         try await expect("editor.value==='你好' && chat.draft==='你好' && !composing && !pagePending && !$('send').disabled && !interrupted")
-        try await perform("""
+        // Read the injected change in the same turn. A real status reply can
+        // legitimately switch the test option back to Auto at any moment.
+        let precisionApplied=try await js("""
             watchSizes.disconnect();
             editor.setSelectionRange(1,1);
             const library=reordered();library[starter]={...library[starter],mode:'4'};
             mica.receive({...state,precisionLibrary:library});
+            return Array.from(initialSelect.options).some(o=>o.value===starter&&o.text.includes('4 位'));
             """)
-        try await expect("editor===$('input')&&editor.selectionStart===1&&editor.selectionEnd===1&&!interrupted&&Array.from(initialSelect.options).some(o=>o.value===starter&&o.text.includes('4 位'))",tries:2)
+        guard precisionApplied=="true" else {
+            throw NSError(domain:"Input",code:2,userInfo:[NSLocalizedDescriptionKey:"Picker missed the change to 4-bit precision"])
+        }
+        try await perform("post('status')")
+        try await expect("editor===$('input')&&editor.selectionStart===1&&editor.selectionEnd===1&&!interrupted&&initialSelect===$('model')",tries:2)
         mark("zhong")
         try await expect("composing===editor && editor.value==='你zhong好'")
         client.insertText("中",replacementRange:range)
@@ -118,10 +138,27 @@ extension UICheck {
             enter(editor);
             """)
         try await expect("shift && jobs.length===prevJobs && chat.draft==='你中好' && !interrupted")
-        try await perform("enter(editor)")
+        try await perform("editor.setSelectionRange(3,3)")
+        try pressReturn(shift:true)
+        try await expect("editor.value==='你中好\\n' && chat.draft===editor.value && jobs.length===prevJobs",tries:8)
+        try pressReturn()
         try await expect("chat.history[0]?.text==='你中好' && jobs.length===prevJobs+1 && !editor.value")
         try await expect("!activeChat()&&!$('model').disabled",tries:170)
-        try await checkMenu("model",seconds:4.1,change:"mica.receive({...state,adaptive:!state.adaptive});")
+        try await perform("editor.focus()")
+        mark("pin")
+        try await expect("editor.value==='pin' && !chat.draft")
+        try await perform("handoff('和听写内容','chat','听写内容',{thread:chat,dictate:true})")
+        try await expect("editor.value==='pin' && composing===editor && pendingSpeech.length===1 && !chat.draft")
+        client.insertText("拼音",replacementRange:range)
+        try await expect("chat.draft==='拼音和听写内容' && editor.value===chat.draft && !pendingSpeech.length && !pagePending")
+        try await perform("setDraft('第一行\\n'.repeat(20));editor.setSelectionRange(25,25);editor.scrollTop=92;window.longTop=editor.scrollTop;post('status')")
+        try await expect("editor.clientHeight===160 && editor.scrollTop===longTop && editor.selectionStart===25 && editor===document.activeElement")
+        try await snap("long-draft")
+        try await perform("setDraft('')")
+        try await expect("editor.clientHeight===54 && $('send').disabled")
+        try await checkMenu("model",seconds:4.1,change:"mica.receive({...state,adaptive:!state.adaptive});handoff('听写','chat','听写内容',{thread:chat,dictate:true})")
+        try await expect("!pendingSpeech.length && chat.draft==='听写' && editor.value==='听写'")
+
         try await perform("go('models');$('modelQuery').focus();window.searchBox=$('modelQuery')")
         mark("tongyi")
         try await expect("composing===searchBox")
@@ -141,7 +178,13 @@ extension UICheck {
         try await perform("post('status');mica.receive({...state,paused:true});mica.receive({...state,paused:false})")
         try await expect("$('script')===manuscript && composing===manuscript")
         client.insertText("再见",replacementRange:range)
-        try await expect("speech.text==='再见' && $('script').value==='再见' && !pagePending")
-        print("PASS native marked text, middle insertion, Return, draft, search and 8 pop-ups")
+        try await expect("speech.text==='再见' && $('script')===manuscript && manuscript.value==='再见' && !pagePending")
+        try await perform("""
+            manuscript.value='语音文稿。\\n'.repeat(90);manuscript.dispatchEvent(new Event('input'));
+            manuscript.setSelectionRange(82,87,'backward');manuscript.scrollTop=130;
+            window.manuscriptTop=manuscript.scrollTop;refreshPage()
+            """)
+        try await expect("$('script')===manuscript && $('script').value===speech.text && $('script').selectionStart===82 && $('script').selectionEnd===87 && $('script').selectionDirection==='backward' && $('script').scrollTop===manuscriptTop && document.activeElement===$('script')")
+        print("PASS native marked text, middle insertion, Return, dictation, drafts, search and 8 pop-ups")
     }
 }

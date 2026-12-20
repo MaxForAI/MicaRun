@@ -4,12 +4,11 @@ let updateDeferred = false;
 const installingUpdate = () => ["verifying","downloading","extracting"].includes(software.phase);
 
 function updateBadge(){
-  if (!$("settingsLink")) return;
   let tag = "";
   if (software.phase==="available") tag="有更新";
   if (installingUpdate()) tag=software.phase==="downloading"?software.progress+"%":"更新中";
   if (software.phase==="waiting") tag="待重启";
-  $("settingsLink").innerHTML=icon("settings",19)+names.settings+(tag?'<span class="updateBadge">'+tag+'</span>':"");
+  return tag;
 }
 
 function lastChecked(){
@@ -73,9 +72,9 @@ function receiveUpdate(u){
   const before=software.phase;
   software=u;
   if(!installingUpdate())updateDeferred=false;
-  if($("releaseInfo"))$("releaseInfo").innerHTML=updateDetails();
+  if($("releaseInfo"))setMarkup($("releaseInfo"),updateDetails());
   $("updateSwitch")?.setAttribute("aria-checked",String(u.automatic));
-  updateBadge();
+  syncWindow();
   if(route!=="settings"&&u.phase!==before){
     if(u.phase==="available"&&!u.message)toast("MicaRun "+u.remote+" 可用，请在设置中更新。");
     if(u.phase==="waiting")toast("更新已准备好，请在设置中重启安装。");
@@ -94,10 +93,9 @@ function beginInstall(confirmed=false){
   const hasWork=chats.some(c=>c.history.length||c.draft.trim())||recognition.file||speech.text.trim()||
     speech.task||film.file||motion.prompt.trim()||motion.clips.length||apiState.enabled;
   if(hasWork&&!confirmed){
-    $("dialog").innerHTML='<h3>保存工作后重启更新？</h3><p>已下载的模型和设置都会保留。重启会清除当前对话、文稿和临时音视频，请先保存需要的内容。'+
+    modal('<h3>保存工作后重启更新？</h3><p>已下载的模型和设置都会保留。重启会清除当前对话、文稿和临时音视频，请先保存需要的内容。'+
       (apiState.enabled?"本地 API 也会关闭。":"")+'</p><div class="row"><div class="spacer"></div>'+
-      button("close","稍后")+button("confirmUpdate","继续更新并重启","refresh","primary")+'</div>';
-    $("dialog").showModal();
+      button("close","稍后")+button("confirmUpdate","继续更新并重启","refresh","primary")+'</div>');
     return;
   }
   post("installUpdate",{version:software.remote});

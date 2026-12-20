@@ -30,29 +30,15 @@
 <script defer src="workspace.js"></script>
 <script defer src="providers.js"></script>
 <script defer src="directory.js"></script>
+<script defer src="window.js"></script>
 <script defer src="ui.js"></script>
 </head>
 <body>
-<div class="shell">
-  <aside>
-    <div class="brand"><img src="mark.svg" width="25" height="25" alt="">MicaRun</div>
-    <nav id="nav" aria-label="导航"></nav>
-    <div id="recent"></div>
-    <div class="sidefoot">
-      <button id="machine" data-route="queue"></button>
-      <button class="nav" data-route="settings" id="settingsLink"></button>
-    </div>
-  </aside>
-  <main>
-    <header>
-      <h1 id="title">本地对话</h1>
-      <div class="toolbar" id="toolbar"></div>
-    </header>
-    <div class="banner" id="banner" role="status"></div>
-    <div id="page"></div>
-  </main>
-</div>
-<div id="toast" role="status"></div>
+<main aria-label="本地对话">
+  <div class="banner" id="banner" role="status"></div>
+  <div id="page"></div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"></dialog>
 </body>
 </html>

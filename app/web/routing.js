@@ -58,8 +58,8 @@ function modelMenu(slot,{api=false,locked=false}={}){
   }).join("");
   const extra=items(false), installed=items(true);
   const auto=kind==="chat"?`<option value="auto" ${selected==="auto"?"selected":""}>自动选择</option>`:"";
-  return `<span class="switchMenu"><select id="${id}" data-slot="${slot}" aria-label="${api?"API 默认":""}${slotNames[slot]}"
-    ${locked||!ready?"disabled":""}>${auto}${installed}${extra?`<optgroup label="下载或导入">${extra}</optgroup>`:""}</select>${icon("chevrons",14)}</span>`;
+  return `<span class="switchMenu"><select id="${id}" data-slot="${slot}" title="${esc(modelName(selected))}" aria-label="${api?"API 默认":""}${slotNames[slot]}"
+    ${locked||!ready?"disabled":""}>${auto}${installed}${extra?`<optgroup label="下载或导入">${extra}</optgroup>`:""}</select></span>`;
 }
 function modelField(slot,locked=false){
   const id=current(slot);
@@ -88,7 +88,7 @@ function refreshModelControls(){
   if(route==="tts"||route==="asr"||route==="video"){
     const slot=route==="video"?"videoAsr":route;
     const m=modelBy(current(slot)), box=document.querySelector(".pendingModel");
-    if(box&&m&&!usable(m.id))box.innerHTML=modelRow(m);
+    if(box&&m&&!usable(m.id))setMarkup(box,modelRow(m));
     refreshProgress();
   }
 }

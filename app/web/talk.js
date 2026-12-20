@@ -10,7 +10,10 @@ function syncTalk(){
     setDisabled(b,!ready||state.paused||(!holding&&busy));
     b.classList.toggle("holding",holding);
     if(b.getAttribute("aria-pressed")!==String(holding))b.setAttribute("aria-pressed",String(holding));
-    setText(b,holding?"松开发送":turn||reading?"按住插话":"按住说话");
+    const action=holding?"松开发送":turn||reading?"按住插话":"按住说话";
+    setText(b,action);
+    const description=holding?action:action+"，松开发送";
+    if(b.getAttribute("aria-label")!==description)b.setAttribute("aria-label",description);
     const title="松开自动发送并朗读 · "+currentVoiceName()+" · 按 Esc 停止";
     if(b.title!==title)b.title=title;
     if(!busy&&(turn||reading)){
@@ -21,7 +24,7 @@ function syncTalk(){
   }
   if(!reading&&$("voiceHint")?.textContent.startsWith("正在试听"))$("voiceHint").textContent="选择喜欢的音色，保存后也能在对话里使用。";
   const el=document.querySelector("[data-action=tryVoice]");
-  if(el)el.innerHTML=reading?.preview?icon("stop",15)+"停止":icon("volume",15)+"试听";
+  if(el)setMarkup(el,reading?.preview?icon("stop",15)+"停止":icon("volume",15)+"试听");
 }
 function cancelTurn(){
   const old=turn;
@@ -90,6 +93,7 @@ function heard(t){
     if(t.status==="done")toast("没有听清，请重新按住说话。");
     return cancelTurn();
   }
+  if(deferSpeech(()=>heard(t)))return;
   if(chat!==ctx.thread||route!=="chat"||text.length>3200||state.paused){
     cancelTurn();
     return handoff(text,"chat","语音提问",{confirm:true});

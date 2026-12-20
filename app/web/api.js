@@ -98,9 +98,8 @@ function confirmAPI(rotate){
   const title=rotate?"更换访问密钥？":"关闭本地 API？";
   const note=rotate?"旧密钥将无法发起新请求，已在运行的任务可以完成。请为其他应用更新密钥。":
     "正在运行和排队的接口请求都会取消。再次开启会生成新密钥。";
-  $("dialog").innerHTML='<h3>'+title+'</h3><p>'+note+'</p><div class="row"><div class="spacer"></div>'+
-    button("close","取消")+button(rotate?"rotate":"disable",rotate?"更换密钥":"关闭接口","","primary")+'</div>';
-  $("dialog").showModal();
+  modal('<h3>'+title+'</h3><p>'+note+'</p><div class="row"><div class="spacer"></div>'+
+    button("close","取消")+button(rotate?"rotate":"disable",rotate?"更换密钥":"关闭接口","","destructive")+'</div>');
 }
 const apiActions={
   apiOn:()=>{

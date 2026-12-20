@@ -1,12 +1,12 @@
-.motionInput{padding:14px 19px}
+.motionInput{padding:16px var(--inset)}
 .motionHead{gap:3px}
 .motionHead small{padding-right:5px}
-.motionHead .flat{color:var(--accent);min-height:26px;padding:0 8px}
+.motionHead .flat{color:var(--accent);min-height:var(--hit);padding:0 8px}
 #motionText{font-size:15px;line-height:1.62;height:108px;margin:12px 0 8px}
 .motionOptions{border-top:1px solid var(--edge);padding-top:14px;gap:16px}
-#motionSeed{width:108px;padding:5px 8px;line-height:18px;border-radius:8px;border:1px solid var(--edge);background:var(--control);outline-color:var(--accent);user-select:text;-webkit-user-select:text}
+#motionSeed{width:108px;padding:5px 8px;line-height:18px;border-radius:var(--field-radius);border:1px solid var(--edge);background:var(--control);outline-color:var(--accent);user-select:text;-webkit-user-select:text}
 .tailSetting{font-size:12px;color:var(--sub);margin:13px 1px 0}
-#motionAction{margin:13px 0}
+#motionAction{margin:var(--gap) 0}
 .motionStatus{color:var(--sub);font-size:13px;flex:1}
 .motionStatus .track{margin:8px 0 0}
 .motionClip{display:grid;grid-template-columns:minmax(180px,1.15fr) 1fr;align-items:center;gap:23px;padding:13px}
@@ -18,15 +18,7 @@
 .motionDetails .row{margin-top:14px}
 .motionDetails strong{font-size:16px}
 p.motionNote{font-size:12px;margin-top:19px}
-@media(max-height:735px){
- aside{gap:9px;padding-top:36px}
- .brand{padding-bottom:8px}
- .nav{height:36px;margin:1px 0}
- .rule{margin:9px}
- #machine{padding:11px 12px;margin:3px auto 5px}
-}
-@media(max-height:635px){
- .nav{height:32px}
+@media(max-height:620px){
  #motionText{height:78px}
  .motionClip{grid-template-columns:.9fr 1fr;gap:15px}
  .motionDetails .row{margin-top:7px}
