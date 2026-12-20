@@ -106,6 +106,11 @@ class Notebook:
                     require(all(type(item[k]) is int and 0<=item[k]<2**40 for k in ("created","expires")))
                     require(item["audio"]=="" or item["kind"]=="meeting" and EXT.fullmatch(item["audio"])
                             and re.fullmatch("[0-9a-f]{64}",item["audioHash"]))
+                    if item["audio"] and not os.path.lexists(folder/("audio."+item["audio"])):
+                        # A shutdown between removing a copy and committing its
+                        # smaller manifest must not make the transcript unreadable.
+                        item["audio"]=""
+                        item.pop("audioHash",None)
                     require(len(self.items)<LIMIT)
                     validate_rows(item["rows"],item["kind"])
                     item["digest"]=digest(item["rows"],item["kind"])
@@ -146,10 +151,10 @@ class Notebook:
     def publish(self):
         self.emit(dict(event="notes",items=self.listing(),damaged=self.damaged))
 
-    def open(self,key,focus=None):
+    def open(self,key,focus=None,*,changed=False):
         n=self.items[key]
         safe={k:n[k] for k in ("key","title","kind","created","rows","digest","checked","saved","expires")}
-        self.emit(dict(event="noteOpened",item=dict(safe,audio=bool(n["audio"])),focus=focus))
+        self.emit(dict(event="noteOpened",item=dict(safe,audio=bool(n["audio"])),focus=focus,changed=changed))
 
     def create(self,kind,title,rows,audio=None):
         validate_rows(rows,kind)
@@ -253,16 +258,52 @@ class Notebook:
         if src:
             src.unlink(missing_ok=True)
 
+    def saved_audio(self,key):
+        item=self.items[key]
+        require(item["saved"] and item["kind"]=="meeting" and item["audio"],MISSING)
+        folder=self.root/key
+        dst=folder/("audio."+item["audio"])
+        require(self.owned(folder) and not dst.is_symlink() and dst.is_file()
+                and dst.stat().st_nlink==1 and dst.stat().st_size<=250*MIB and
+                sha256(dst)==item["audioHash"],"找不到原来的录音或文件已改变。")
+        return dst
+
+    def revise(self,key,title,days,forget_audio=False):
+        """Edit an existing local record. Renaming never extends its lifetime."""
+        item=self.items[key]
+        folder=self.root/key
+        require(item["saved"] and self.owned(folder),MISSING)
+        require(type(forget_audio) is bool and
+                (days is None or type(days) is int and days in (0,7,30)))
+        updated=dict(item,title=clean_title(title))
+        if days is not None:
+            updated["expires"]=int(time.time())+days*86400 if days else 0
+        file=folder/"note.json"
+        require(file.is_file() and not file.is_symlink() and file.stat().st_nlink==1,MISSING)
+        if forget_audio:
+            audio=self.saved_audio(key)
+            updated["audio"]=""
+            updated.pop("audioHash",None)
+            # Write and close the replacement before removing anything. Operate
+            # only on the verified, private archive copy, never the import URL.
+            with tempfile.TemporaryDirectory(dir=self.root,prefix=".revise-") as staging:
+                staged=Path(staging)/"note.json"
+                write_json(staged,updated)
+                require(self.owned(folder),MISSING)
+                audio.unlink()
+                item["audio"]=""
+                item.pop("audioHash",None)
+                staged.replace(file)
+        else:
+            write_json(file,updated)
+        self.items[key]=updated
+
     def audio(self,key,index):
         item=self.items[key]
         require(item["kind"]=="meeting" and item["audio"] and type(index) is int
                 and 0<=index<len(item["rows"]))
         if item["saved"]:
-            folder=self.root/key
-            dst=folder/("audio."+item["audio"])
-            require(self.owned(folder) and not dst.is_symlink() and dst.is_file()
-                    and dst.stat().st_nlink==1 and dst.stat().st_size<=250*MIB and
-                    sha256(dst)==item["audioHash"],"找不到原来的录音或文件已改变。")
+            dst=self.saved_audio(key)
         else:
             dst=self.playable[key]
             require(dst.parent==self.temp and not self.temp.is_symlink() and not dst.is_symlink() and dst.is_file())
@@ -341,7 +382,9 @@ class Notebook:
                 self.items[key]=updated
             elif action=="save":
                 self.save(key,msg["days"],msg.get("audio",False),msg["title"])
+            elif action=="revise":
+                self.revise(key,msg["title"],msg.get("days"),msg.get("forgetAudio",False))
             else:
                 raise RunError(BAD)
             self.publish()
-            self.open(key)
+            self.open(key,changed=True)

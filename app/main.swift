@@ -207,7 +207,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                                  send:{ [weak self] in self?.bridge.send($0) })
         case "notes":
             guard let action = msg["action"] as? String,
-                  ["find","list","chat","open","toggle","listen","delete","save","select"].contains(action)
+                  ["find","list","chat","open","toggle","listen","delete","save","revise","select"].contains(action)
                 else { return }
             bridge.send(msg)
         case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":

@@ -55,7 +55,7 @@ function noteTitle(){
     <div class="spacer"></div>${button("importNote",L("导入文档"),"plus","primary")}</div>`;
   return `<div class="row noteActions">
     ${button("notesBack",L("全部资料"),"folder","flat")}
-    <div class="spacer"></div>${n.saved?"":button("saveNote",L("保留在本机"),"","control")}
+    <div class="spacer"></div>${button("saveNote",n.saved?L("保留设置"):L("保留在本机"),"","control")}
     ${button("exportNote",L("导出 Markdown"),"download","flat")}
     ${button("deleteNote",L("移除"),"","flat danger")}</div>
     <div class="heading noteHeader"><h2>${esc(n.title)}</h2>
@@ -189,6 +189,7 @@ function receiveNotes(e){
   if(e.event==="noteOpened"){
     // A delayed save or checkbox acknowledgement should not change the active workspace.
     const existing=s.current?.key===e.item.key;
+    if(e.changed&&!existing)return;
     s.current=e.item;
     if(!existing||e.focus!=null){
       Object.assign(s,{tab:e.focus==null?"highlights":"original",page:Math.floor((e.focus||0)/notePageSize),
@@ -213,10 +214,13 @@ function noteMarkdown(n){
   return lines.join("\n");
 }
 function noteRetention(n){
-  modal(`<h3>${L("保留在本机")}</h3>
+  const options=[["7",L("7 天")],["30",L("30 天")],["0",L("直到手动移除")]];
+  if(n.saved)options.unshift(["keep",L("保持现有期限")]);
+  modal(`<h3>${n.saved?L("保留设置"):L("保留在本机")}</h3>
     <label class="noteEdit">${L("标题")}<input id="noteTitle" type="text" maxlength="120" value="${esc(n.title)}"></label>
-    <label class="noteEdit">${L("保留时间")}${opt("noteDays","30",[["7",L("7 天")],["30",L("30 天")],["0",L("直到手动移除")]])}</label>
-    ${n.audio?`<label class="noteEdit"><input id="noteAudio" type="checkbox">${L("保存录音副本，用于下次回听")}</label>`:""}
+    <label class="noteEdit">${L("保留时间")}${opt("noteDays",n.saved?"keep":"30",options)}</label>
+    ${n.saved?`<p>${esc(noteBadge(n))} · ${L("修改期限后从今天重新计算。")}</p>`:""}
+    ${n.audio?`<label class="noteEdit"><input id="noteAudio" type="checkbox" ${n.saved?"checked":""}>${L("保存录音副本，用于下次回听")}</label>`:""}
     <p>${L("只在本机保存。到期后打开应用或访问资料时清除。可以随时提前移除。")}</p>
     <div class="row dialogEnd"><div class="spacer"></div>${button("close",L("取消"))}
       ${button("commitNote",L("保存"),"","primary",`data-key="${n.key}"`)}</div>`);
@@ -261,10 +265,25 @@ const noteActions={
   saveNote:()=>noteRetention(notebook.current),
   commitNote:b=>{
     if(composing)return;
-    const title=$("noteTitle").value.trim(),days=Number($("noteDays").value),audio=!!$("noteAudio")?.checked;
+    const n=notebook.current;
+    if(!n||n.key!==b.dataset.key)return;
+    const title=$("noteTitle").value.trim(),choice=$("noteDays").value,audio=!!$("noteAudio")?.checked;
     if(!title)return $("noteTitle").focus();
-    $("dialog").close();
-    notePost("save",{key:b.dataset.key,title,days,audio});
+    const days=choice==="keep"?null:Number(choice);
+    const save=forgetAudio=>{
+      $("dialog").close();
+      if(notebook.current?.key!==n.key)return;
+      if(forgetAudio)stopNoteAudio();
+      if(n.saved)notePost("revise",{key:n.key,title,days,forgetAudio});
+      else notePost("save",{key:n.key,title,days,audio});
+    };
+    if(n.saved&&n.audio&&!audio){
+      modal(`<h3>${L("移除保存的录音副本？")}</h3><p>${esc(n.title)}</p>
+        <p>${L("保留文字、时间和待办，移除后无法回听。原始录音不受影响。")}</p>
+        <div class="row dialogEnd">${button("close",L("取消"))}<div class="spacer"></div>
+          <button type="button" class="destructive" id="confirmForgetAudio">${L("保存并移除副本")}</button></div>`);
+      $("confirmForgetAudio").onclick=()=>save(true);
+    }else save(false);
   },
   exportNote:()=>post("saveText",{text:noteMarkdown(notebook.current),format:"md"}),
   deleteNote:()=>{

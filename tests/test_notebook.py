@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import threading
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,18 @@ from micarun.passages import digest,split,rank
 
 def clip(text,at=0):
     return {"from":at,"to":at+1250,"text":text}
+
+
+class NativeBridge(unittest.TestCase):
+    def test_desktop_actions_reach_bridge_but_web_never_supplies_file_contents(self):
+        app=Path(__file__).resolve().parents[1]/"app"
+        web=(app/"web/notes.js").read_text()
+        native=(app/"main.swift").read_text().split('case "notes":',1)[1].split('bridge.send(msg)',1)[0]
+        allowed=set(re.findall(r'"([a-z]+)"',native.split(".contains(action)")[0].split('String,',1)[1]))
+        actions=set(re.findall(r'notePost\("([a-z]+)"',web))
+        self.assertIn("revise",actions)
+        self.assertEqual(allowed,actions|{"list"})
+        self.assertNotIn("document",allowed)
 
 
 class Retrieval(unittest.TestCase):
@@ -114,6 +127,50 @@ class Archive(unittest.TestCase):
             self.assertEqual(self.restore().listing(),[])
         self.assertFalse(copy.exists())
         self.assertTrue(self.source.is_file())
+
+    def test_edit_without_extension_then_keep_only_transcript(self):
+        key=self.meeting()
+        self.book.save(key,7,True,"First title")
+        expiry=self.book.items[key]["expires"]
+        copy=self.book.root/key/"audio.wav"
+        with patch("micarun.notebook.time.time",return_value=expiry-3600):
+            self.book.handle(dict(action="revise",key=key,title="Renamed"))
+            self.assertEqual(self.restore().items[key]["expires"],expiry)
+            self.assertTrue(self.events[-1]["changed"])
+            self.assertTrue(copy.is_file())
+            self.book.handle(dict(action="revise",key=key,title="Later",days=30))
+            self.assertEqual(self.restore().items[key]["expires"],expiry-3600+30*86400)
+        self.book.handle(dict(action="revise",key=key,title="Notes",days=0,forgetAudio=True))
+        saved=self.restore().items[key]
+        self.assertFalse(copy.exists())
+        self.assertEqual(self.source.read_bytes(),b"original audio")
+        self.assertNotIn("audioHash",saved)
+        self.assertEqual((saved["title"],saved["expires"],saved["audio"]),("Notes",0,""))
+        self.assertEqual(saved["rows"][1]["from"],4000)
+        self.assertEqual(saved["digest"]["actions"],[1])
+
+    def test_retention_change_refuses_unsafe_audio_and_bad_values(self):
+        key=self.meeting()
+        self.book.save(key,7,True,"Preserved")
+        for days,forget in ((False,True),(3,True),(None,"false")):
+            with self.assertRaises(RunError):
+                self.book.revise(key,"Rename",days,forget)
+        copied=self.book.root/key/"audio.wav"
+        with patch("micarun.notebook.write_json",side_effect=OSError()):
+            with self.assertRaises(OSError):
+                self.book.revise(key,"Rename",30,True)
+        self.assertTrue(copied.exists())
+        copied.write_bytes(b"unrelated")
+        with self.assertRaises(RunError):
+            self.book.revise(key,"Rename",30,True)
+        self.assertEqual(copied.read_bytes(),b"unrelated")
+        copied.unlink()
+        copied.symlink_to(self.source)
+        with self.assertRaises(RunError):
+            self.book.revise(key,"Rename",30,True)
+        self.assertEqual(self.restore().items[key]["title"],"Preserved")
+        self.assertTrue(self.source.is_file())
+        self.assertTrue(copied.is_symlink())
 
     def test_text_only_means_no_audio_after_quit(self):
         key=self.meeting()

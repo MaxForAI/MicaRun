@@ -1,4 +1,10 @@
 {
+  "保留设置": ["Retention","保存設定","보관 설정"],
+  "保持现有期限": ["Keep current expiry","現在の期限を維持","현재 기한 유지"],
+  "修改期限后从今天重新计算。": ["New periods start today.","変更後の期間は本日から数えます。","변경한 보관 기간은 오늘부터 시작됩니다."],
+  "移除保存的录音副本？": ["Remove the saved audio copy?","保存した録音のコピーを削除しますか？","저장된 녹음 사본을 삭제할까요?"],
+  "保留文字、时间和待办，移除后无法回听。原始录音不受影响。": ["The text, time references and tasks stay available. Playback will stop working here. The original file is untouched.","テキスト、時刻、タスクは残ります。ここでの再生はできなくなります。元の録音には影響しません。","텍스트, 타임스탬프와 할 일은 유지됩니다. 여기서는 다시 들을 수 없습니다. 원본 녹음은 그대로 유지됩니다."],
+  "保存并移除副本": ["Save and remove copy","保存してコピーを削除","저장하고 사본 삭제"],
   "可随时回到对话按住说话。转写会先让行，再从上一段继续。": ["Use push-to-talk in Chat at any time. Transcription will pause and resume from the last saved segment.","いつでもチャットで長押しして話せます。文字起こしは一時停止し、直前の区切りから再開します。","언제든지 대화로 돌아가 길게 눌러 말하세요. 전사가 일시 정지된 후 마지막 구간부터 이어집니다."],
   "文本向量": ["Text embeddings","テキスト埋め込み","텍스트 임베딩"],
   "与对话共用默认模型。此接口不保存会话，多轮时请回传历史和函数结果。": ["Uses the default chat model. This endpoint keeps no history. Send prior turns and function results with each follow-up.","チャットと同じ既定のモデルを使います。会話は保存されません。続けるには履歴と関数の結果を渡してください。","기본 대화 모델을 사용합니다. 대화는 저장되지 않습니다. 다음 요청에 이전 대화와 함수 결과를 포함하세요."],
