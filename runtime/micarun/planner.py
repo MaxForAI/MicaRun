@@ -144,6 +144,8 @@ class Task:
     pieces: list = field(default_factory=list)
     transitions: list = field(default_factory=list)
     first: float = 0
+    first_decode: float = 0
+    restored_tokens: int = 0
     work_started: float = 0
     checkpoint: object = None
     advancing: bool = False

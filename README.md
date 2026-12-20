@@ -2,21 +2,33 @@
 
 **一个 Apple Silicon Mac 应用，按需运行对话、语音和视频。** 安装时只带一个用于首轮对话和测速的文本模型。其余权重可以等到第一次使用时再选。支持 macOS 14 及以上。
 
-[自动精度和任务恢复实测](docs/v0.13-runtime.md) · [轻量预览版](docs/v0.13.0.md) · [本地 API](docs/api.md) · [公开版 v0.11.0 说明与项目对比](https://github.com/MaxForAI/MicaRun/blob/af7c31f3ff997185a5ba44ad8b077f598df8c3fb/README.md#项目对比)
+[0.5B–72B 模型清单与实测](docs/v0.13-models.md) · [自动精度和任务恢复实测](docs/v0.13-runtime.md) · [轻量预览版](docs/v0.13.0.md) · [本地 API](docs/api.md) · [公开版 v0.11.0 说明与项目对比](https://github.com/MaxForAI/MicaRun/blob/af7c31f3ff997185a5ba44ad8b077f598df8c3fb/README.md#项目对比)
 
 > 此分支供本地测试。MicaRun Preview 使用独立的模型目录和偏好设置，关闭应用内更新。请保留已安装的 MicaRun。公开下载页仍对应 v0.11.0。
 
 ## 先试一轮
 
-1. 打开 `dist/preview/MicaRun Preview.app`。点击「打个招呼」可以先看示例，按回车发送。无须登录或下载模型。
+1. 打开构建 1302 的 `dist/preview-1302/MicaRun Preview.app`。若另一个预览版仍在运行，请在方便时先退出它。点击「打个招呼」可以先看示例，按回车发送。无须登录或下载模型。
 2. 点击「查看本机性能」了解芯片、内存和实测速度。需要写作或推理时，到模型库看建议，确认后下载。切换模型前可以保留当前草稿。
 3. 在「设置 → 界面语言」切换简体中文、English、日本語、한국어，或跟随系统。导航、菜单和正文一起切换，草稿与对话保留原文。
+
+在输入框的「自动选择」旁看本轮模型和精度。多个模型等待调度时显示「发送时选择」，运行时显示实际模型，卸载后标明上次使用的模型。若已手动指定模型，选择器直接显示名称。
+
+![首页的自动选择和当前模型](docs/images/chat-13-auto.png)
+
+## 在模型库里选一款合适的模型
+
+构建 1302 新增 **20 家提供方的 65 款文本模型、67 个可下载版本**，从 0.5B 的问答、代码模型到 72B 的 3、4、8 位权重。按厂商、参数量和用途筛选，点模型名称查看版本、许可、API ID 和验证情况。新版本都要手动选择。安装包仍只含 270M 入门模型。
+
+- 想立即试用，选「对话 → ≤1B」，勾选「仅预算内」。中文短问答可先试 Qwen2.5 0.5B 或 Gemma 3 1B。
+- 想看更大的模型，取消「仅预算内」。下载大小按 GB，预留内存按 GiB，两项分开显示。超预算的模型依然可以查阅和下载，实际运行时由调度器再次检查。
+- [模型清单和验证记录](docs/v0.13-models.md)区分了 67 个版本的结构检查和其中 6 个版本的本机生成测试。支持范围限文本，原模型的其他输入方式和各家许可见来源页。
 
 ## 哪些功能需要下载
 
 | 任务 | 首次启动 | 可选模型与操作 |
 | --- | --- | --- |
-| 对话 | Gemma 3 270M IT，4 位 DWQ，约 190 MB。适合问候和短句 | Qwen3、Qwen3.5、DeepSeek R1 Distill、Phi 等。按厂商筛选，查看模型来源和精度 |
+| 对话 | Gemma 3 270M IT，4 位 DWQ，约 190 MB。适合问候和短句 | Qwen、DeepSeek、Gemma、Llama、Mistral、Kimi、Phi、GLM、gpt-oss 等，可选择已安装的模型或导入本机权重 |
 | 语音转写 | 先选择转写模型 | Whisper Tiny、Base、Small 或 Large v3 Turbo Q5。导入音频、录音、语音输入、导出 SRT |
 | 朗读 | 使用 Mac 已安装的系统声音，可生成 WAV | Kokoro、Qwen3-TTS、VoxCPM2 和 Fish。保存常用音色，可逐条授权给本地 API |
 | 视频分析 | Apple Vision 识别画面文字与标签 | 安装 Whisper 后可分析音轨、搜索字幕并导出报告 |
@@ -51,17 +63,19 @@ open "dist/preview/MicaRun Preview.app"
 
 ```sh
 make test
+make preview-image
 make preview-smoke
+make catalog-ui-test
 make preview-ui-test
 make recovery-ui-test
 make preview-input-test
-make preview-image
 ```
 
-`preview-image` 生成仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、故障恢复和 API 测试的方法见[实测记录](docs/v0.13.0.md#验证与复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。各预览构建共用同一个预览资料库，请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、故障恢复和 API 测试的方法见[实测记录](docs/v0.13.0.md#验证与复现)。
 
 ## 设计与版本
 
+- [v0.13.0 按厂商和规模选择模型](docs/v0.13-models.md)
 - [v0.13.0 自动校准、后台让行与重开恢复实测](docs/v0.13-runtime.md)
 - [v0.13.0 单模型预览、四语界面和构建说明](docs/v0.13.0.md)
 - [首版技术设计](docs/architecture.md)

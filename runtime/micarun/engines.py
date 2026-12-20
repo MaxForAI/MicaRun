@@ -248,6 +248,9 @@ class Chat:
                 emit("stage", label="正在恢复上下文" if rebuilding else "生成中",
                      calibration=event["report"])
             elif event["event"] == "piece":
+                if not task.first_decode:
+                    task.first_decode = time.monotonic()
+                    task.restored_tokens = len(task.prefix)
                 task.prefix.append(event["token"])
                 task.cursor = len(task.prefix)
                 if event["text"]:
@@ -281,9 +284,11 @@ class Chat:
                 self.charge = task.charge
                 self.active_bytes = event["activeBytes"]
                 event.pop("event")
-                if task.resumed:
-                    event["tps"] = round(max(0, event["tokens"]-1) / max(.001,
-                        self.last-(task.first or task.work_started)), 2)
+                if task.resumed and task.first_decode:
+                    # Tokens restored from another process were generated before
+                    # this clock started. Do not credit them to this session.
+                    emitted = event["tokens"] - task.restored_tokens
+                    event["tps"] = round(max(0, emitted-1) / max(.001, self.last-task.first_decode), 2)
                 return dict(event, text="".join(task.pieces), model=self.model, cold=cold, bits=self.bits,
                             transitions=task.transitions, resumed=task.resumed, device=self.device,
                             elapsedMs=round((self.last-task.work_started)*1000),

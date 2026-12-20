@@ -9,7 +9,7 @@ import time
 import tempfile
 
 from .capabilities import inspect
-from .catalog import Cancelled, valid
+from .catalog import Cancelled, matches, valid
 from .machine import MIB
 from .p14 import copy_sources
 from .precision import hash_file, write_json
@@ -17,7 +17,7 @@ from .precision import hash_file, write_json
 AUX = {"config.json", "generation_config.json", "model.safetensors.index.json",
        "tokenizer.json","tokenizer_config.json","tokenizer.model","special_tokens_map.json",
        "chat_template.jinja","merges.txt","vocab.json","added_tokens.json","tokenizer.model.v3",
-       "sentencepiece.bpe.model"}
+       "sentencepiece.bpe.model","tiktoken.model"}
 SHARD = re.compile(r"model(?:-[0-9]{5}-of-[0-9]{5})?\.safetensors")
 IDENT = re.compile(r"mlx-[a-f0-9]{20}")
 
@@ -141,11 +141,34 @@ def verify_backend(engines,stage,cancel):
         stop_child(proc)
 
 
+def catalog_match(folder, specs, rows, cancel):
+    """Resolve an exact pack even when its folder was renamed or contains a README.
+
+    The import pass has already hashed every supported file. Verify the Git blob
+    IDs for small non-LFS assets here. The installer still checks the staged copy.
+    Do not alias a fine-tune or a replacement template to a catalog model.
+    """
+    files = {s["name"]:s for s in specs}
+    for row in rows:
+        if not row.get("upstream") or row["kind"] != "chat":
+            continue
+        wanted = {s["name"]:s for s in row["files"]}
+        if set(files).difference(wanted, {"model.safetensors.index.json"}):
+            continue
+        if any(files.get(k, {}).get("bytes") != s["bytes"] for k,s in wanted.items()):
+            continue
+        if any("sha256" in s and files[k]["sha256"] != s["sha256"] for k,s in wanted.items()):
+            continue
+        if all(matches(folder/k, s, cancel=cancel) for k,s in wanted.items() if "gitBlob" in s):
+            return row
+
+
 def install(store,source,cancel):
     c=store.control
     home=c.bank.root.parent
     models=home/"models"
     manifests=home/"imports"
+    name=""
     try:
         if not source.is_absolute() or not source.is_dir() or source.is_symlink():
             raise ValueError()
@@ -160,6 +183,13 @@ def install(store,source,cancel):
         if total+256*MIB>shutil.disk_usage(models).free:
             raise RuntimeError("本机剩余空间不足，已保留源权重。")
         specs=[hash_file(p,cancel) for p in files]
+        with c.condition:
+            rows=list(c.engines.models.values())
+        known=catalog_match(source,specs,rows,cancel)
+        if known:
+            # Mixed and fixed formats may be valid for native inference even when
+            # no local lower-precision recipe exists.
+            return store.install_matched(known,source,cancel)
         def progress(n,total):
             with c.condition:
                 store.current.update(bytes=n,total=total)
@@ -191,8 +221,9 @@ def install(store,source,cancel):
         result,message="failed",str(error)
     except Exception:
         result,message="failed","无法导入。请选择可信的 MLX 对话模型，包含完整的半精度或仿射量化权重、分词器和对话模板。"
-    finally:
-        with c.condition:
-            store.current=None
-            c.emit(dict(store.describe(),result=result,name=locals().get("name",""),message=message))
-            c.condition.notify_all()
+    # An exact match returned through Store._download, which already emitted
+    # its own terminal event and released the transfer slot.
+    with c.condition:
+        store.current=None
+        c.emit(dict(store.describe(),result=result,name=name,message=message))
+        c.condition.notify_all()

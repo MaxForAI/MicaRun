@@ -67,6 +67,7 @@ def notices(dest, site, catalog):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
+    parser.add_argument("--snapshot", action="store_true", help="Keep the live preview intact, write a versioned build")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--preview",action="store_true",help="Separate local preview, no update feed")
     variant.add_argument("--full",action="store_true",help="Full product with one small LLM")
@@ -74,6 +75,8 @@ def main():
     parser.add_argument("--with-video", action="store_true", help="Include the verified developer video cache")
     parser.add_argument("--fetch-extras", action="store_true", help="Cache the offline text variants and stop")
     args = parser.parse_args()
+    if args.snapshot and (not args.preview or args.qa or args.fetch_extras):
+        parser.error("--snapshot requires a standalone --preview build")
     if args.with_video and not args.offline:
         parser.error("--with-video requires --offline")
     registry = read_catalog(ROOT / "resources/catalog.json")
@@ -91,7 +94,13 @@ def main():
     sparkle.prepare()
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
     if args.preview:
-        target = target / "preview" / (PREVIEW_NAME + ".app")
+        folder = "preview"
+        if args.snapshot:
+            build = plistlib.loads((ROOT/"app/Info.plist").read_bytes())["CFBundleVersion"]
+            if not build.isdecimal():
+                raise ValueError("Expected a numeric build number")
+            folder += "-" + build
+        target = target / folder / (PREVIEW_NAME + ".app")
     else:
         target = target / ("offline" if args.offline else "full" if args.full else "") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)

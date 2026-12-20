@@ -32,8 +32,6 @@ function renderProfile(){
   if(!card)return;
   const onlyStarter=chat.selected===starter||chat.selected==="auto"&&state.installed.includes(starter)&&
     (profile.first||!models.some(m=>m.id!==starter&&m.kind==="chat"&&!m.manualOnly&&usable(m.id)));
-  const hint=$("starterHint");
-  setText(hint,onlyStarter?L("内置小模型适合打招呼和测速。写作或推理时，建议换用更大的模型。"):"");
   setMarkup(card,profile.first&&chat.selected==="auto"?deviceCard(true):"");
   const tools=onlyStarter?
     button("sayHello",L("打个招呼"),"chat","prompt")+

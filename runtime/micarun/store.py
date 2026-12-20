@@ -132,6 +132,32 @@ class Store:
             c.emit(self.describe())
             self.thread.start()
 
+    def _check_install(self, model, target):
+        name = model["id"]
+        if name in self.control.installed:
+            raise RunError("此模型已经就绪。")
+        if self._busy(name):
+            raise RunError("此模型仍在使用中。")
+        if target.parent.is_symlink() or target.is_symlink() or (
+                target.exists() and not self.owned(model, target)):
+            raise RunError("目标目录有其他文件，已保留原文件。请先检查模型目录。")
+
+    def install_matched(self, model, source, cancel):
+        """Finish a folder import in the existing cancellable transfer slot."""
+        c = self.control
+        name = model["id"]
+        with c.condition:
+            if cancel.is_set() or self.closing or c.stopping or c.paused or c.suspended:
+                raise Cancelled
+            target = c.engines.paths[name]
+            try:
+                self._check_install(model, target)
+            except RunError as error:
+                raise RuntimeError(str(error)) from error
+            self.current.update(name=name,total=model["bytes"])
+            c.emit(self.describe())
+        self._download(model, target, cancel, sources={"model":str(source)})
+
     def start(self, name, sources=None, intent=None):
         model, target = self.model(name)
         if model.get("imported"):
@@ -154,13 +180,7 @@ class Store:
                 raise RunError("请先恢复接单，再安装模型。")
             if self.current:
                 raise RunError("已有下载任务，请等待完成或取消。")
-            if name in c.installed:
-                raise RunError("此模型已经就绪。")
-            if self._busy(name):
-                raise RunError("此模型仍在使用中。")
-            if target.parent.is_symlink() or target.is_symlink() or (
-                    target.exists() and not self.owned(model, target)):
-                raise RunError("目标目录有其他文件，已保留原文件。请先检查模型目录。")
+            self._check_install(model, target)
             download = Download(model, target) if sources is None and self.fetch is fetch_files else None
             cached = download.read() if download else {}
             if cached.get("key") != key(model):

@@ -28,6 +28,7 @@ import queue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from micarun.language import final_segment
+from micarun.chat_format import ChatFormat, load_chat_tokenizer
 from micarun.elastic import switch
 from micarun.calibration import configure
 
@@ -53,22 +54,23 @@ def complete(model, tokenizer, adapter, task, context):
     from mlx_lm.generate import generate_step, generation_stream, wired_limit
     from mlx_lm.sample_utils import make_sampler
 
-    prompt = list(tokenizer.apply_chat_template(
-        task["messages"], add_generation_prompt=True, tokenize=True, enable_thinking=False))
+    turn = ChatFormat(tokenizer, task["messages"])
+    prompt = turn.prompt
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
         emit("error", message=f"本轮输入约 {len(prompt)} 个 token，加上输出上限超过 {context}。请缩短内容或新建对话。")
         return
     sampler = make_sampler(temp=task["temperature"], top_p=0.9)
     started = time.monotonic()
-    first = None
+    first = decoded = None
     mx.reset_peak_memory()
     committed = list(task.get("prefix", ()))
     start_count = len(committed)
     detok = tokenizer.detokenizer
     for token in committed:
-        detok.add_token(token)
-        _ = detok.last_segment
+        if turn.include(token):
+            detok.add_token(token)
+            _ = detok.last_segment
 
     def target():
         rid, level, _ = instruction
@@ -95,12 +97,17 @@ def complete(model, tokenizer, adapter, task, context):
                                    prefill_step_size=256)
             try:
                 for token, _logprobs in stream:
-                    if token in tokenizer.eos_token_ids:
+                    if token in turn.stop:
                         stopped = True
                         break
+                    # Decode rate includes all sampled tokens, even non-visible
+                    # channels. First visible text is timed independently.
+                    decoded = decoded or time.monotonic()
                     committed.append(token)
-                    detok.add_token(token)
-                    segment = detok.last_segment
+                    segment = ""
+                    if turn.include(token):
+                        detok.add_token(token)
+                        segment = detok.last_segment
                     if segment:
                         first = first or time.monotonic()
                     emit("piece", token=token, text=segment)
@@ -119,10 +126,13 @@ def complete(model, tokenizer, adapter, task, context):
         # Keep just the model and discard this request's generator and KV.
         emit("yielded", id=task["id"], cursor=len(committed))
         return
+    if not turn.visible:
+        emit("error", message="模型在输出上限内没有生成最终答复。请提高输出上限或简化问题。")
+        return
     detok.finalize()
     elapsed = time.monotonic() - started
     count = len(committed) + int(stopped)
-    duration = time.monotonic() - first if first else elapsed
+    duration = time.monotonic() - decoded if decoded else elapsed
     emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
          finish="stop" if stopped else "length", seconds=round(elapsed, 3),
@@ -133,7 +143,7 @@ def complete(model, tokenizer, adapter, task, context):
 
 def main():
     import mlx.core as mx
-    from mlx_lm import load
+    from mlx_lm.utils import load_model
     mx.set_cache_limit(64 * 1024**2)
     folder = Path(sys.argv[1])
     adapter = None
@@ -141,8 +151,8 @@ def main():
         from micarun.experts import load_p14
         model, tokenizer, adapter = load_p14(folder,int(sys.argv[4]))
     else:
-        model, tokenizer = load(folder, trust_remote_code=False,
-                                tokenizer_config={"local_files_only": True})
+        model, config = load_model(folder, trust_remote_code=False)
+        tokenizer = load_chat_tokenizer(folder, config)
     calibration = None
     mx.synchronize()
     emit("ready", activeBytes=mx.get_active_memory(), device=mx.device_info()["device_name"],

@@ -10,7 +10,21 @@
 .segments button{height:28px;min-height:28px;min-width:64px;padding:0 11px;border-radius:4px;color:var(--sub);font-size:13px}
 .segments [aria-pressed=true],.segments .selected{background:var(--paper);color:var(--text);box-shadow:0 1px 3px #0002,inset 0 0 0 1px #8882;font-weight:500}
 .libraryPolicy .field p{max-width:440px;text-wrap:balance}
-.catalogToolbar{margin:var(--gap) 0 24px}
+.catalogToolbar{margin:var(--gap) 0 10px}
+.catalogSizes,.catalogSizes>div,.catalogSizes label{display:flex;align-items:center;flex-wrap:wrap}
+.catalogSizes{justify-content:space-between;gap:6px 10px;margin:0 0 19px;font-size:12px;color:var(--sub)}
+.catalogSizes[hidden]{display:none}
+.catalogSizes>div{gap:3px}
+.catalogSizes button{min-height:27px;padding:0 8px;font-size:12px;border-radius:6px;color:var(--sub);font-variant-numeric:tabular-nums}
+.catalogSizes [aria-pressed=true]{background:var(--control);font-weight:550;color:var(--text)}
+.catalogSizes label{gap:5px;min-height:27px;white-space:nowrap}
+.catalogSizes input{accent-color:var(--accent);margin:0}
+.modelCount,.catalogBudget{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.modelCount{display:inline-block;padding:0 6px;border-radius:5px;background:var(--control);margin-left:3px;font-size:11px;line-height:18px}
+.catalogBudget{margin:0 auto 0 4px}
+.memoryHint{font-variant-numeric:tabular-nums}
+.overBudget{color:light-dark(#905415,#efbf82)}
+@media(max-width:900px){.catalogSizes button{padding-inline:6px}}
 .catalogToolbar select,.catalogToolbar input{height:var(--control-h);min-width:0}
 .catalogToolbar select{width:max-content;max-width:24%;background-color:var(--paper);border-color:var(--edge);flex-shrink:1}
 .catalogToolbar input,.textField{

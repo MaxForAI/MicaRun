@@ -87,6 +87,30 @@ function format(text){
                .replace(/`([^`\n]+)`/g,"<code>$1</code>");
   }).join("");
 }
+function useStarterForGreeting(){
+  return profile.first&&chat.selected==="auto"&&state.installed.includes(starter);
+}
+// Keep the native menu and the draft untouched when the scheduler switches
+// models. Only the current thread can supply an active or previous answer.
+function composerModelLabel(active){
+  if(!ready||chat.selected!=="auto")return "";
+  const describe=(id,bits,level)=>modelLabel(id,bits)+(level?" "+L("· 混合精度"):"");
+  if(active){
+    if(!active.model||active.model==="auto")return L("等待调度");
+    return describe(active.model,active.bits,active.precisionLevel);
+  }
+  if(useStarterForGreeting())return modelLabel(starter);
+  const last=chat.history.at(-1)?.task;
+  if(last?.auto&&last.status==="done"&&last.model&&last.model!=="auto"&&modelBy(last.model)){
+    const label=describe(last.model,last.bits,last.precisionLevel);
+    return state.warm===last.model&&state.warmBits===last.bits?label:L("上次使用 {0}",label);
+  }
+  const choices=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
+  if(!choices.length)return L("暂无可用模型");
+  if(choices.length===1)return modelLabel(choices[0].id);
+  if(choices.some(m=>m.id===state.warm))return L("已加载 {0}",describe(state.warm,state.warmBits,state.precision?.level));
+  return L("发送时选择");
+}
 function syncChatModels(){
   const menu=$("model");
   const choices=[["auto",L("自动选择")],...models.filter(m=>state.installed.includes(m.id)&&m.kind==="chat").map(m=>[m.id,choiceLabel(m)])];
@@ -118,7 +142,8 @@ function chatView(){
   $("page").innerHTML=`<div class="conversation" id="conversation"><div id="messages" class="inner"></div></div>
    <div class="composewrap inner"><div class="composer">
      <textarea id="input" rows="2" maxlength="16000" placeholder="${L("输入消息…")}" aria-label="${L("消息")}"></textarea>
-     <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="${L("对话模型")}"></select></div><div class="spacer"></div>
+     <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="${L("对话模型")}"></select></div>
+     <span id="chatModelInfo" role="status" aria-live="polite" aria-atomic="true"></span><div class="spacer"></div>
      <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="${L("按住说话，松开发送")}">${L("按住说话")}</button>${button("dictate","","mic","iconbutton",("id=\"mic\" title=\""+L("录音转文字")+"\" aria-label=\""+L("录音转文字")+"\""))}${button("send","","send","send",("id=\"send\" aria-label=\""+L("发送")+"\" disabled"))}</div>
    </div><div class="privacy">${icon("lock",12)}${state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文")}</div></div>`;
   syncChatModels();
@@ -148,10 +173,8 @@ function drawHistory(){
   const empty=!chat.history.length;
   $("conversation").classList.toggle("empty",empty);
   $("messages").innerHTML=empty?`<div class="welcome">
-      <p><img class="welcomeMark" src="mark.svg" width="30" height="30" alt=""><strong>MicaRun</strong>
-        <b>·</b> <span id="helloModel"></span></p>
+      <p><img class="welcomeMark" src="mark.svg" width="30" height="30" alt=""><strong>MicaRun</strong></p>
       <h2>${L("今天想聊点什么？")}</h2>
-      <div id="starterHint"></div>
       <div id="recommend" aria-live="polite"></div>
       <div class="prompts" id="quickStart"></div></div>`:
       chat.history.map((m,i)=>m.role==="user"?`<div class="user"><div>${esc(m.text)}</div></div>`:
@@ -201,10 +224,11 @@ function syncComposer(){
   const micLabel=busy?L("结束录音"):hasASR?L("录音转文字"):L("设置语音输入…");
   if(mic.title!==micLabel){mic.title=micLabel;mic.setAttribute("aria-label",micLabel);}
   setDisabled($("model"),active);
-  if($("helloModel")) setText($("helloModel"),chat.selected==="auto"?
-      (profile.first&&state.installed.includes(starter)?modelLabel(starter):
-       state.warm&&state.warm!==starter&&state.preference==="balanced"&&!modelBy(state.warm)?.manualOnly?
-       modelLabel(state.warm,state.warmBits):autoLabel()):modelBy(chat.selected)?choiceLabel(modelBy(chat.selected)):chat.selected);
+  const info=$("chatModelInfo"),detail=composerModelLabel(active);
+  if(info.textContent!==detail){
+    info.textContent=detail;
+    info.title=detail;
+  }
   if(!busy&&!turn&&!reading)setText($("dictation"),jobs.some(t=>t.dictate===chat&&running(t))?L("正在转写…"):"");
   syncTalk();
 }
@@ -223,7 +247,7 @@ function submitQuestion(text,utterance){
     }
   }
   messages.push({role:"user",content:text});
-  const first=profile.first&&chat.selected==="auto"&&state.installed.includes(starter);
+  const first=useStarterForGreeting();
   const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected,voiceTurn:utterance},
     {greeting:profile.first,auto:chat.selected==="auto",utterance});
   chat.history.push({role:"user",text},{role:"assistant",task});
@@ -468,7 +492,7 @@ function settingsView(){
     field(L("默认模型策略"),policyNote(),prefs())+
     field(L("默认推理精度"),L("单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。"),opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on",L("Auto · 均衡")],["deep",L("Auto · 优先省内存")],["off",L("原始精度")]]))+
     field(L("单独设置精度"),L("在模型库中选择固定精度，或为 Auto 生成轻量副本。"),button("openModels",L("模型库"),"models"))+
-    field(L("内存预算"),state.asrReserve?(L("为前台语音识别预留")+" ")+mb(state.asrReserve)+L("，随转写模型调整。"):L("按当前任务和系统可用内存分配。"),'<b>'+mb(state.cap)+'</b>')+
+    field(L("内存预算"),state.asrReserve?(L("为前台语音识别预留")+" ")+mb(state.asrReserve)+L("，随转写模型调整。"):L("按当前任务和系统可用内存分配。"),'<b>'+memorySize(state.cap)+'</b>')+
     ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
     field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
       '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
@@ -504,7 +528,7 @@ function updateQueue(){
   const pressure={unknown:L("未报告压力"),normal:L("压力正常"),warning:L("内存紧张"),critical:L("压力过高")}[state.pressure];
   const stat=(l,v,desc)=>`<div class="box stat"><small>${l}</small><b>${v}</b><small>${desc}</small></div>`;
   let stats=`<div class="grid">
-     ${stat(L("工作进程占用"),mb(totalUsed()),(L("预算")+" ")+mb(state.cap))}
+     ${stat(L("工作进程占用"),mb(totalUsed()),(L("预算")+" ")+memorySize(state.cap))}
      ${stat(L("整机可用估算"),mb(state.available),pressure)}
      ${stat(L("推理进程"),String(Object.keys(state.workers).length),state.tasks.length?state.tasks.length+(" "+L("项任务")):(state.warm||state.warmVoice)?L("空闲，等待卸载"):L("按需加载"))}
     </div>${workerDetails()}${r?releaseReport(r):state.reason?'<p class="description">'+esc(statusText(state.reason))+'</p>':""}`;
@@ -728,6 +752,11 @@ function receive(e){
     if(task.kind==="tts"&&e.timing)task.setup=e.timing;
     if(e.resumed)task.resumed=e.resumed;
     if(e.bits)task.bits=e.bits;
+    if(task.kind==="chat"){
+      if(e.model)task.model=e.model;
+      if(e.resumed)task.precisionLevel=0;
+      if(e.precision)task.precisionLevel=e.precision.level;
+    }
   }
   if(task.kind==="quantize"){
     if(type==="done")toast(modelLabel(e.model,e.bits)+(" "+L("已生成 ·")+" ")+mb(e.bytes)+(e.useAuto?(" "+L("· Auto 已启用")):(" "+L("· 下次任务生效"))));

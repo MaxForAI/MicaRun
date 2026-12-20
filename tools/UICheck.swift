@@ -507,6 +507,18 @@ final class UICheck {
                     NSApp.terminate(nil)
                     return
                 }
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_CHAT_ROUTING"] == "1" {
+                    try await checkChatRouting()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_CATALOG"] == "1" {
+                    try await checkCatalog()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_LOCALE"] == "1" {
                     try await checkLanguages()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

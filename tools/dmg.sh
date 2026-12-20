@@ -5,9 +5,15 @@ cd "$(dirname "$0")/.."
 source_app=dist/MicaRun.app
 variant=""
 app_name="MicaRun"
-if [[ "${1:-}" == preview ]]; then
+suffix=""
+if [[ "${1:-}" == preview || "${1:-}" == preview-snapshot ]]; then
+  if [[ "$1" == preview-snapshot ]]; then
+    build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" app/Info.plist)
+    [[ "$build" =~ ^[0-9]+$ ]]
+    suffix="-$build"
+  fi
   app_name="MicaRun Preview"
-  source_app="dist/preview/$app_name.app"
+  source_app="dist/preview$suffix/$app_name.app"
   variant=-local-preview
 elif [[ "${1:-}" == full ]]; then
   source_app=dist/full/MicaRun.app
@@ -15,7 +21,7 @@ elif [[ "${1:-}" == full ]]; then
 fi
 python3 -B tools/verify.py "$source_app"
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$source_app/Contents/Info.plist")
-name="MicaRun-${version}${variant}-arm64"
+name="MicaRun-${version}${variant}${suffix}-arm64"
 tmp=$(mktemp -d .build/image.XXXXXXXX)
 mkdir -p "$tmp/volume"
 ditto "$source_app" "$tmp/volume/$app_name.app"

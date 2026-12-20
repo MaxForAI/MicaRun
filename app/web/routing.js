@@ -55,16 +55,26 @@ function modelMenu(slot,{api=false,locked=false}={}){
   const kind=kindOf(slot), selected=current(slot,api);
   const id=(api?"api-":"")+slot+"Model";
   const list=[...systemModels,...models].filter(m=>m.kind===kind).map(m=>m.id);
-  const items=installed=>list.filter(i=>usable(i)===installed).map(i=>{
+  const item=(i,installed)=>{
     const m=modelBy(i), suffix=installed?"":m?.localOnly?(" "+L("· 导入")):m?.bundled?(" "+L("· 缺失")):" · "+mb(m?.bytes);
     const title=i==="qwen3-tts-06-4bit"?L("Qwen3-TTS 0.6B · 4 位"):
       installed&&!api&&m?.id==="whisper-base"?choiceLabel(m):modelName(i);
-    return `<option value="${esc(i)}" ${i===selected?"selected":""}>${esc(title+suffix)}</option>`;
-  }).join("");
-  const extra=items(false), installed=items(true);
+    const note=m&&overBudget(m)?" · "+L("超出预算"):"";
+    return `<option value="${esc(i)}" ${i===selected?"selected":""}>${esc(title+suffix+note)}</option>`;
+  };
+  const installed=list.filter(usable).map(i=>item(i,true)).join("");
+  const groups=new Map();
+  const rest=list.filter(i=>!usable(i));
+  if(kind==="chat")rest.sort((a,b)=>bySize(modelBy(a),modelBy(b)));
+  for(const i of rest){
+    const label=L("下载或导入")+(kind==="chat"?" · "+vendorInfo(i).vendor:"");
+    if(!groups.has(label))groups.set(label,[]);
+    groups.get(label).push(item(i,false));
+  }
+  const extra=[...groups].map(([label,items])=>`<optgroup label="${esc(label)}">${items.join("")}</optgroup>`).join("");
   const auto=kind==="chat"?`<option value="auto" ${selected==="auto"?"selected":""}>${L("自动选择")}</option>`:"";
   return `<span class="switchMenu"><select id="${id}" data-slot="${slot}" title="${esc(modelName(selected))}" aria-label="${api?L("API 默认")+wordSpace():""}${slotNames[slot]}"
-    ${locked||!ready?"disabled":""}>${auto}${installed}${extra?`<optgroup label="${L("下载或导入")}">${extra}</optgroup>`:""}</select></span>`;
+    ${locked||!ready?"disabled":""}>${auto}${installed}${extra}</select></span>`;
 }
 function modelField(slot,locked=false){
   const id=current(slot);

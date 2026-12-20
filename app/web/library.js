@@ -9,6 +9,7 @@ function selectedMode(m){
     (m.localOnly?"source":String(m.bits)) : "auto");
 }
 function bitsLabel(m, bits){
+  if(m.precisionLabel&&String(bits)===String(m.bits))return m.precisionLabel;
   if(m.localOnly)return ({source:L("完整"),light:L("轻量"),compact:L("极简")})[bits]||L("2–4 位");
   if(m.kind==="generate")return String(bits)==="6"?L("末步局部 6 位"):bits+(" "+L("位"));
   if(m.kind==="asr" && String(bits)!=="16")return `Q${bits}_0`;
@@ -27,13 +28,8 @@ function choiceLabel(m){
   if(models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
     prefix+=`${L("（源")} ${m.bits} ${L("位）")}`;
   }
-  return prefix+" · "+(["auto","auto4"].includes(mode)?"Auto":bitsLabel(m,mode));
-}
-function autoLabel(){
-  const available=models.filter(m=>m.kind==="chat"&&!m.manualOnly&&state.installed.includes(m.id));
-  if(!ready)return L("准备中");
-  if(!available.length)return L("暂无可用模型");
-  return available.length>1?L("自动选择模型"):choiceLabel(available[0]);
+  return prefix+" · "+(["auto","auto4"].includes(mode)?"Auto":bitsLabel(m,mode))+
+    (overBudget(m)?" · "+L("超出预算"):"");
 }
 function receiveStore(e){
   if(e.event==="progress"){
@@ -150,7 +146,7 @@ function installedRow(m){
      <span>${esc(statusText(q.stage))}</span><div class="track"><i style="width:${q.percent}%"></i></div>
      ${button("cancel",L("取消"),"","flat",`data-id="${q.id}"`)}</div>`:"";
   return `<div class="modelUnit"><div class="installedRow">
-      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}</small>${m&&packInfo(m.id).inspection?.layers?`<small class="modelCalibration">${esc(calibrationNote(m))}</small>`:""}</div></div>
+      <div class="modelName">${modelTile(kind)}<div><div class="nameLine"><strong>${system?esc(title):modelTitle(m)}</strong>${status}</div><small>${esc(meta)}${memoryHint(m)}</small>${m&&packInfo(m.id).inspection?.layers?`<small class="modelCalibration">${esc(calibrationNote(m))}</small>`:""}</div></div>
       ${picker}<div class="model-actions">${button(system?"goTts":"use",tool,"","useModel",attr)}${more}</div>
     </div>${progress}</div>`;
 }
@@ -164,8 +160,8 @@ function modelRow(m){
     name===voiceKokoro?L("语音合成 · 8 种普通话与 2 种英语音色"):
     name===voiceVox?L("语音合成 · 声音描述 · 本地 MLX"):name===voiceFish?L("语音合成 · 研究及非商用许可"):
     m.localOnly?L("对话 · 2–4 位混合 · 需 P14 分片和分词器"):
-    `${L("对话 · 原始")} ${m.bits} ${L("位")}${name==="qwen35-9b-8bit"?(" "+L("· 仅文本")):""}`);
-  if(m.manualOnly&&!m.localOnly)detail+=(" "+L("· 手动选用"));
+    `${modelPurpose(m)} · ${esc(bitsLabel(m,m.bits))}${m.moe?" · MoE":""}${m.textOnly?(" "+L("· 仅文本")):""}`);
+  detail+=memoryHint(m);
   let tools="";
   if(m.bundled){
     detail=L("内置文件缺失或损坏");
@@ -218,10 +214,24 @@ function library(){
   if(focus)$("precision-"+focus)?.focus({preventScroll:true});
   $("page").querySelector(".scroll").scrollTop=scroll;
 }
+function updatePlan(id,value){
+  planned.set(id,value);
+  const select=$("plan-"+id);
+  if(!select)return;
+  const m=modelBy(id);
+  if(libraryFilters.fits&&overBudget(m))return renderLibraryResults();
+  select.value=value;
+  const hint=select.closest(".modelUnit").querySelector("[data-memory]");
+  if(hint)hint.outerHTML=memoryHint(m);
+}
 function renderLibraryResults(){
+  const bar=$("catalogSizes");
+  bar.hidden=!!libraryFilters.kind&&libraryFilters.kind!=="chat";
+  bar.querySelectorAll("[data-scale]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.scale===libraryFilters.scale)));
+  $("fits").checked=libraryFilters.fits;
   $("libraryResults").innerHTML=libraryContent();
   document.querySelectorAll("[data-plan]").forEach(select=>{
-    select.onchange=()=>planned.set(select.dataset.plan,select.value);
+    select.onchange=()=>updatePlan(select.dataset.plan,select.value);
   });
   document.querySelectorAll("[data-precision]").forEach(select=>{
     select.onchange=()=>changeMode(modelBy(select.dataset.precision),select);
@@ -264,10 +274,9 @@ function reservationRow(m,bits,automatic=false){
   const charges=packInfo(m.id).reservations;
   const amount=charges?.[bits];
   if(!amount)return "";
-  const range=automatic&&amount!==charges[m.bits]?` – ${mb(charges[m.bits])}`:"";
-  const voice=m.kind==="chat"?(state.asrReserve??(modelBy("whisper-base")?.estimateMiB||0)*1048576):0;
-  const insufficient=state.cap && amount+voice>state.cap;
-  return `<div title="${L("用于任务调度的估算值，实际占用请查看运行状态")}">${L("推理内存预算")}<span>${L("约")} ${mb(amount)}${range}</span></div>`+
+  const range=automatic&&amount!==charges[m.bits]?` – ${memorySize(charges[m.bits])}`:"";
+  const insufficient=m.kind==="chat"?overBudget(m,amount):state.cap&&amount>state.cap;
+  return `<div title="${L("用于任务调度的估算值，实际占用请查看运行状态")}">${L("推理内存预算")}<span>${L("约")} ${memorySize(amount)}${range}</span></div>`+
     (insufficient?`<div><small class="danger">${L("当前档位超出本机预算，建议选择更小的模型或更低精度。")}</small></div>`:"");
 }
 function riskMessage(m,bits){
@@ -375,10 +384,14 @@ function refreshInstall(m){
     (target?`<div>${later?L("按需生成"):L("本地副本")}<span>${esc(bitsLabel(m,target))} ${L("· 约")} ${mb(size)}</span></div>
         <div>${later?L("磁盘合计上限"):L("磁盘合计")}<span>${L("约")} ${mb(size+m.bytes)}</span></div>`:"")+
     reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),later||p.mode==="auto");
-  $("installSizes").innerHTML=summary+(m.localOnly?"":`<div>${L("还需下载约")}<span>${mb(remaining(m))}</span></div>`);
+  const disk=(m.localOnly?m.bytes:remaining(m))+(later?0:size)+512*1048576;
+  const shortage=Number.isFinite(profile.disk)&&disk>profile.disk;
+  $("installSizes").innerHTML=summary+(m.localOnly?"":`<div>${L("还需下载约")}<span>${mb(remaining(m))}</span></div>`)+
+    (shortage?`<div><small class="overBudget">${L("上次检测可用磁盘约 {0}，安装前请腾出空间。",mb(profile.disk))}</small></div>`:"");
   const risk=riskMessage(m,target);
-  const format=m.id==="qwen35-9b-8bit"?L("当前仅用于文本对话。"):"";
+  const format=m.textOnly?L("当前仅用于文本对话。"):"";
   const note=later?L("仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。"):target?`${L("校验后在本机生成")} ${target} ${L("位副本，保留源文件。")}${risk}`:
+    m.kind==="chat"&&m.bits===3?riskMessage(m,3):
     m.localOnly?L("仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。"):
     m.id===voiceFish?L("仅研究及非商用用途免费，商业使用须另获 Fish Audio 授权。"):
     m.id===voiceVox?L("在本机运行，支持用文字描述声音。"):
@@ -421,8 +434,7 @@ function modelDialog(name,remove,apiSlot=""){
     refreshInstall(m);
   }
   $("installMode").onchange=e=>{
-    planned.set(name,e.target.value);
-    if($("plan-"+name))$("plan-"+name).value=e.target.value;
+    updatePlan(name,e.target.value);
     refresh();
   };
   if($("autoCopy"))$("autoCopy").onchange=refresh;

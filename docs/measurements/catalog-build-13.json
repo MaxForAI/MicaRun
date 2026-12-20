@@ -1,0 +1,86 @@
+{
+  "version": "0.13.0",
+  "build": 1302,
+  "bundleIdentifier": "app.micarun.preview",
+  "signing": "ad-hoc",
+  "chip": "Apple M3 Pro",
+  "memoryBytes": 38654705664,
+  "macOS": "27.2.1",
+  "image": "MicaRun-0.13.0-local-preview-1302-arm64.dmg",
+  "dmgBytes": 262701484,
+  "sha256": "94addaef53f9da5d0c637700d636631f45b2026c3c37421649b398e579c31afe",
+  "appFileBytes": 629621558,
+  "models": {
+    "gemma3-270m-dwq": 190207145
+  },
+  "pythonBytes": 426900158,
+  "catalogSha256": "bf2ea3ed1452c4f54698157112fef17cf607c3d627f5ba8b3b7e0d4814e77d0c",
+  "downloadResume": {
+    "id": "qwen25-0-5b-4bit",
+    "revision": "a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3",
+    "bytes": 289598797,
+    "pausedBytes": 43616281,
+    "savedAfterRestart": 43616281,
+    "generated": true,
+    "removed": true
+  },
+  "schemaVerification": {
+    "variants": 67,
+    "shards": 191,
+    "tensors": 82291,
+    "lowPrecisionLayouts": 52,
+    "weightsEvaluated": false,
+    "referenceTokenizationsPerRankTable": 2264
+  },
+  "completeWeights": {
+    "variants": 6,
+    "chatRounds": 36,
+    "roundsPerLanguage": 3,
+    "languages": [
+      "zh",
+      "en"
+    ],
+    "routes": [
+      "Gemma 3 270M IT",
+      "Qwen3 0.6B",
+      "Qwen2.5 0.5B Instruct"
+    ],
+    "lastRouteManual": true
+  },
+  "starterChecks": {
+    "chats": 12,
+    "languages": [
+      "en",
+      "ja",
+      "ko",
+      "zh"
+    ],
+    "systemVoices": [
+      "en",
+      "ja",
+      "ko",
+      "zh"
+    ]
+  },
+  "ui": {
+    "locales": [
+      "zh-Hans",
+      "en",
+      "ja",
+      "ko"
+    ],
+    "layouts": [
+      "1160x770 light",
+      "900x600 dark"
+    ],
+    "surfaces": 104,
+    "markedText": true,
+    "nativeMenus": 9,
+    "autoRouteSwitch": true,
+    "idleRelease": true,
+    "manualRoute": true,
+    "restoreAfterExit": true
+  },
+  "isolatedLocalTests": true,
+  "readOnlyImageEntriesCompared": 7963
+}

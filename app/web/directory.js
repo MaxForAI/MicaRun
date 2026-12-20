@@ -1,12 +1,43 @@
 "use strict";
-const libraryFilters={query:"",vendor:"",kind:"",support:""};
+const libraryFilters={query:"",vendor:"",kind:"",support:"",scale:"",fits:false};
 let kindTitles;
 localized(()=>{kindTitles={chat:L("对话"),tts:L("语音合成"),asr:L("语音转写"),generate:L("视频生成")};});
 let localProvider;
 localized(()=>{localProvider={vendor:L("本地导入"),desc:L("仅支持 P14 分片与匹配的分词器。"),fmt:L("P14 · 2–4 位混合")};});
-const vendorInfo=id=>providers[id]||(modelBy(id)?.imported?
-  {vendor:L("本地导入"),desc:L("由你从本机导入。首次使用 Auto 时检查可调整的层。"),fmt:"MLX · "+modelBy(id).bits+" bit"}:localProvider);
 const hf="https://huggingface.co/";
+function vendorInfo(id){
+  if(providers[id])return providers[id];
+  const m=modelBy(id);
+  if(m?.publisher){
+    const verified=m.generated?L("已在本机用中英文提示实测生成。"):L("已核对权重结构和对话模板，尚未实测生成。");
+    return {vendor:m.publisher==="Qwen"?L("阿里通义"):m.publisher,source:hf+m.upstream,
+      fmt:"MLX · "+bitsLabel(m,m.bits),license:m.license,
+      desc:verified+" "+L("需在对话或本地 API 中手动指定，自动模式不会启动这个版本。")};
+  }
+  if(m?.imported)return {vendor:L("本地导入"),desc:L("由你从本机导入。首次使用 Auto 时检查可调整的层。"),fmt:"MLX · "+m.bits+" bit"};
+  return localProvider;
+}
+function modelPurpose(m){
+  if(m.specialty==="code")return L("代码");
+  if(m.specialty==="reasoning")return L("推理");
+  return L("对话");
+}
+function bySize(a,b){
+  return (a.sizeB||Infinity)-(b.sizeB||Infinity)||a.title.localeCompare(b.title,languageTag())||(Number(a.bits)||0)-(Number(b.bits)||0)||a.id.localeCompare(b.id);
+}
+// Downloads use decimal GB. Match the machine's binary units for model memory.
+const memorySize=bytes=>(bytes/1073741824).toFixed(2).replace(/\.00$/,"")+" GiB";
+function chatBudget(){
+  return Math.max(0,state.cap-(state.asrReserve||0));
+}
+function overBudget(m,bytes=estimateFor(m.id)){
+  return !!state.cap&&m.kind==="chat"&&bytes>chatBudget();
+}
+function memoryHint(m){
+  if(m?.kind!=="chat")return "";
+  const amount=estimateFor(m.id), over=overBudget(m,amount);
+  return `<span class="memoryHint${over?" overBudget":""}" data-memory="${m.id}" title="${L("用于任务调度的估算值，实际占用请查看运行状态")}"> · ${L("预留")} ${memorySize(amount)}${over?" · "+L("超出预算"):""}</span>`;
+}
 function remaining(m){
   if(usable(m.id)||m.localOnly)return 0;
   const active=storeState.transfer;
@@ -19,15 +50,44 @@ function estimateFor(id){
   if(id===voiceMac)return 192*1048576;
   const m=modelBy(id);
   if(!m)return 0;
-  const bits=selectedMode(m);
-  return packInfo(id).reservations?.[bits]||m.estimateMiB*1048576||0;
+  const bits=usable(id)?selectedMode(m):planned.get(id)||selectedMode(m);
+  const info=packInfo(id), charges=info.reservations||{};
+  const source=charges[bits]||m.estimateMiB*1048576||0;
+  if(m.kind==="chat"&&usable(id)&&bits==="auto"&&source>chatBudget()){
+    // Auto can use an existing calibrated copy. Exclude manual-only copies
+    // and conversions the user has not made yet.
+    const ready=Object.keys(info.versions).filter(key=>!info.manualCopies?.includes(key)&&charges[key]<=chatBudget());
+    if(ready.length)return Math.max(...ready.map(key=>charges[key]));
+  }
+  return source;
 }
 // Filter values survive locale changes. Only their captions are localized.
 const vendorKey=name=>name===L("阿里通义")?"qwen":name===L("本地导入")?"local":name;
+// Inclusive upper bounds. Captions come from the actual parameter sizes in this catalog.
+const scaleLimits=[1,4,10,20,40,Infinity];
+const scaleOf=m=>m?.sizeB?String(scaleLimits.findIndex(n=>m.sizeB<=n)):"";
+function scaleBar(){
+  const choices=[["",L("全部规模")]];
+  scaleLimits.forEach((_,i)=>{
+    const sizes=models.filter(m=>scaleOf(m)===String(i)).map(m=>m.sizeB);
+    if(!sizes.length)return;
+    const low=Math.min(...sizes),high=Math.max(...sizes);
+    choices.push([String(i),i===0?"≤1B":i===scaleLimits.length-1?">40B":low===high?high+"B":low+"–"+high+"B"]);
+  });
+  return `<div class="catalogSizes" id="catalogSizes">
+    <div role="group" aria-label="${L("对话模型参数量")}">${choices.map(([key,title])=>
+      `<button type="button" data-scale="${key}" aria-pressed="${libraryFilters.scale===key}">${esc(title)}</button>`).join("")}</div>
+    <label><input type="checkbox" id="fits" ${libraryFilters.fits?"checked":""}>${L("仅预算内")}</label>
+  </div>`;
+}
 function matchModel(id,provider,title,kind,support){
   const f=libraryFilters;
   if(f.vendor&&f.vendor!==vendorKey(provider.vendor)||f.kind&&kind!==f.kind||f.support&&support!==f.support)return false;
-  const words=[title,provider.vendor,id,modelBy(id)?.repository,provider.repo,provider.source,provider.fmt,kind,kindTitles[kind]].join(" ").toLowerCase();
+  const m=modelBy(id);
+  if(f.scale&&scaleOf(m)!==f.scale||f.fits&&(!m||kind!=="chat"||overBudget(m)))return false;
+  const words=[title,provider.vendor,id,m?.repository,m?.architecture,m?.publisher,m?.license,
+    m?.sizeB?m.sizeB+"B":"",m?.moe?"MoE":"",m?.specialty,kind==="chat"&&m?modelPurpose(m):"",
+    provider.repo,provider.source,provider.fmt,kind,kindTitles[kind]].join(" ").toLowerCase();
   return f.query.toLowerCase().trim().split(/\s+/).every(term=>words.includes(term));
 }
 function modelTitle(m){
@@ -35,14 +95,14 @@ function modelTitle(m){
 }
 function catalogBar(){
   const f=libraryFilters;
-  const vendors=[...new Set(Object.values(providers).map(o=>o.vendor))].sort((a,b)=>a.localeCompare(b,languageTag()));
+  const vendors=[...new Set([...Object.values(providers).map(o=>o.vendor),...models.filter(m=>m.publisher).map(m=>vendorInfo(m.id).vendor)])].sort((a,b)=>a.localeCompare(b,languageTag()));
   return `<div class="catalogToolbar">
     <label class="searchModels">${icon("search",15)}<input type="search" id="modelQuery" maxlength="80" placeholder="${L("搜索模型或厂商")}" aria-label="${L("搜索模型或厂商")}" value="${esc(f.query)}"></label>
     ${opt("vendor",f.vendor,[["",L("所有厂商")],...vendors.map(v=>[vendorKey(v),v]),["Apple","Apple"],["local",L("本地导入")]])}
     ${opt("kind",f.kind,[["",L("所有用途")],...Object.entries(kindTitles)])}
     ${opt("support",f.support,[["",L("全部状态")],["ready",L("本机可用")],["install",L("应用内安装")],["link",L("仅查看来源")],["import",L("本地导入")]])}
     ${button("scenes",L("场景"),"models","control")}
-  </div>`;
+  </div>${scaleBar()}`;
 }
 function bindCatalog(){
   const input=$("modelQuery");
@@ -56,7 +116,18 @@ function bindCatalog(){
   }
   input.oninput=search;
   input.addEventListener("compositionend",search);
-  for(const name of ["vendor","kind","support"])$(name).onchange=e=>{libraryFilters[name]=e.target.value;refresh();};
+  $("fits").onchange=e=>{libraryFilters.fits=e.target.checked;refresh();};
+  $("catalogSizes").querySelectorAll("[data-scale]").forEach(b=>b.onclick=()=>{
+    libraryFilters.scale=b.dataset.scale;
+    refresh();
+  });
+  for(const name of ["vendor","kind","support"])$(name).onchange=e=>{
+    libraryFilters[name]=e.target.value;
+    if(name==="kind"&&e.target.value&&e.target.value!=="chat"){
+      libraryFilters.scale="";libraryFilters.fits=false;
+    }
+    refresh();
+  };
 }
 function libraryContent(){
   const installed=[],groups=new Map();
@@ -64,7 +135,7 @@ function libraryContent(){
     if(!groups.has(vendor))groups.set(vendor,[]);
     groups.get(vendor).push(html);
   };
-  for(const m of models){
+  for(const m of [...models].sort(bySize)){
     const p=vendorInfo(m.id),have=usable(m.id);
     if(!matchModel(m.id,p,m.title,m.kind,have?"ready":m.localOnly?"import":"install"))continue;
     if(have)installed.push(installedRow(m));
@@ -81,11 +152,14 @@ function libraryContent(){
   const first=vendorInfo(profile.recommended).vendor;
   const keys=[...groups.keys()].sort((a,b)=>Number(b===first)-Number(a===first)||a.localeCompare(b,languageTag()));
   const noResults=!groups.size&&!installed.length;
+  const count=[...groups.values()].reduce((n,items)=>n+items.length,0);
+  const badge=state.cap&&(!libraryFilters.kind||libraryFilters.kind==="chat")?
+    `<span class="catalogBudget">${L("对话预算")} ${memorySize(chatBudget())}</span>`:"";
   return `${installed.length?`<div class="libraryHead"><h2>${L("本机可用")}</h2><span>${L("推理精度")}</span><div></div></div>
     <div class="box modelList">${installed.join("")}</div>
     <p class="libraryHint">${L("Auto 按可用内存选择精度。新设置从下次任务生效。")}</p>`:""}
-    ${noResults?`<div class="none">${L("没有匹配的模型。")}${button("resetFilters",L("清除筛选"),"","flat link")}</div>`:""}
-    ${groups.size?`<div class="libraryGroup"><h2>${L("按厂商浏览")}</h2>${hardwareSummary()}</div>`:""}
+    ${noResults?`<div class="none">${L("没有匹配的模型。")} ${button("resetFilters",L("清除筛选"),"","flat link")}</div>`:""}
+    ${groups.size?`<div class="libraryGroup"><h2>${L("按厂商浏览")} <span class="modelCount">${count}</span></h2>${badge}${hardwareSummary()}</div>`:""}
     ${keys.map(v=>`<section class="vendorGroup"><h3>${esc(v)}</h3><div class="box modelList">${groups.get(v).join("")}</div></section>`).join("")}`;
 }
 function repoButton(url,title){
@@ -111,14 +185,17 @@ function providerDialog(id){
   modal(`<div class="dialogHeading">${modelTile(m?.kind||p.kind)}<div><small>${p.vendor} · ${status}</small><h3>${esc(title)}</h3></div></div>
     <p>${esc(p.desc)}${!m?(" "+L("此版本尚未接入，不能在 MicaRun 内运行。")):""}</p>
     <div class="modelFacts">
+      ${m?.kind==="chat"?`<div>${L("API 模型 ID")}<code>${esc(m.id)}</code></div>`:""}
+      ${m?.architecture?`<div>${L("架构")}<span>${esc(m.architecture)} · ${m.sizeB}B${m.moe?" · MoE":""}${m.textOnly?" "+L("· 仅文本"):""}</span></div>`:""}
+      ${m?.context?`<div>${L("应用上下文上限")}<span>${m.context} tokens</span></div>`:""}
       <div>${L("文件来源")}<span>${esc(repo)}</span></div>
       <div>${L("格式")}<span>${esc(p.fmt)}</span></div>
       <div>${L("许可")}<span>${esc(p.license||m?.license)}</span></div>
       ${revision?`<div>${L("固定版本")}<code>${esc(revision)}</code></div>`:""}
       <div>${m?L("所需文件"):L("仓库体积约")}<span>${mb(m?.bytes||p.size)}</span></div>
       ${m&&!m.localOnly?`<div>${L("还需下载约")}<span>${mb(bytes)}</span></div>`:""}
-      ${estimateFor(id)?`<div>${L("调度预留约")}<span>${mb(estimateFor(id))}</span></div>`:""}
-    </div>${files}${repoLinks(m||{id},p)}
+      ${estimateFor(id)?`<div>${L("调度预留约")}<span>${memorySize(estimateFor(id))}</span></div>`:""}
+    </div>${m&&overBudget(m)?`<p class="overBudget">${L("当前档位超出本机预算，建议选择更小的模型或更低精度。")}</p>`:""}${files}${repoLinks(m||{id},p)}
     ${dialogEnd(action,L("关闭"))}`);
 }
 let modelScenes;
@@ -148,6 +225,7 @@ function sceneDialog(){
   const unavailable=estimated>state.cap;
   const choices=rows.map(([k,id])=>{
     const items=[...systemModels,...models].filter(m=>m.kind===kindOf(k)&&(!m.localOnly||usable(m.id)));
+    if(kindOf(k)==="chat")items.sort((a,b)=>Number(usable(b.id))-Number(usable(a.id))||bySize(a,b));
     return `<div class="sceneChoice"><span>${slotNames[k]}</span>
       ${opt("scene-"+k,id,items.map(m=>[m.id,modelName(m.id)+(usable(m.id)?"":" · "+mb(remaining(m)))]))}
       ${usable(id)?icon("check",15):button("sceneDownload",L("安装…"),"","flat link",`data-id="${id}" ${storeState.transfer||state.paused?"disabled":""}`)}</div>`;
@@ -157,7 +235,7 @@ function sceneDialog(){
     ${opt("scene",sceneID,Object.entries(modelScenes).map(([key,v])=>[key,v.title]))}
     <p>${s.description} ${L("使用后只更新所列桌面模型，保留精度和 API 选择。")}</p>
     ${choices.join("")}
-    <p>${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${mb(estimated)}${L("，预算")} ${mb(state.cap)}。${unavailable?L("可能分阶段运行或需要更换小模型。"):""}${busy?L("请先结束当前任务。"):""}</p>
+    <p>${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}。${unavailable?L("可能分阶段运行或需要更换小模型。"):""}${busy?L("请先结束当前任务。"):""}</p>
     ${dialogEnd(button("applyScene",L("使用此配置"),"","primary",missing.length||busy||!ready?"disabled":""))}`);
   $("scene").onchange=e=>showScene(e.target.value);
   for(const [k] of rows)$("scene-"+k).onchange=e=>{scenePicks[k]=e.target.value;sceneDialog();};
@@ -171,8 +249,8 @@ const directoryActions={
   useProvider:b=>{$("dialog").close();const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   resetFilters:()=>{
     for(const k of Object.keys(libraryFilters)){
-      libraryFilters[k]="";
-      $(k==="query"?"modelQuery":k).value="";
+      libraryFilters[k]=k==="fits"?false:"";
+      if(k!=="scale"&&k!=="fits")$(k==="query"?"modelQuery":k).value="";
     }
     renderLibraryResults();
   },

@@ -21,6 +21,10 @@ The embedded CPython build has been relocated. Its dynamic library identifier an
 
 ## Optional models and implementation credits
 
+The 0.13 preview catalog links to optional text checkpoints and identifies the upstream project, file provider, license label and pinned revision separately. The additional 0.5B–72B weights are not included in the application or covered by MicaRun's source license. Check both the original model card and the conversion repository before use or redistribution.
+
+Moonshot AI publishes the tokenizer format used by [Kimi Linear](https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct/blob/main/tokenization_kimi.py) and [Moonlight](https://huggingface.co/moonshotai/Moonlight-16B-A3B-Instruct/blob/main/tokenization_moonshot.py). MicaRun reads the verified rank table and special-token metadata locally using Transformers and Tokenizers. No remote tokenizer code is loaded. The reference tiktoken package is used only in development comparisons.
+
 The catalog pins the revisions for [Qwen3 8B](https://huggingface.co/mlx-community/Qwen3-8B-4bit), [Qwen3.5 9B](https://huggingface.co/mlx-community/Qwen3.5-9B-8bit) and [Qwen3 14B](https://huggingface.co/mlx-community/Qwen3-14B-4bit), converted by mlx-community. The P14 loader works only with a matching local derivative of the [Qwen3.6 35B A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) model. These optional weights are outside the application.
 
 The user may create local lower-precision copies of supported MLX text models and Whisper Base. MicaRun stores these copies separately from the original checkpoints. The Qwen3.5 9B conversion keeps only the language model. The original models' licenses continue to apply. The included whisper-quantize tool is built from the same pinned whisper.cpp tree as the transcription engine.

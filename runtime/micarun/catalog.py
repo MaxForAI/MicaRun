@@ -23,6 +23,14 @@ def read_catalog(path):
                 or not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+", row["repository"])
                 or not re.fullmatch(r"[0-9a-f]{40}", row["revision"])):
             raise ValueError("Invalid manifest entry")
+        if "upstream" in row and (
+                not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+", row["upstream"])
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9. -]{0,47}", row["publisher"])
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", row["architecture"])
+                or row["kind"] != "chat" or row["bundled"]
+                or not row.get("manualOnly") or not row.get("optional")
+                or type(row.get("sizeB")) not in (float, int) or not 0 < row["sizeB"] < 1e6):
+            raise ValueError("Invalid downloadable chat model")
         names = set()
         for spec in row["files"]:
             name = spec["name"]

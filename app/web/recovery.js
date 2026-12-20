@@ -49,6 +49,7 @@ function loadSaved(e){
   if(kind==="chat"){
     chat=fresh();
     chat.selected=args.model;
+    job.auto=chat.selected==="auto";
     for(const message of args.messages){
       if(message.role==="user")chat.history.push({role:"user",text:message.content});
       if(message.role==="assistant")chat.history.push({role:"assistant",task:{id:key(),status:"done",archived:true,text:message.content}});

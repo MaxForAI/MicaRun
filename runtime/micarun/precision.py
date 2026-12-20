@@ -68,7 +68,7 @@ def reservations(model,versions=None):
     if not model.get("estimateMiB"):
         return {}
     if not targets(model):
-        return {str(model["bits"]): reservation(model)} if model["kind"] in ("tts","asr") else {}
+        return {str(model["bits"]): reservation(model)} if model["kind"] in ("chat","tts","asr") and not model.get("planes") else {}
     result={str(model["bits"]):reservation(model)}
     for bits in targets(model):
         info=(versions or {}).get((model["id"],bits))

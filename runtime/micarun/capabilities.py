@@ -28,6 +28,10 @@ def candidate(row):
     info = row.get("inspection")
     if info is not None:
         return tuple(info["targets"])
+    # Header audit of the pinned source. Recheck the files themselves on
+    # installation; a catalog hint never grants conversion permission.
+    if row.get("sourceOnly"):
+        return ()
     if speech_file(row) and row["bits"] == 16:
         return (8, 5)
     if (row["kind"] == "chat" and not row.get("localOnly")
@@ -61,8 +65,10 @@ def inspect(row, folder):
     """Only bounded local metadata reads. An unsupported format stays at its source precision."""
     if row.get("planes") or row.get("kind") not in ("chat","asr"):
         return
-    base = {k:v for k,v in row.items() if k != "inspection"}
+    base = {k:v for k,v in row.items() if k not in ("inspection", "sourceOnly")}
     result = {"status":"fixed", "targets":[], "layers":0}
+    if row.get("architecture"):
+        result["architecture"] = row["architecture"]
     try:
         options = candidate(base)
         if speech_file(row):

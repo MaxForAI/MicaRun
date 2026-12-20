@@ -79,6 +79,99 @@ extension UICheck {
         }
     }
 
+    // Seed the isolated UI library with one Auto candidate and one opt-in pack.
+    func checkChatRouting() async throws {
+        try await expect("!profile.current && profile.first && profile.sample?.tps>0",tries:180)
+        try await pickLanguage("zh-Hans")
+        try await visit("chat")
+        try await expect("['qwen3-06-4bit','qwen25-0-5b-4bit'].every(usable) && $('model').value==='auto' && $('chatModelInfo').innerText===modelLabel(starter,4)")
+        try await perform("""
+            window.initialMenu=$('model');window.initialEditor=$('input');
+            window.liveModels=[];
+            window.evidence=new MutationObserver(()=>{
+              const task=activeChat();
+              if(task?.model && task.model!=='auto' && $('chatModelInfo').textContent.includes(modelLabel(task.model,task.bits)))liveModels.push(task.model);
+            });
+            evidence.observe($('chatModelInfo'),{childList:true});
+            setDraft('你好，请用中文打个招呼。');$('send').click();
+        """)
+        try await expect("chat.history.length===2 && !activeChat() && chat.history[1].task.model===starter && chat.history[1].task.status==='done' && $('chatModelInfo').innerText.includes(modelLabel(starter,4))",tries:300)
+        try await snap("first-auto")
+        try await perform("setDraft('用中文写一个关于夏天的短句。');$('send').click()")
+        try await expect("chat.history.length===4 && !activeChat() && chat.history[3].task.status==='done' && chat.history[3].task.model==='qwen3-06-4bit'",tries:300)
+        try await expect("liveModels.includes('qwen3-06-4bit') && $('model')===initialMenu && $('input')===initialEditor && $('chatModelInfo').innerText===modelLabel('qwen3-06-4bit',4)")
+        try await snap("next-auto")
+        try await perform("setDraft('草稿保留');post('releaseIdle')")
+        try await expect("!state.warm && $('chatModelInfo').innerText===L('上次使用 {0}',modelLabel('qwen3-06-4bit',4)) && $('input').value==='草稿保留'")
+        try await snap("last-used")
+        try await choose("model","qwen25-0-5b-4bit")
+        try await expect("!$('chatModelInfo').innerText && $('input').value==='草稿保留'")
+        try await perform("setDraft('请用一个词回答，天空是什么颜色？');$('send').click()")
+        try await expect("chat.history.length===6 && !activeChat() && chat.history[5].task.status==='done' && chat.history[5].task.model==='qwen25-0-5b-4bit' && !$('chatModelInfo').innerText",tries:300)
+        try await snap("manual")
+        try await choose("model","auto")
+        try await expect("$('chatModelInfo').innerText===L('发送时选择') && $('model')===initialMenu && $('input')===initialEditor")
+        try await perform("evidence.disconnect()")
+        print("PASS live local Auto routing, first Gemma, second Qwen, idle release and manual opt-in")
+    }
+
+    func checkCatalog() async throws {
+        try await expect("!profile.current && profile.sample?.tps>0 && state.installed.length===1",tries:180)
+        guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
+        for lang in ["zh-Hans","en","ja","ko"] {
+            let compact=lang=="en" || lang=="ko"
+            window.setContentSize(compact ? NSSize(width:900,height:600) : NSSize(width:1160,height:770))
+            window.appearance=NSAppearance(named:compact ? .darkAqua : .aqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            chrome.split.splitView.setPosition(compact ? 266 : 220,ofDividerAt:0)
+            try await pickLanguage(lang)
+            try await visit("models")
+            try await perform("actions.resetFilters()")
+            try await expect("models.filter(m=>m.publisher).length>=65 && document.querySelectorAll('[data-scale]').length===7")
+            try await checkSurface("catalog-\(lang)")
+            try await choose("kind","chat")
+            try await perform("document.querySelector('[data-scale=\"0\"]').click()")
+            try await expect("!!$('plan-qwen25-0-5b-4bit') && !!$('plan-llama-3-2-1b-4bit') && !$('plan-qwen25-72b-4bit')")
+            try await checkSurface("small-\(lang)")
+            if !compact { try await captureApp("small-\(lang)") }
+            try await perform("document.querySelector('[data-scale=\"5\"]').click()")
+            try await expect("document.querySelectorAll('.providerName').length===models.filter(m=>m.sizeB>40).length && !!$('plan-qwen25-72b-4bit')")
+            try await checkSurface("large-\(lang)")
+            try await captureApp("large-\(lang)")
+            try await perform("const q=$('modelQuery'); q.focus(); q.value='72B'; q.dispatchEvent(new Event('input'))")
+            try await expect("document.activeElement===$('modelQuery') && document.querySelectorAll('.providerName').length===3 && !$('plan-qwen25-72b-3bit')")
+            try await expect("[...document.querySelectorAll('[data-memory]')].every(e=>e.classList.contains('overBudget')===overBudget(modelBy(e.dataset.memory)))")
+            try await perform("$('fits').click()")
+            try await expect("!document.querySelector('#libraryResults .overBudget') && [...document.querySelectorAll('#libraryResults .providerName')].length===models.filter(m=>m.sizeB===72&&!overBudget(m)).length")
+            try await perform("$('fits').click();document.querySelector('.providerName[data-id=qwen25-72b-4bit]').click()")
+            try await expect("$('dialog').open && $('dialog').innerText.includes('qwen25-72b-4bit') && document.querySelectorAll('#dialog .repoLinks [data-ref]').length===2 && document.querySelectorAll('#dialog .assetList [data-ref]').length>=8")
+            try await checkSurface("source-\(lang)")
+            if lang=="zh-Hans" { try await captureApp("source-zh") }
+            try await perform("$('dialog').close();document.querySelector('[data-action=download][data-id=qwen25-72b-3bit]').click()")
+            try await expect("$('dialog').open && $('beginInstall').dataset.id==='qwen25-72b-3bit' && $('installSizes').innerText.includes('31.83') && $('installSizes').innerText.includes(memorySize(estimateFor('qwen25-72b-3bit'))) && !storeState.transfer")
+            try await checkSurface("install-\(lang)")
+            try await expect("$('installDetails').innerText.includes(riskMessage(modelBy('qwen25-72b-3bit'),3))")
+            try await perform("$('dialog').close()")
+            try await choose("plan-qwen25-72b-8bit","4")
+            try await expect("estimateFor('qwen25-72b-8bit')===packInfo('qwen25-72b-8bit').reservations['4'] && document.querySelector('[data-memory=qwen25-72b-8bit]').innerText.includes(memorySize(estimateFor('qwen25-72b-8bit')))")
+            try await choose("plan-qwen25-72b-8bit","auto")
+            try await perform("actions.resetFilters()")
+            try await choose("vendor","Meta")
+            try await expect("document.querySelectorAll('.providerName').length===4 && !!$('plan-llama-3-3-70b-4bit')")
+            try await choose("vendor","")
+            try await choose("kind","asr")
+            try await expect("$('catalogSizes').hidden && !!document.querySelector('.providerName[data-id=whisper-base]')")
+            try await perform("actions.resetFilters()")
+            try await visit("api")
+            try await expect("$('api-chatModel').querySelectorAll('optgroup').length>=12 && $('api-chatModel').querySelector('option[value=qwen25-72b-4bit]')")
+            try await choose("api-chatModel","qwen25-72b-4bit")
+            try await expect("$('dialog').open && $('beginInstall').dataset.apiSlot==='chat' && current('chat',true)==='auto' && !storeState.transfer")
+            try await perform("$('dialog').close()")
+            try await expect("state.installed.length===1 && state.installed[0]===starter && !storeState.transfer && !apiState.enabled")
+        }
+        print("PASS model size, budget, source, download confirmation, desktop and API isolation in four languages")
+    }
+
     func checkLanguages() async throws {
         guard AppLanguage.resolve(["fr-FR", "ja-JP"]) == "ja",
               AppLanguage.resolve(["zh_Hant"]) == "zh-Hans",
@@ -105,7 +198,33 @@ extension UICheck {
                 for page in SidebarState.pages.map(\.id)+["settings"] {
                     try await visit(page)
                     if page=="chat" {
-                        try await expect("$('helloModel').innerText.includes('270M') && $('starterHint').innerText.length>1")
+                        try await expect("""
+                            (()=>{
+                              const hint=$('chatModelInfo'), select=$('model').closest('.model-select');
+                              const heading=document.querySelector('.welcome');
+                              if(!hint || !select || !heading || heading.querySelector('#helloModel,#starterHint'))return false;
+                              const label=hint.getBoundingClientRect(), box=select.getBoundingClientRect();
+                              return select.nextElementSibling===hint && hint.innerText===modelLabel(starter,4) &&
+                                !heading.innerText.includes('Gemma') && hint.scrollWidth<=hint.clientWidth+1 &&
+                                label.left>box.right && label.left-box.right<18 && Math.abs(label.top+label.bottom-box.top-box.bottom)<3;
+                            })()
+                            """)
+                        try await expect("""
+                            (()=>{
+                              const original=state, greeting=profile.first, selected=chat.selected;
+                              const id='qwen3-06-8bit', menu=$('model'), editor=$('input');
+                              try {
+                                profile.first=false;
+                                state={...state,warm:'',installed:[starter,id]};
+                                if(composerModelLabel(null)!==L('发送时选择'))return false;
+                                state.warm=id;state.warmBits=8;state.precision=null;
+                                if(composerModelLabel(null)!==L('已加载 {0}',modelLabel(id,8)))return false;
+                                if(composerModelLabel({model:id,bits:4,precisionLevel:1})!==modelLabel(id,4)+' '+L('· 混合精度'))return false;
+                                chat.selected=starter;
+                                return !composerModelLabel(null)&&menu===$('model')&&editor===$('input');
+                              } finally {profile.first=greeting;chat.selected=selected;state=original;}
+                            })()
+                            """)
                         try await perform("document.querySelector('[data-action=sayHello]').click()")
                         try await expect("$('input').value===L('你好！请用中文打个招呼。') && !activeChat()")
                         try await perform("setDraft('')")

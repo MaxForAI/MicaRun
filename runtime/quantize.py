@@ -11,6 +11,7 @@ import traceback
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from micarun.repack import convert
+from micarun.chat_format import local_tokenizer_options
 
 
 def watch(parent):
@@ -25,7 +26,7 @@ def check_copy(src, dst, bits, compare):
     from mlx_lm import load, generate
     from micarun.calibration import distribution, probes, HOLDOUT
     def open_local(folder):
-        return load(folder,trust_remote_code=False,tokenizer_config={"local_files_only":True})
+        return load(folder,trust_remote_code=False,tokenizer_config=local_tokenizer_options(folder))
     quality={}
     if compare:
         original,tok=open_local(src)
