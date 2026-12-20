@@ -197,7 +197,7 @@ function modelRow(m){
 }
 function hardwareSummary(){
   const sample=profile.sample||{};
-  const summary=profile.current?"检测中…":sample.tps?`0.6B 实测 ${Math.round(sample.tps)} tok/s`:"检测性能";
+  const summary=profile.current?"检测中…":sample.tps?`270M 实测 ${Math.round(sample.tps)} tok/s`:"检测性能";
   const chip=esc(profile.chip||state.chip||"Apple Silicon");
   return button("hardware",`${chip} · ${GiB(profile.total||state.total)}<i></i>${summary}${icon("info",15)}`,"chip","hardwareLink");
 }
@@ -300,7 +300,7 @@ function infoDialog(m){
   const note=fixedModel(m)?esc(modelNotes[m.id]||"使用模型原始精度。"):
     m.localOnly?"这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。":
     m.kind==="generate"?"Auto 在内存吃紧时可将最后一次去噪的部分前馈层降至 6 位。其余步骤保持原精度。":
-    m.kind==="asr"?"可从内置权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
+    m.kind==="asr"?"可从原始权重生成本地语音识别副本。Auto 在转写开始时按内存选择版本。":
     "Auto 按内存选用已有版本。"+(m.id==="qwen3-06-4bit"?"均衡模式会尽量保持 4 位。":
     ["qwen3-06-8bit","qwen3-4b-instruct","qwen35-9b-8bit"].includes(m.id)?"使用源文件时可动态调整部分前馈层。":"")+
     "内存持续紧张时可换用已生成的轻量副本，回答会短暂停顿。手动选择后将固定精度。";
@@ -330,7 +330,7 @@ function dropDialog(m,bits){
 }
 function hardwareDialog(){
   const sample=profile.sample||{}, name=profile.recommended;
-  const summary=profile.current?"正在测试内置模型…":sample.tps?`0.6B · ${sample.tokens} tokens · ${Math.round(sample.tps)} tok/s`:"尚未完成测速";
+  const summary=profile.current?"正在测试内置模型…":sample.tps?`270M · ${sample.tokens} tokens · ${Math.round(sample.tps)} tok/s`:"尚未完成测速";
   const action=profile.current?button("skipProbe","停止检测","","control"):
     button("measure","重新检测","refresh","control",state.paused?"disabled":"");
   modal(`<h3>${esc(profile.chip||state.chip)} · ${GiB(profile.total||state.total)}</h3>

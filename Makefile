@@ -109,6 +109,13 @@ offline-app:
 extras:
 	$(PYTHON) -B tools/stage.py --fetch-extras
 
+.PHONY: preview preview-app
+preview: deps test preview-app
+
+preview-app:
+	$(PYTHON) -B tools/stage.py --preview
+	$(PYTHON) -B tools/verify.py "dist/preview/MicaRun Preview.app"
+
 full-app:
 	$(PYTHON) -B tools/stage.py --full
 	$(PYTHON) -B tools/verify.py dist/full/MicaRun.app

@@ -10,6 +10,7 @@ from collections import Counter
 
 from python_runtime import ABI, validate, validate_speech_runtime
 import sparkle
+from editions import product_info
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "runtime"))
@@ -42,7 +43,8 @@ def verify(app):
     sparkle.verify_layout(app)
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
     source_info = plistlib.loads((BASE / "app/Info.plist").read_bytes())
-    if info != {**source_info, sparkle.EDITION: info.get(sparkle.EDITION)}:
+    edition = info.get(sparkle.EDITION)
+    if info != product_info(source_info, edition):
         raise ValueError("App version, public key or update policy differs from source")
     engine = bundle / "Resources/engine"
     site = engine / f"python/lib/python{ABI}/site-packages"
@@ -76,9 +78,19 @@ def verify(app):
     video = {k:dict(v,bundled=v["bundled"] or k=="fastmetal-1-3b-qad") for k,v in full.items()}
     if registry not in (standard,full,video):
         raise ValueError("Packaged catalog does not match the project registry")
-    if info[sparkle.EDITION] != ("full" if registry == standard else "offline"):
+    if edition not in (("full", "preview") if registry == standard else ("offline",)):
         raise ValueError("Update channel does not match bundled model inventory")
-    print("Edition", "offline with video" if registry == video else "offline" if registry == full else "full")
+    print("Edition", "offline with video" if registry == video else edition)
+    if registry == standard:
+        bundled = [m for m in registry.values() if m["bundled"]]
+        if len(bundled) != 1 or bundled[0]["kind"] != "chat" or not bundled[0].get("starter"):
+            raise ValueError("Unexpected weights in the single-model edition")
+    if (bundle / "Resources/Messages.json").read_bytes() != (BASE / "app/Messages.json").read_bytes():
+        raise ValueError("Missing or stale localization")
+    for lang in info["CFBundleLocalizations"]:
+        rel = Path(lang + ".lproj") / "InfoPlist.strings"
+        if (bundle / "Resources" / rel).read_bytes() != (BASE / "app" / rel).read_bytes():
+            raise ValueError(f"Missing or stale privacy text for {lang}")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
     folders = {f.name for f in (engine / "models").iterdir()}

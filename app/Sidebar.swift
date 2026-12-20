@@ -77,7 +77,7 @@ struct Sidebar: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 9).padding(.vertical, 8)
-            .background(Color.primary.opacity(state.overMeter ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.primary.opacity(state.overMeter ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { state.overMeter = $0 }
@@ -92,13 +92,13 @@ struct Sidebar: View {
             })) {
                 Section("工作区") {
                     ForEach(SidebarState.pages.prefix(5)) { page in
-                        Label(page.title, systemImage: page.symbol)
+                        Label(L(page.title), systemImage: page.symbol)
                             .tag(page.id)
                     }
                 }
                 Section("管理") {
                     ForEach(SidebarState.pages.dropFirst(5)) { page in
-                        Label(page.title, systemImage: page.symbol)
+                        Label(L(page.title), systemImage: page.symbol)
                             .badge(page.id == "queue" ? state.meter.count : 0)
                             .tag(page.id)
                     }
@@ -114,7 +114,8 @@ struct Sidebar: View {
                 }
             }
             .listStyle(.sidebar)
-            .environment(\.defaultMinListRowHeight, 28)
+            .environment(\.defaultMinListRowHeight, 30)
+            .tint(.primary)
             .accessibilityLabel("侧栏")
             VStack(spacing: 6) {
                 Divider().padding(.horizontal, 8)
@@ -132,7 +133,7 @@ struct Sidebar: View {
                     }
                     .padding(.horizontal, 10).frame(minHeight: 32)
                     .background(Color.primary.opacity(state.selection == "settings" ? 0.12 : state.overSettings ? 0.06 : 0),
-                                in: RoundedRectangle(cornerRadius: 10))
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).onHover { state.overSettings = $0 }.help("设置 (⌘,)")

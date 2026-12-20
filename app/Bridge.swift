@@ -41,6 +41,13 @@ final class Bridge {
                 try fm.linkItem(at:url, to:target.appendingPathComponent(url.lastPathComponent))
             }
         }
+        #else
+        if Bundle.main.object(forInfoDictionaryKey: "MicaRunEdition") as? String == "preview" {
+            let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                      appropriateFor: nil, create: true)
+            let isolated = support.appendingPathComponent("MicaRun Preview", isDirectory: true)
+            process.arguments?.append(contentsOf: ["--data", isolated.path])
+        }
         #endif
         process.currentDirectoryURL = cache
         process.environment = [

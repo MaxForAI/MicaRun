@@ -117,7 +117,7 @@ function providerDialog(id){
     ${dialogEnd(action,"关闭")}`);
 }
 const modelScenes={
-  talk:{title:"离线语音对话",target:"chat",description:"按住说话，松开发送，回答按句朗读。",routes:{asr:"whisper-base",chat:"qwen3-06-4bit",tts:"macos-speech"}},
+  talk:{title:"离线语音对话",target:"chat",description:"按住说话，松开发送，回答按句朗读。",routes:{asr:"whisper-base",chat:"gemma3-270m-dwq",tts:"macos-speech"}},
   radio:{title:"中文旁白",target:"tts",description:"用 Kokoro 对比普通话音色，朗读自己的文稿。",routes:{tts:"kokoro-82m"}},
   notes:{title:"会议整理",target:"asr",description:"先转写，再将选中段落带到对话中整理。",routes:{asr:"whisper-small",chat:"qwen3-4b-instruct"}},
   code:{title:"代码助手",target:"chat",description:"用指令模型解释和修改代码。",routes:{chat:"qwen3-4b-instruct"}},

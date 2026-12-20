@@ -302,7 +302,11 @@ class ModelLibrary(unittest.TestCase):
             self.assertTrue(self.c.condition.wait_for(lambda: LARGE not in self.c.installed, 2))
 
     def test_immutable_and_symlink_protection(self):
-        for model in [DEFAULT_MODEL, "whisper-base", "unknown", "../escape", None]:
+        for key in ["whisper-base", "qwen3-06-4bit"]:
+            model, path = self.s.model(key)
+            self.assertFalse(model["bundled"])
+            self.assertEqual(path, self.e.paths[key])
+        for model in [DEFAULT_MODEL, "unknown", "../escape", None]:
             with self.assertRaises(RunError):
                 self.s.start(model)
             with self.assertRaises(RunError):

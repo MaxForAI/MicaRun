@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import sparkle
+from editions import product_info, PREVIEW_NAME
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / ".build"
@@ -67,6 +68,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
     variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--preview",action="store_true",help="Separate local preview, no update feed")
     variant.add_argument("--full",action="store_true",help="Full product with one small LLM")
     variant.add_argument("--offline",action="store_true",help="Preload three local text variants")
     parser.add_argument("--with-video", action="store_true", help="Include the verified developer video cache")
@@ -88,7 +90,10 @@ def main():
         return
     sparkle.prepare()
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
-    target = target / ("offline" if args.offline else "full" if args.full else "") / "MicaRun.app"
+    if args.preview:
+        target = target / "preview" / (PREVIEW_NAME + ".app")
+    else:
+        target = target / ("offline" if args.offline else "full" if args.full else "") / "MicaRun.app"
     target.parent.mkdir(exist_ok=True, parents=True)
     icons = BUILD / "MicaRun.icns"
     cache = BUILD / "swift-cache"
@@ -109,11 +114,18 @@ def main():
             *sorted((ROOT / "app").glob("*.swift")), *extras, "-o", executable)
         info = plistlib.loads((ROOT / "app/Info.plist").read_bytes())
         assert info["CFBundleShortVersionString"] == VERSION
-        # The default and --full targets ship the same two models. Keep preloaded editions separate.
-        info[sparkle.EDITION] = "offline" if args.offline else "full"
+        info = product_info(info, "preview" if args.preview else "offline" if args.offline else "full")
+        if not args.offline:
+            shipped = [m for m in registry.values() if m["bundled"]]
+            if len(shipped) != 1 or not shipped[0].get("starter") or shipped[0]["kind"] != "chat":
+                raise ValueError("Standard bundle must contain only the starter text model")
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
         sparkle.embed(app)
         copy(icons, resources / "MicaRun.icns")
+        copy(ROOT / "app/Messages.json", resources / "Messages.json")
+        for lang in info["CFBundleLocalizations"]:
+            translations = ROOT / "app" / (lang + ".lproj")
+            shutil.copytree(translations, resources / translations.name)
         ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
         shutil.copytree(ROOT / "app/web", resources / "web", ignore=ignore)
         shutil.copytree(ROOT / "runtime", engine, ignore=ignore)

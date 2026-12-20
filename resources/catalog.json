@@ -1,5 +1,70 @@
 [
   {
+    "id": "gemma3-270m-dwq",
+    "title": "Gemma 3 270M IT",
+    "kind": "chat",
+    "bits": 4,
+    "context": 4096,
+    "repository": "mlx-community/gemma-3-270m-it-4bit-DWQ",
+    "revision": "3bac6099af3cdd730fd802b98c4c9d58db586093",
+    "license": "gemma",
+    "bundled": true,
+    "estimateMiB": 896,
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "bytes": 35,
+        "gitBlob": "e17bde03d42feda32d1abfca6d3b598b9a020df7"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 1532,
+        "gitBlob": "1117055ab8e8c90e1b200be00cddb78943616d9e"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1654,
+        "gitBlob": "50f9453af426c93a7290730a3631cda61dfc7f6e"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 173,
+        "gitBlob": "8abad5a888ba9ecb3fe04183b02436c633b6aa76"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 150939130,
+        "sha256": "dffc64a8f3fb90f0b17c6c927722bfc19917197e3c48bd5ca896f0865ccd70b9"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 34944,
+        "gitBlob": "5a4d220368df7d85bdf2beef0b6474e2a577458d"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 662,
+        "gitBlob": "1a6193244714d3d78be48666cb02cdbfac62ad86"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 33384568,
+        "sha256": "4667f2089529e8e7657cfb6d1c19910ae71ff5f28aa7ab2ff2763330affad795"
+      },
+      {
+        "name": "tokenizer.model",
+        "bytes": 4689074,
+        "sha256": "1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 1155373,
+        "gitBlob": "0cb8ef68ea71f15e04616375bc6923167612cbce"
+      }
+    ],
+    "starter": true
+  },
+  {
     "id": "qwen3-06-4bit",
     "title": "Qwen3 0.6B",
     "kind": "chat",
@@ -8,7 +73,7 @@
     "repository": "mlx-community/Qwen3-0.6B-4bit",
     "revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
     "license": "apache-2.0",
-    "bundled": true,
+    "bundled": false,
     "estimateMiB": 1050,
     "precisionBytes": {
       "3": 276882846
@@ -206,7 +271,7 @@
     "repository": "ggerganov/whisper.cpp",
     "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
     "license": "mit",
-    "bundled": true,
+    "bundled": false,
     "estimateMiB": 750,
     "files": [
       {

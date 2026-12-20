@@ -74,6 +74,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             self?.deliver(["event":"fatal","message":"本地引擎意外退出。请重新打开 MicaRun。"])
         }
         let config = WKWebViewConfiguration()
+        config.userContentController.addUserScript(WKUserScript(source:AppLanguage.initialScript,
+                                                               injectionTime:.atDocumentStart, forMainFrameOnly:true))
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.add(self, name: "native")
@@ -160,6 +162,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
               let op = msg["op"] as? String else { return }
         let id = msg["id"] as? String ?? ""
         switch op {
+        case "language":
+            guard let code = msg["choice"] as? String, AppLanguage.select(code) else { return }
+            setupMenu()
+            chrome.sidebar.objectWillChange.send()
+            deliver(AppLanguage.payload)
         case "window": chrome.update(msg)
         case "checkUpdate": updates.check()
         case "setAutomaticUpdates":
@@ -360,7 +367,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         let app = submenu("MicaRun")
         app.addItem(withTitle:"关于 MicaRun", action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent:"")
-        app.addItem(withTitle:"检查更新…", action:#selector(checkUpdates), keyEquivalent:"").target = self
+        if Bundle.main.object(forInfoDictionaryKey: "MicaRunEdition") as? String != "preview" {
+            app.addItem(withTitle:"检查更新…", action:#selector(checkUpdates), keyEquivalent:"").target = self
+        }
         app.addItem(withTitle:"设置…", action:#selector(preferences), keyEquivalent:",").target = self
         app.addItem(.separator())
         app.addItem(withTitle:"隐藏 MicaRun", action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")
@@ -381,7 +390,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         sidebar.target = chrome.split
         view.addItem(.separator())
         for (i,page) in SidebarState.pages.enumerated() {
-            let item=view.addItem(withTitle:page.title,action:#selector(selectSection(_:)),keyEquivalent:String(i+1))
+            let item=view.addItem(withTitle:L(page.title),action:#selector(selectSection(_:)),keyEquivalent:String(i+1))
             item.representedObject=page.id
             item.target=self
         }

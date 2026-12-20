@@ -1,5 +1,5 @@
 "use strict";
-const starter="qwen3-06-4bit";
+const starter="gemma3-270m-dwq";
 let profile={sample:{},first:true,current:"",recommended:"",alternatives:[]};
 
 function deviceCard(compact=false){
@@ -14,8 +14,8 @@ function deviceCard(compact=false){
                          'data-id="'+name+'" '+(storeState.transfer||state.paused?"disabled":"")):
     name!==starter?button("use","用于对话","right","control",'data-id="'+name+'"'):
     compact?button("openModels","查看模型","right","control"):"";
-  const summary=busy?"正在用内置 0.6B 实测…":
-    measured?("0.6B 实测 "+Math.round(sample.tps)+" tok/s"):"暂未测速";
+  const summary=busy?"正在用内置 270M 实测…":
+    measured?("270M 实测 "+Math.round(sample.tps)+" tok/s"):"暂未测速";
   const title=busy?"检测本机推理性能":!measured?"内置模型随时可用":
     name===starter?"建议继续使用内置模型":"推荐 "+esc(modelLabel(name));
   const detail=busy?"全程离线，可直接发送消息。":

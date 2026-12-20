@@ -32,6 +32,7 @@ function toast(str) {
 const button = (act,label,ico="",style="control",extra="") =>
     `<button type="button" class="${style}" data-action="${act}" ${extra}>${ico?icon(ico,16):""}${label}</button>`;
 const pickerNames={
+  interfaceLanguage:"界面语言",
   voice:"系统声音",voiceLanguage:"声音语言",presetChoice:"我的音色",language:"源语言",playback:"播放方式",
   vendor:"模型厂商",kind:"模型用途",support:"安装状态",scene:"场景",autoCopy:"自动生成精度",
   apiPreset:"API 音色",apiVoiceFilter:"按模型筛选音色",exampleKind:"接口示例",voiceFormat:"音色输出格式",
@@ -219,7 +220,7 @@ function submitQuestion(text,utterance){
   return task;
 }
 function submit(kind,args,ext={},background=false) {
-  const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString("zh-CN",{hour12:false}),...ext};
+  const job={id:key(),kind,model:args.model,status:"pending",text:"",label:"等待调度",time:new Date().toLocaleTimeString(languageTag(),{hour12:false}),...ext};
   jobs.unshift(job);
   if(jobs.length>150) jobs=jobs.filter((j,i)=>i<100||running(j));
   post("submit",{id:job.id,kind,args,background,...(kind==="tts"&&args.stream?{smooth:speech.playback==="smooth"}:{})});
@@ -443,15 +444,17 @@ function preferences(){
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
 function settingsView(){
-  panel('<div class="heading"><h2>软件更新</h2></div>'+updateBox()+'<h3 class="sectionTitle">推理与内存</h3><div class="box controls">'+
+  panel('<div class="heading"><h2>通用</h2></div><div class="box controls">'+languageField()+
+    '</div><h3 class="sectionTitle">软件更新</h3>'+updateBox()+'<h3 class="sectionTitle">推理与内存</h3><div class="box controls">'+
     field("模型闲置释放","文本模型按此时间卸载。流式语音最多保留 30 秒，内存紧张时提前卸载。选择「每次用完」可关闭复用。",opt("idle",state.idle,[[0,"每次用完"],[30,"30 秒"],[120,"2 分钟"],[300,"5 分钟"],[900,"15 分钟"]]))+
     field("默认模型策略",policyNote(),prefs())+
     field("默认推理精度","单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。",opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on","Auto · 均衡"],["deep","Auto · 优先省内存"],["off","原始精度"]]))+
     field("单独设置精度","在模型库中选择固定精度，或为 Auto 生成轻量副本。",button("openModels","模型库","models"))+
-    field("内存预算","为前台语音识别预留 "+mb(state.asrReserve)+"，随转写模型调整。",'<b>'+mb(state.cap)+'</b>')+
+    field("内存预算",state.asrReserve?"为前台语音识别预留 "+mb(state.asrReserve)+"，随转写模型调整。":"按当前任务和系统可用内存分配。",'<b>'+mb(state.cap)+'</b>')+
     '</div><h3 class="sectionTitle">关于</h3><div class="box controls">'+
     field("数据与隐私","对话和录音仅在本机处理。退出时清除本次会话和临时音视频，已保存的文件不受影响。","")+
-    field("MicaRun "+esc(version),(models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"多模型离线版":"完整版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
+    field("MicaRun "+esc(version),(software.edition==="preview"?"本地预览版":models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?"多模型离线版":"轻量版")+" · Apple Silicon · Apache 2.0",button("licenses","第三方声明","folder"))+'</div>');
+  $("interfaceLanguage").onchange=e=>post("language",{choice:e.target.value});
   preferences();
 }
 function queue(){
@@ -561,6 +564,7 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="language")return receiveLanguage(e);
   if(type==="navigate"||type==="command"||type==="find")return windowCommand(e);
   if($("dialog").open&&["settings","newChat","showUpdates"].includes(type))return;
   if(type==="voices")return receiveVoices(e);
@@ -656,7 +660,7 @@ function receive(e){
   }
   let task=jobBy(e.id);
   if(!task&&type==="queued"&&e.kind==="quantize"){
-    task={id:e.id,kind:e.kind,model:e.model,bits:e.bits,time:new Date().toLocaleTimeString("zh-CN",{hour12:false})};
+    task={id:e.id,kind:e.kind,model:e.model,bits:e.bits,time:new Date().toLocaleTimeString(languageTag(),{hour12:false})};
     jobs.unshift(task);
     if(e.id.startsWith("auto-"))toast("Auto 已安排 4 位量化，可在模型库取消");
   }

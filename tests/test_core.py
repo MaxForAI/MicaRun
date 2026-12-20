@@ -27,12 +27,15 @@ class Policy(unittest.TestCase):
         return plan(job or Task("a", "chat", {"model": "auto"}), **kwargs)
 
     def test_reserve_for_asr(self):
-        self.assertEqual(self.decision(cap=2*GIB).model, DEFAULT_MODEL)
+        self.assertEqual(self.decision(cap=2*GIB).model, "qwen3-06-4bit")
+        self.assertEqual(self.decision(cap=2*GIB,installed=[DEFAULT_MODEL]).model, DEFAULT_MODEL)
         self.assertEqual(self.decision(cap=3*GIB).model, "qwen3-06-8bit")
         self.assertEqual(self.decision(cap=8*GIB).model, "qwen3-4b-instruct")
 
     def test_warm_and_explicit(self):
-        self.assertEqual(self.decision(warm=DEFAULT_MODEL).model, DEFAULT_MODEL)
+        self.assertEqual(self.decision(warm=DEFAULT_MODEL,installed=[DEFAULT_MODEL]).model, DEFAULT_MODEL)
+        self.assertEqual(self.decision(warm="qwen3-06-4bit").model, "qwen3-06-4bit")
+        self.assertEqual(self.decision(warm=DEFAULT_MODEL).action, "evict")
         self.assertEqual(self.decision(warm=DEFAULT_MODEL, preference="quality").action, "evict")
         self.assertEqual(self.decision(preference="compact").model, DEFAULT_MODEL)
         locked = Task("a", "chat", {"model": "qwen3-4b-instruct"})

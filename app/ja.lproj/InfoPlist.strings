@@ -1,0 +1,1 @@
+"NSMicrophoneUsageDescription" = "録音を開始したときだけマイクを使います。音声はこのMacで文字に変換され、外部には送信されません。";

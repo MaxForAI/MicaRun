@@ -44,7 +44,9 @@ final class AppUpdates: NSObject {
     private var guardID: String?
     private var shouldWait = false
     private var retryTermination: (() -> Void)?
-    private var automatic: Bool { defaults.object(forKey: Key.automatic) as? Bool ?? (edition != "offline") }
+    private var automatic: Bool {
+        edition != "preview" && (defaults.object(forKey: Key.automatic) as? Bool ?? (edition != "offline"))
+    }
     private var started = false
     private lazy var updater = SPUUpdater(hostBundle:.main, applicationBundle:.main,
                                           userDriver:self, delegate:self)
@@ -61,6 +63,7 @@ final class AppUpdates: NSObject {
     }
 
     func start() {
+        guard edition != "preview" else { publish(); return }
         restore()
         publish()
         if automatic { schedule() }
@@ -123,6 +126,7 @@ final class AppUpdates: NSObject {
     }
 
     func setAutomatic(_ enabled: Bool) {
+        guard edition != "preview" else { publish(); return }
         defaults.set(enabled, forKey:Key.automatic)
         if !enabled && !manualCheck && phase == .checking {
             checkTask?.cancel()
@@ -134,7 +138,7 @@ final class AppUpdates: NSObject {
     }
 
     func check(manual: Bool = true) {
-        guard !phase.installing, phase != .checking, manual || automatic else { publish(); return }
+        guard edition != "preview", !phase.installing, phase != .checking, manual || automatic else { publish(); return }
         timer?.invalidate()
         manualCheck = manual
         change(.checking)

@@ -1,5 +1,5 @@
 "use strict";
-let software = {phase:"idle", automatic:true, version:"", edition:"full"};
+let software = {phase:"idle", automatic:true, version:"", edition:language.edition||"full"};
 let updateDeferred = false;
 const installingUpdate = () => ["verifying","downloading","extracting"].includes(software.phase);
 
@@ -63,14 +63,17 @@ function updateDetails(){
     title+'</strong><p>'+hint+'</p>'+progress+'</div></div><div class="updateActions">'+secondary+primary+'</div>';
 }
 function updateBox(){
+  if(software.edition==="preview")return '<div class="box controls updates">'+
+    field("MicaRun Preview "+esc(software.version),"模型和设置单独保存。预览版不检查或安装更新。","")+'</div>';
   return '<div class="box controls updates"><div class="field" id="releaseInfo" role="status">'+updateDetails()+'</div>'+
     field("自动检查更新","每天在应用打开时向 GitHub 检查一次。仅在你确认后下载并安装。",
       '<button role="switch" aria-checked="'+software.automatic+'" aria-label="自动检查更新" id="updateSwitch" data-action="toggleUpdates"></button>')+'</div>';
 }
 
 function receiveUpdate(u){
-  const before=software.phase;
+  const before=software.phase, oldEdition=software.edition;
   software=u;
+  if(oldEdition!==u.edition&&route==="settings")refreshPage();
   if(!installingUpdate())updateDeferred=false;
   if($("releaseInfo"))setMarkup($("releaseInfo"),updateDetails());
   $("updateSwitch")?.setAttribute("aria-checked",String(u.automatic));

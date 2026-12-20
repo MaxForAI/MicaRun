@@ -13,7 +13,7 @@ from .machine import GIB, MIB
 from .planner import DEFAULT_MODEL
 
 PROBE = "从一数到一百，按顺序写出每个整数和对应的中文大写，每行写一组。"
-SCHEMA = 1
+SCHEMA = 2
 RECHECK_SECONDS = 600
 
 
@@ -52,9 +52,9 @@ def rank(models, state, sample, disk):
     elif pick == DEFAULT_MODEL:
         reason = "优先保证响应速度和系统余量，先用内置模型即可。"
     elif pick == "qwen3-06-8bit":
-        reason = "保留快速响应，使用更高位宽的同尺寸权重。"
+        reason = "适合基础对话，给其他应用留出内存。"
     else:
-        reason = "适合日常写作和多轮问答，并为系统与语音识别留出空间。"
+        reason = "适合日常写作和多轮问答，给系统留出内存。"
     provisional_rate = provisional(sample, state["total"])
     if normal and provisional_rate:
         reason = "本次测速偏慢，可能受其他任务影响。建议空闲时重测。"

@@ -1,6 +1,7 @@
 "use strict";
 // Downloadable entries take their file list and revision from the signed runtime catalog.
 const providers={
+  "gemma3-270m-dwq": {"vendor":"Google","source":"https://huggingface.co/google/gemma-3-270m-it","license":"Gemma 条款","fmt":"MLX · 4 位 DWQ","desc":"内置轻量模型，用于首次对话和本机测速。复杂问题建议使用更大的模型。"},
   "deepseek-r1-distill-15b-4bit": {"vendor":"DeepSeek","source":"https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B","license":"原模型 MIT · 另见 Qwen 来源说明","fmt":"MLX · 4 位","desc":"小型推理模型。回答可能含推理过程，建议为复杂问题留足输出长度。仅手动选择。"},
   "gemma": {"vendor":"Google","source":"https://huggingface.co/google/gemma-3-1b-it","license":"Gemma 条款","fmt":"MLX · 4 位","desc":"纯文本指令版。先核对模型条款和对话模板，暂不自动下载。","title":"Gemma 3 1B IT","kind":"chat","link":"https://huggingface.co/mlx-community/gemma-3-1b-it-4bit/tree/2d44e83dc9e80843d22fb941d3d699a0b1351aa6","repo":"mlx-community/gemma-3-1b-it-4bit","rev":"2d44e83dc9e80843d22fb941d3d699a0b1351aa6","size":771863590},
   "llama": {"vendor":"Meta","source":"https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct","license":"Llama 3.2 Community License","fmt":"MLX · 4 位","desc":"指令对话模型。请先查看原作者的许可与使用条件。","title":"Llama 3.2 3B Instruct","kind":"chat","link":"https://huggingface.co/mlx-community/Llama-3.2-3B-Instruct-4bit/tree/7f0dc925e0d0afb0322d96f9255cfddf2ba5636e","repo":"mlx-community/Llama-3.2-3B-Instruct-4bit","rev":"7f0dc925e0d0afb0322d96f9255cfddf2ba5636e","size":1824825759},

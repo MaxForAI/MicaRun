@@ -10,9 +10,13 @@ from micarun.elastic import ELASTIC_ID, NINE, policy
 from micarun.engines import RunError
 from micarun.machine import GIB, MIB
 from micarun.p14 import descriptor
-from micarun.planner import DEFAULT_MODEL, Task, lighter_copy, plan, profiles, validate
+from micarun.planner import Task, lighter_copy, plan, profiles, validate
 from micarun.precision import PrecisionBank, WHISPER, VIDEO, modes, targets, Preparation
 from micarun.repack import layout, rewrite
+
+
+# Precision fixtures exercise Qwen's supported 4 → 3 bit conversion, never the fixed starter.
+SMALL_QWEN = "qwen3-06-4bit"
 
 
 class Layout(unittest.TestCase):
@@ -55,7 +59,7 @@ class Layout(unittest.TestCase):
         with self.assertRaises(ValueError):
             rewrite(src,4,3)
         self.assertEqual(targets(MODELS[NINE]),(6,4,3))
-        self.assertEqual(targets(MODELS[DEFAULT_MODEL]),(3,))
+        self.assertEqual(targets(MODELS[SMALL_QWEN]),(3,))
         self.assertEqual(modes(MODELS[VIDEO]),("auto","8","6"))
         self.assertEqual(modes(descriptor()),("auto","source","light","compact"))
 
@@ -134,15 +138,15 @@ class Registry(unittest.TestCase):
     def test_never_touch_unknown_or_symlinked_files(self):
         outside=self.data/"unmanaged"
         outside.mkdir()
-        self.bank.path(DEFAULT_MODEL,3).symlink_to(outside)
-        for source,bits in ((DEFAULT_MODEL,3),(NINE,8),(NINE,2),(WHISPER,True),("../",3)):
+        self.bank.path(SMALL_QWEN,3).symlink_to(outside)
+        for source,bits in ((SMALL_QWEN,3),(NINE,8),(NINE,2),(WHISPER,True),("../",3)):
             with self.assertRaises(RunError):
                 self.bank.validate_new(source,bits)
             with self.assertRaises(RunError):
                 self.bank.remove(source,bits)
         for mode in ("3","2","16","light",3,None):
             with self.assertRaises(RunError):
-                self.bank.save(DEFAULT_MODEL,mode)
+                self.bank.save(SMALL_QWEN,mode)
         self.assertTrue(outside.exists())
 
     def demand_controller(self):
@@ -159,7 +163,7 @@ class Registry(unittest.TestCase):
     def test_deferred_permission_saved_once_and_cancelled(self):
         c,events=self.demand_controller()
         with self.assertRaises(RunError):
-            c.change_precision(DEFAULT_MODEL,"auto4")
+            c.change_precision(SMALL_QWEN,"auto4")
         with c.condition:
             c.change_precision(NINE,"auto4")
             self.assertEqual(PrecisionBank(self.data,MODELS).selected[NINE],"auto4")
@@ -228,19 +232,20 @@ class Registry(unittest.TestCase):
         c=SimulatedController(Machine(),backend,lambda m:None)
         self.addCleanup(c.close)
         with c.condition:
-            c.change_precision(DEFAULT_MODEL,"4")
-            t=c.submit("a","chat",dict(PROMPT,model=DEFAULT_MODEL))
-            c.change_precision(DEFAULT_MODEL,"auto")
-            self.assertEqual(t.precision_modes[DEFAULT_MODEL],"4")
+            c.installed.append(SMALL_QWEN)
+            c.change_precision(SMALL_QWEN,"4")
+            t=c.submit("a","chat",dict(PROMPT,model=SMALL_QWEN))
+            c.change_precision(SMALL_QWEN,"auto")
+            self.assertEqual(t.precision_modes[SMALL_QWEN],"4")
             self.assertFalse(c.submit("b","chat",PROMPT,sink=lambda m:None).precision_modes)
             c.cancel("a")
             c.cancel("b")
-            q=c.submit("c","quantize",dict(model=DEFAULT_MODEL,bits=3))
+            q=c.submit("c","quantize",dict(model=SMALL_QWEN,bits=3))
             self.assertTrue(q.background)
             with self.assertRaises(RunError):
-                c.change_precision(DEFAULT_MODEL,"4")
+                c.change_precision(SMALL_QWEN,"4")
             with self.assertRaises(RunError):
-                c.submit("d","quantize",dict(model=DEFAULT_MODEL,bits=3))
+                c.submit("d","quantize",dict(model=SMALL_QWEN,bits=3))
             c.cancel("c")
 
 
@@ -282,20 +287,20 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(reservations(MODELS[VIDEO]),{})
 
     def test_balanced_keeps_three_bit_last(self):
-        job=Task("j","chat",dict(model=DEFAULT_MODEL),variants={(DEFAULT_MODEL,3):270_000_000},
-                 precision_modes={DEFAULT_MODEL:"auto"})
-        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[4,3])
+        job=Task("j","chat",dict(model=SMALL_QWEN),variants={(SMALL_QWEN,3):270_000_000},
+                 precision_modes={SMALL_QWEN:"auto"})
+        self.assertEqual(profiles(job,MODELS[SMALL_QWEN],"warning"),[4,3])
         job.deep=True
-        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"warning"),[3,4])
-        job.precision_modes[DEFAULT_MODEL]="3"
-        self.assertEqual(profiles(job,MODELS[DEFAULT_MODEL],"normal"),[3])
+        self.assertEqual(profiles(job,MODELS[SMALL_QWEN],"warning"),[3,4])
+        job.precision_modes[SMALL_QWEN]="3"
+        self.assertEqual(profiles(job,MODELS[SMALL_QWEN],"normal"),[3])
 
     def test_live_change_requires_sustained_warning_and_is_limited_to_one(self):
         row=MODELS[NINE]
         task=Task("j","chat",dict(model=NINE),adaptive=True,bits=8,cursor=12,
                   charge=row["estimateMiB"]*MIB,precision_modes={NINE:"auto"},
                   variants={(NINE,6):7_500_000_000,(NINE,4):5_100_000_000,
-                            (DEFAULT_MODEL,3):270_000_000})
+                            (SMALL_QWEN,3):270_000_000})
         self.assertFalse(lighter_copy(task,row,"warning",2*GIB,0,1))
         self.assertFalse(lighter_copy(task,row,"warning",2*GIB,1,4))
         self.assertFalse(lighter_copy(task,row,"normal",2*GIB,1,6))
@@ -317,7 +322,7 @@ class Scheduling(unittest.TestCase):
         row=MODELS[NINE]
         task=Task("j","chat",dict(model=NINE),bits=8,cursor=12,
                   charge=row["estimateMiB"]*MIB,precision_modes={NINE:"auto"},
-                  variants={(DEFAULT_MODEL,6):345_000_000,(NINE,3):4_000_000_000})
+                  variants={(SMALL_QWEN,6):345_000_000,(NINE,3):4_000_000_000})
         def urgent():
             return lighter_copy(task,row,"warning",500*MIB,0,1)
         self.assertFalse(urgent())

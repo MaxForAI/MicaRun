@@ -12,7 +12,7 @@ from .precision import WHISPER, reservation
 from .motion_spec import charges, label, stage, validate_motion
 from .routing import SYSTEM, VOX, FISH, VOICES, LANGUAGES, VISION, VISION_V2, SPEAKERS, QWEN_TTS
 
-DEFAULT_MODEL = "qwen3-06-4bit"
+DEFAULT_MODEL = "gemma3-270m-dwq"
 PRESETS = {"balanced", "quality", "compact", "speed"}
 ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,72}")
 IDLE = (0, 30, 120, 300, 900)
@@ -394,7 +394,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             reuse = warm==key and (not warm_bits or warm_bits==bits)
             # Keep the warm adaptive tier until sufficient headroom persists.
             level = warm_level if auto and reuse else 0
-            if key == DEFAULT_MODEL and not job.deep:
+            if key in (DEFAULT_MODEL, "qwen3-06-4bit") and not job.deep:
                 level=0
             elif key!=ELASTIC_ID and not job.deep:
                 level=min(level,1)
@@ -415,6 +415,10 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             options.append((model,bits,tier,cost,reuse))
             break  # respect the model's precision policy before ranking models
     if options:
+        # The welcome model is a fallback. A warm first-run probe must never
+        # keep Auto on a 270M model once a regular chat model fits.
+        if selected == "auto" and len(options) > 1 and preference != "compact":
+            options = [o for o in options if o[0] != DEFAULT_MODEL]
         chosen,reason=select(options,job.args,preference,models,timings)
         model,bits,tier,cost,reuse=chosen
         if warm and not reuse:
