@@ -1,4 +1,5 @@
 {
+  "可随时回到对话按住说话。转写会先让行，再从上一段继续。": ["Use push-to-talk in Chat at any time. Transcription will pause and resume from the last saved segment.","いつでもチャットで長押しして話せます。文字起こしは一時停止し、直前の区切りから再開します。","언제든지 대화로 돌아가 길게 눌러 말하세요. 전사가 일시 정지된 후 마지막 구간부터 이어집니다."],
   "文本向量": ["Text embeddings","テキスト埋め込み","텍스트 임베딩"],
   "与对话共用默认模型。此接口不保存会话，多轮时请回传历史和函数结果。": ["Uses the default chat model. This endpoint keeps no history. Send prior turns and function results with each follow-up.","チャットと同じ既定のモデルを使います。会話は保存されません。続けるには履歴と関数の結果を渡してください。","기본 대화 모델을 사용합니다. 대화는 저장되지 않습니다. 다음 요청에 이전 대화와 함수 결과를 포함하세요."],
   "使用对话模型的原始精度提取通用文本特征。自动模式使用内置模型。建立索引请固定同一版本。": ["Extracts general text features at the original precision. Auto uses the built-in model. Pin the same model version for an index.","チャットモデルの元の精度で汎用の特徴量を抽出します。自動では内蔵モデルを使います。索引には同じバージョンを指定してください。","대화 모델의 원본 정밀도로 일반 텍스트 특성을 추출합니다. 자동 모드는 내장 모델을 사용합니다. 색인에는 동일한 버전을 지정하세요."],

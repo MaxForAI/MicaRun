@@ -39,22 +39,58 @@ def fixture(b,home,count):
     return out
 
 
-def run(engine,source,home,count):
+def ask_while_transcribing(b,path,first):
+    """Use the same queue and voiceTurn flags as the desktop, without a microphone."""
+    started=time.monotonic()
+    def elapsed():
+        return round(1000*(time.monotonic()-started))
+    b.submit("ears","asr",model="whisper-base",path=path,language="en",voiceTurn=True)
+    held=b.wait(lambda e:e.get("id")=="meeting" and e.get("deferred"))
+    assert held["cursor"]>=first["cursor"]>0
+    heard=b.done("ears")
+    recognized=elapsed()
+    assert "france" in heard["text"].lower() or "capital" in heard["text"].lower()
+    b.submit("reply","chat",model="qwen3-06-4bit",messages=[dict(role="user",content=heard["text"])],
+             voiceTurn=True,maxTokens=55,temperature=0)
+    text=b.done("reply")["text"]
+    assert "paris" in text.lower(),text
+    b.submit("listen","tts",model="macos-speech",text=text,voice="Samantha",stream=True,
+             direct=True,voiceTurn=True)
+    packet=b.wait(lambda e:e.get("id")=="listen" and e["event"]=="audio")
+    audio=elapsed()
+    assert packet["offset"]==0 and packet["pcm"] and b.done("listen")["duration"]>.15
+    def subsequent(e):
+        return e.get("id")=="meeting" and e.get("committed") and e["cursor"]>held["cursor"]
+    next_clip=next((e for e in b.events if subsequent(e)),None) or b.wait(subsequent)
+    return dict(yieldMs=held["cursor"],nextClipMs=next_clip["cursor"],asrMs=recognized,
+                firstPacketMs=audio,synthesizedAnswer=True,expectedCity=True)
+
+
+def run(engine,source,home,count,talk=False):
     def new():
         return Bridge(engine/"python/bin/python3.13",engine,home)
     with closing(new()) as b:
         b.send("importLegacy",folder=str(source))
         assert b.wait(lambda e:e.get("name")=="legacy-app" and "result" in e)["result"]=="installed"
         original=fixture(b,home,count)
+        if talk:
+            assert count>=15
+            b.submit("question","tts",model="macos-speech",text="What is the capital of France?",voice="Samantha")
+            clip=b.done("question")["path"]
         start=time.monotonic()
         b.submit("meeting","asr",model="whisper-base",path=str(original),language="en",noteTitle=original.stem)
         first=b.wait(lambda e:e.get("id")=="meeting" and e.get("committed"))
+        if talk:
+            interruption=ask_while_transcribing(b,clip,first)
+            print("Interactive voice",interruption,flush=True)
         b.send("suspend")
         b.wait(lambda e:e.get("id")=="meeting" and e.get("deferred"))
         print("Suspended at",first["cursor"],"ms",flush=True)
     with closing(new()) as b:
         pending=b.wait(lambda e:e["event"]=="recovery")["items"]
         assert len(pending)==1 and pending[0]["cursor"]>=first["cursor"]
+        if talk:
+            assert pending[0]["cursor"]>=interruption["nextClipMs"]
         b.send("restoreTask",key=pending[0]["key"])
         last=0
         while True:
@@ -73,6 +109,8 @@ def run(engine,source,home,count):
         assert not item["saved"] and item["audio"] and item["rows"]==row["segments"]
         assert item["digest"]["highlights"] and item["digest"]["actions"],item["digest"]
         assert item["rows"][-1]["to"]>(count-1)*28000
+        assert all(x["to"]<=y["from"] for x,y in zip(item["rows"],item["rows"][1:]))
+        assert item["rows"][0]["from"]<first["cursor"]<item["rows"][-1]["to"]
         b.send("notes",action="find",key=key,query="report")
         found=b.wait(lambda e:e["event"]=="noteHits")
         assert found["items"] and found["items"][0]["key"]==key
@@ -105,7 +143,8 @@ def run(engine,source,home,count):
                 model="whisper-base",resumedAtMs=pending[0]["cursor"],segments=len(item["rows"]),
                 highlights=len(item["digest"]["highlights"]),actions=len(item["digest"]["actions"]),
                 searchMatches=len(found["items"]),reference=[cue["start"],cue["end"]],
-                privateDraftExpired=True,savedAudioVerified=True,deletedOnlyArchive=True)
+                privateDraftExpired=True,savedAudioVerified=True,deletedOnlyArchive=True,
+                voiceInterruption=interruption if talk else None)
 
 
 if __name__=="__main__":
@@ -114,9 +153,10 @@ if __name__=="__main__":
     args.add_argument("--source",type=Path,required=True)
     args.add_argument("--out",type=Path)
     args.add_argument("--count",type=int,default=30,choices=range(4,258))
+    args.add_argument("--talk",action="store_true",help="Also interrupt with a spoken question. Use >=15 clips.")
     a=args.parse_args()
     with tempfile.TemporaryDirectory(prefix="MicaRun-Notes-") as tmp:
-        result=run(a.engine.resolve(),a.source.resolve(),Path(tmp),a.count)
+        result=run(a.engine.resolve(),a.source.resolve(),Path(tmp),a.count,a.talk)
     print(json.dumps(result))
     if a.out:
         a.out.write_text(json.dumps(result,indent=2)+"\n")

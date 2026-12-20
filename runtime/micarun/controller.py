@@ -634,8 +634,16 @@ class Controller:
                     footprints={k: v or 0 for k, v in footprints.items()})
 
     def _preempt(self, task, other, available, pressure, footprints, now):
-        if (task.background or not other or not other.background or task.waits_for
+        if (task.background or not other or task.waits_for
                 or other.yield_requested.is_set() or other.cancel.is_set()):
+            return
+        # A desktop meeting already checkpoints complete clips. Let a spoken
+        # question take the ASR slot without making the user visit the queue.
+        # Keep the original priority on return, even when recovery is disabled.
+        meeting = (task.interactive and task.kind == other.kind == "asr"
+                   and task.sink is None and other.sink is None and not other.interactive
+                   and "noteTitle" in other.args)
+        if not (other.background or meeting):
             return
         keep = False
         if other.kind == "chat" and not other.next_bits and pressure == "normal":

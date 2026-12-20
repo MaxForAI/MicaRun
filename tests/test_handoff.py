@@ -39,6 +39,24 @@ class HandoffPolicy(unittest.TestCase):
         self.c.installed.remove("qwen3-06-4bit")
         self.assertEqual(self.preempt(), (True, True))
 
+    def test_voice_can_borrow_a_meeting_slot_without_changing_priorities(self):
+        self.job = Task("question", "asr", {}, interactive=True)
+        self.old = Task("meeting", "asr", {"noteTitle":"sample.wav"})
+        self.assertEqual(self.preempt(), (False, True))
+        self.assertFalse(self.old.background)
+        self.old.yield_requested.clear()
+        self.job.interactive = False
+        self.assertEqual(self.preempt(), (False, False))
+        self.job.interactive = True
+        self.old.sink = lambda e: None
+        self.assertEqual(self.preempt(), (False, False))
+        self.old.sink = None
+        self.old.interactive = True
+        self.assertEqual(self.preempt(), (False, False))
+        self.old.interactive = False
+        self.old.args = {}
+        self.assertEqual(self.preempt(), (False, False))
+
     def test_different_model_and_mismatched_bits(self):
         self.job.args["model"] = "qwen3-06-4bit"
         self.assertEqual(self.preempt(), (False, True))

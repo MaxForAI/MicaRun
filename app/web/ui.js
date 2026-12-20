@@ -276,7 +276,7 @@ function recordButton(){
 }
 function transcribe(){
   const r=recognition, a=r.task, busy=running(a);
-  panel(detailBar(L("录音或导入音频"),L("在本机识别语音。对话中的听写也会使用这里选好的模型。"))+`
+  panel(detailBar(L("录音或导入音频"),busy?L("可随时回到对话按住说话。转写会先让行，再从上一段继续。"):L("在本机识别语音。对话中的听写也会使用这里选好的模型。"))+`
    <section class="box controls modelPanel">${modelField("asr",busy||recording||requesting)}${modelInstall("asr")}</section>
    <div class="box voicebox"><div class="audioicon">${icon("asr",30)}</div>
       <h3>${recording?L("正在录音…"):esc(r.file?.name||L("选择一段音频"))}</h3>
@@ -705,7 +705,7 @@ function receive(e){
     const target=recordedFor[e.id]; delete recordedFor[e.id];
     if(target?.thread)return spokenFile(target,e.id);
     if(target){
-      submit("asr",{model:current("asr"),file:e.id,language:"auto",simplified:true},{dictate:target});
+      submit("asr",{model:current("asr"),file:e.id,language:"auto",simplified:true,voiceTurn:true},{dictate:target});
       if(route==="chat")syncComposer();
     }else{
       recognition.file=e;recognition.task=null;

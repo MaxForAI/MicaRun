@@ -24,8 +24,8 @@ def round_trip(engine,home,kind,request,suffix,goal):
     start=time.monotonic()
     with boot() as b:
         c=Client(b)
-        if kind=="tts":
-            # The system voice is atomic. Retry the whole job at admission.
+        if kind=="tts" and not goal:
+            # In addition to the mid-sentence-list case, exercise queued jobs.
             b.send("pressure",level="critical")
             b.state(pressure="critical")
         key=c.submit(request,suffix)
@@ -44,6 +44,11 @@ def round_trip(engine,home,kind,request,suffix,goal):
         assert not b.state()["tasks"]
         c("GET",key,token=token,expected=401)
         c("GET",key+"/result",expected=409)
+        active=home/"support"/"api-jobs"/key.removeprefix("/job_")
+        if kind=="tts" and goal:
+            prefix=b"".join((b"\x00"*6000 if i else b"")+(active/"work"/f"{i}.pcm").read_bytes()
+                            for i in range(row["cursor"]))
+            assert prefix and row["cursor"]>=goal
         c("POST",key+"/resume")
         row2=c.wait(key,deadline=540)
         assert row2["status"]=="completed",row2
@@ -64,13 +69,17 @@ def round_trip(engine,home,kind,request,suffix,goal):
             with wave.open(io.BytesIO(payload)) as audio:
                 assert audio.getnframes()>audio.getframerate()
                 detail.update(sampleRate=audio.getframerate(),samples=audio.getnframes())
+                if goal:
+                    assert audio.getframerate()==24000 and row2["cursor"]>row["cursor"]
+                    pcm=audio.readframes(audio.getnframes())
+                    assert pcm.startswith(prefix) and len(pcm)>len(prefix)
+                    detail["prefixVerifiedBytes"]=len(prefix)
         if kind=="generate":
             output=home/"video.mp4"
             output.write_bytes(payload)
             width,height,frames,*_=PROFILES["quick"]
             detail["decoded"]=check_movie(output,width,height,frames)
             detail["sha256"]=hashlib.sha256(payload).hexdigest()
-        active=home/"support"/"api-jobs"/key.removeprefix("/job_")
         assert not (active/"work").exists() and not (active/"task.json").exists()
         assert not list(active.glob("input.*"))
     with boot() as b:
@@ -108,7 +117,10 @@ def run(engine,home,source,pack):
         movie=form(file=(media/"演示 01.mov").read_bytes(),step="1",audio="true")
         results["video"]=round_trip(engine,home,"video",movie,"/videos/analysis",1)
         req=dict(kind="tts",request=dict(input="This is a test of local speech playback.",voice="Samantha"))
-        results["tts"]=round_trip(engine,home,"tts",req,"",0)
+        results["ttsQueued"]=round_trip(engine,home,"tts",req,"",0)
+        req["request"]["input"]=" ".join(f"Section {i}. Please send an update on the next steps by this Friday. "
+                              "We will discuss our plans with the team next week." for i in range(1,17))
+        results["tts"]=round_trip(engine,home,"tts",req,"",2)
     return results
 
 
