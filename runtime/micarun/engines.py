@@ -27,7 +27,7 @@ class InferenceTimeout(RunError):
 
 
 class RequestRejected(RunError):
-    """A complete terminal reply from a healthy worker, before any decoding."""
+    """A complete terminal reply from a healthy, synchronized worker."""
     def __init__(self, frame):
         super().__init__(frame["message"])
         self.detail = {k: frame[k] for k in ("reason", "promptTokens", "context", "maxOutputTokens")
@@ -314,7 +314,8 @@ class Chat:
                 continue
         while True:
             event = self._read(task, started + 300, streaming=True)
-            if event["event"] == "rejected" and event.get("reason") in ("context_length", "template"):
+            if event["event"] == "rejected" and event.get("reason") in (
+                    "context_length", "template", "no_visible_output"):
                 self.last = time.monotonic()
                 self.charge = task.charge
                 raise RequestRejected(event)

@@ -27,6 +27,7 @@ class ModelLibrary:
         self.profile = Profile(self.c, data)
         self.quality = self.c.quality = Quality(self.c, data)
         self.transfer = self.probe = self.evaluation = None
+        self.retired = set()
         self.last_progress = 0
 
     def supported(self, model):
@@ -202,6 +203,20 @@ class ModelLibrary:
     def pending(self, key):
         return key == self.transfer or key == self.probe or bool(self.evaluation and key == self.evaluation[0])
 
+    def detach(self):
+        # A cancelled transfer or probe can finish after the owner reconnects.
+        # The new lease must never receive the previous lease's replies.
+        for key in (self.evaluation[0] if self.evaluation else None, self.transfer, self.probe):
+            if key and key not in self.retired:
+                self.retired.add(key)
+                self.cancel(key)
+
+    def deliver(self, key):
+        if key in self.retired:
+            self.retired.discard(key)
+            return False
+        return not self.hub.owner.closed
+
     def cancel(self, key):
         # Do not join a thread that needs the scheduler lock to finish.
         if self.evaluation and key == self.evaluation[0]:
@@ -221,11 +236,11 @@ class ModelLibrary:
         if event == "quality" and self.evaluation:
             key, name, bits, previous = self.evaluation
             if item["current"]:
-                if not owner.closed:
+                if not owner.closed and key not in self.retired:
                     owner.send(dict(id=key, event="stage", assessmentProgress=item["current"]))
                 return
             self.evaluation = None
-            if owner.closed:
+            if not self.deliver(key):
                 return
             row = item["items"].get(name, {})
             report = row.get("reports", {}).get(str(bits))
@@ -241,13 +256,13 @@ class ModelLibrary:
             return
         if event == "profile" and self.probe and not item["current"]:
             key, self.probe = self.probe, None
-            if not owner.closed:
+            if self.deliver(key):
                 if item.get("message") or not self.profile.sample:
                     owner.send(dict(id=key, event="failed", code="busy",
                                     message=item.get("message") or "设备检测未完成。"))
                 else:
                     owner.send(dict(id=key, event="done", sample=self.profile.sample))
-        if event == "progress" and self.transfer and not owner.closed:
+        if event == "progress" and self.transfer and not owner.closed and self.transfer not in self.retired:
             now = time.monotonic()
             if now - self.last_progress >= .1 or item["bytes"] == item["total"]:
                 self.last_progress = now
@@ -263,7 +278,7 @@ class ModelLibrary:
                     peer.send(dict(event="state", models=peer.inventory()))
         if self.transfer:
             key, self.transfer = self.transfer, None
-            if not owner.closed:
+            if self.deliver(key):
                 result = item["result"]
                 kind = {"installed":"done", "paused":"cancelled", "cancelled":"cancelled"}.get(result,"failed")
                 owner.send(dict(id=key, event=kind, model=item["name"], result=result,

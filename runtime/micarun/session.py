@@ -166,11 +166,7 @@ class Session:
             if not self.closed:
                 self.closed = True
                 if self.library:
-                    if self.library.evaluation:
-                        self.library.cancel(self.library.evaluation[0])
-                    for key in (self.library.transfer, self.library.probe):
-                        if key:
-                            self.library.cancel(key)
+                    self.library.detach()
                 for internal in list(self.jobs.values()):
                     self.control.cancel(internal)
                 self.jobs.clear()

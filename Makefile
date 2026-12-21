@@ -23,6 +23,12 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
+.PHONY: kit-boundary-test
+kit-boundary-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_context_check.py --output .build/logs/context.json
+	$(PYTHON) -B -u tools/kit_boundaries.py --output .build/logs/boundaries.json
+
 .PHONY: kit-prefix-test kit-endpoint-test kit-precision-test kit-load-test
 kit-load-test:
 	mkdir -p .build/logs

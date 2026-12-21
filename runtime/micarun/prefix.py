@@ -123,6 +123,8 @@ class PrefixCache:
 
     def begin(self, config, tokens, layers):
         self.expire()
+        if self.saved and config and self.saved.size >= config["budget"]:
+            self.saved = None
         turn = Turn(self)
         if config and len(tokens) > STEP:
             try:
@@ -152,10 +154,15 @@ class Turn:
         if config.get("directory"):
             self.disk = Disk(config["directory"])
         snap = self.bank.saved
+        # Evict a stale prefix before restoring or allocating a new one.
+        # In particular, two clients with disjoint scopes never pin two
+        # snapshots while a fresh prompt is being evaluated.
+        self.bank.saved = None
         if snap and snap.key in keys and snap.offset == keys[snap.key] and snap.size < self.limit:
             snap.validate(kinds, self.limit)
             self.source = "memory"
         elif self.disk:
+            del snap
             started = time.monotonic()
             snap = self.disk.read(keys, lambda f, n, k: Snapshot.load(f, n, k, kinds, self.limit))
             self.read_ms = round(1000*(time.monotonic()-started), 2)
@@ -167,9 +174,16 @@ class Turn:
         snap.restore(layers)
         self.offset = snap.offset
         self.capture = snap
-        self.bank.saved = None
 
     def progress(self, count, total, layers):
+        try:
+            self._progress(count, total, layers)
+        except OPTIONAL_ERRORS:
+            # Cache accounting is best-effort. Keep the live KV for decoding.
+            self.key = None
+            trace()
+
+    def _progress(self, count, total, layers):
         # The final callback follows speculative lookahead, so never snapshot it.
         if self.key and count == STEP and count < total and not self.offset:
             # Large GQA models can exceed the per-entry ceiling well before the

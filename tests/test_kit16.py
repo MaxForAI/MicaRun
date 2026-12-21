@@ -106,6 +106,18 @@ class KitService(unittest.TestCase):
         self.assertIsNone(lib.evaluation)
         self.assertNotIn("assessment",self.events[-1])
 
+    def test_late_library_replies_never_reach_a_rejoining_client(self):
+        lib = self.hub.library
+        with self.c.condition:
+            lib.transfer, lib.probe = "oldTransfer", "oldProbe"
+            self.owner.close()
+            self.hub.owner = self.client(["chat"],"host")
+            lib.update(dict(event="progress", name=DEFAULT_MODEL, bytes=1, total=2, pausable=False))
+            lib.update(dict(event="profile",current=None, message="old error"))
+            lib.update(dict(event="store",name=DEFAULT_MODEL,result="cancelled",message="old transfer"))
+            self.assertEqual(self.replies,[])
+            self.assertFalse(lib.retired)
+
     def test_expired_lease_callback_cannot_remove_a_new_invitation(self):
         new = dict(key="new", scopes={"chat"}, expires=1e12)
         with self.c.condition:

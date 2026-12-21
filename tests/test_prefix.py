@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from test_core import Task  # loads local runtime
-from micarun.prefix import prefix_keys
+from micarun.prefix import prefix_keys, PrefixCache, Snapshot
 from micarun.prefix_store import Disk, model_key, LIFETIME
 
 
@@ -54,6 +54,21 @@ class PrefixTests(unittest.TestCase):
         entry.symlink_to(other)
         self.assertEqual(0, self.disk.status(clear=True)["count"])
         self.assertEqual("mine", other.read_text())
+
+    def test_drop_before_replacing_or_loading_under_pressure(self):
+        bank = PrefixCache()
+        snapshot = Snapshot(self.key, 256, {}, [], 256, time.monotonic()+10)
+        bank.saved = snapshot
+        # Even a short request may follow a budget cut.
+        bank.begin(dict(budget=100), [1], [])
+        self.assertIsNone(bank.saved)
+        bank.saved = snapshot
+        with patch("micarun.prefix.layout", return_value=[None]):
+            turn = bank.begin(dict(budget=512, scope="guest", model="other"), range(513), [])
+        self.assertEqual("none",turn.source)
+        self.assertIsNone(bank.saved)
+        turn.progress(256,513,[object()])
+        self.assertIsNone(turn.key)
 
     def test_reject_symlink_directory_and_insufficient_space(self):
         target = self.path/"elsewhere"

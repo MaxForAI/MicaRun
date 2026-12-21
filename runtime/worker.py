@@ -212,7 +212,10 @@ def complete(model, tokenizer, adapter, task, context):
         emit("yielded", id=task["id"], cursor=len(committed), cachedTokens=saved)
         return
     if not turn.visible:
-        emit("error", message="模型在输出上限内没有生成最终答复。请提高输出上限或简化问题。")
+        # The generator and Metal stream have both been closed above.
+        # Exhausting the output limit inside a reasoning channel is safe.
+        emit("rejected", reason="no_visible_output", promptTokens=len(prompt),
+             message="模型在输出上限内没有生成最终答复。请提高输出上限或简化问题。")
         return
     detok.finalize()
     elapsed = time.monotonic() - started
