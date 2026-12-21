@@ -27,7 +27,7 @@ class Planes(nn.Module):
         mx.eval(self.rank,*[a for a in self.gu+self.down if a is not None])
 
     def version(self):
-        return tuple((s.st_ino,s.st_size,s.st_mtime_ns)
+        return tuple((s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
                      for s in (path.stat(follow_symlinks=False) for path in self.paths))
 
     @staticmethod
@@ -37,20 +37,27 @@ class Planes(nn.Module):
 
     def resize(self, depth):
         if depth == self.depth:
-            return
+            return 0,0,0
+        opened = restored = freed = 0
         if depth > self.depth:
             if self.version() != self.signature:
                 raise ValueError("P14 checkpoint changed")
-            parts = [mx.load(str(path)) for path in self.paths[:5]]
+            # Only the first 16 experts have a fourth bit. The next 128
+            # have three. A two-level promotion shares its two common files.
+            opened = 2 if self.depth == 1 else 5
+            parts = [mx.load(str(path)) for path in self.paths[:opened]]
             for i in range(self.depth+1,depth+1):
                 upper = self.join(parts,"gu",i+2)
                 lower = self.join(parts,"down",i+2)
                 mx.eval(upper,lower)
+                restored += upper.nbytes + lower.nbytes
                 self.gu[i], self.down[i] = upper,lower
         else:
             for i in range(depth+1,self.depth+1):
+                freed += self.gu[i].nbytes + self.down[i].nbytes
                 self.gu[i] = self.down[i] = None
         self.depth = depth
+        return opened,restored,freed
 
     def __call__(self,x,indices,scores):
         indices, scores = mx.contiguous(indices), mx.contiguous(scores)
@@ -88,10 +95,15 @@ class ElasticExperts:
         # Lose the top refinement first. Only selected middle blocks give up
         # their third bit. A global 2-bit floor is excluded from auto mode.
         floor = set(protected_order(40)[:(0,8,20)[level]])
+        opened = restored = freed = 0
         for i,bank in enumerate(self.banks):
-            bank.resize(0 if i in floor else 1 if level else 2)
+            count,added,dropped = bank.resize(0 if i in floor else 1 if level else 2)
+            opened += count
+            restored += added
+            freed += dropped
         self.level = level
         return {"layers": list(range(40)) if level else [], "floorLayers": sorted(floor),
+                "openedShards":opened, "restoredPlaneBytes":restored, "freedPlaneBytes":freed,
                 "bits": 3 if level else 4, "layerCount": 40, "baseBits": 4, "scope": "experts"}
 
 
