@@ -264,6 +264,8 @@ def main():
             continue
         if task is None:
             return
+        # A steady stream of non-caching requests may never time out above.
+        prefix_bank.expire()
         if "drop" in task:
             if task["drop"] == "prefix":
                 prefix_bank.saved = None

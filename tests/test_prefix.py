@@ -70,6 +70,20 @@ class PrefixTests(unittest.TestCase):
         turn.progress(256,513,[object()])
         self.assertIsNone(turn.key)
 
+    def test_partial_restore_leaves_all_layers_empty(self):
+        class Layer:
+            state = None
+
+        layers = [Layer(), Layer()]
+        snap = Snapshot(self.key, 256, {"k0": [1], "v0": [2], "k1": [3]},
+                        [[256], [256]], 4, time.monotonic()+10)
+        with self.assertRaises(KeyError):
+            snap.restore(layers)
+        self.assertEqual([None, None], [c.state for c in layers])
+        snap.tensors["v1"] = [4]
+        snap.restore(layers)
+        self.assertEqual([([1],[2],256), ([3],[4],256)], [c.state for c in layers])
+
     def test_reject_symlink_directory_and_insufficient_space(self):
         target = self.path/"elsewhere"
         target.mkdir()

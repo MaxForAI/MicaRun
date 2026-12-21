@@ -1,5 +1,6 @@
 """Exact, chunk-aligned KV reuse across turns, separate from interruption checkpoints."""
 from array import array
+from copy import copy
 from dataclasses import dataclass
 import hashlib
 import json
@@ -87,8 +88,12 @@ class Snapshot:
                 raise ValueError("Unexpected rotating KV position")
 
     def restore(self, layers):
-        for i, c in enumerate(layers):
+        # Keep the caller's empty cache until every layer is ready. An
+        # optional restore failure must still allow a full prompt prefill.
+        staged = [copy(c) for c in layers]
+        for i, c in enumerate(staged):
             c.state = (self.tensors[f"k{i}"][:], self.tensors[f"v{i}"][:], *self.scalars[i])
+        layers[:] = staged
 
     def write(self, f):
         import mlx.core as mx
