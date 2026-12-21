@@ -260,22 +260,31 @@ class Controller:
 
     def _client_policy(self, job, precision):
         """Trusted host policy. Never infer priority or ownership from HTTP fields."""
-        if job.kind != "chat":
+        if job.kind not in ("chat", "asr"):
             return
         job.on_demand.clear()
         job.variants = self.bank.available() if self.bank else {}
         job.manual_copies = ({k for k, v in self.bank.versions.items() if v.get("manualCopy")}
                              if self.bank else set())
         job.precision_modes.clear()
-        job.adaptive = precision == "auto" and self.adaptive
+        job.adaptive = job.kind == "chat" and precision in ("auto", "saved") and self.adaptive
+        if precision == "saved":
+            name = job.args["model"]
+            if name not in self.installed or self.engines.models[name]["kind"] != job.kind or not self.bank:
+                raise RunError("请选择使用已保存精度的模型。")
+            mode = self.bank.selected.get(name, "auto")
+            job.precision_modes[name] = "auto" if mode == ON_DEMAND else mode
+            return
         if precision == "auto":
+            if job.kind == "asr":
+                job.precision_modes[job.args["model"]] = "auto"
             return
         if precision == "source":
             job.precision_modes = {k: "source" for k in self.installed}
             return
         name = job.args["model"]
         if (type(precision) is not int or name not in self.installed
-                or self.engines.models[name]["kind"] != "chat"
+                or self.engines.models[name]["kind"] != job.kind
                 or (precision != self.engines.models[name]["bits"]
                     and (name, precision) not in job.variants)):
             raise RunError("指定精度需要选择已安装的模型和本地精度副本。")

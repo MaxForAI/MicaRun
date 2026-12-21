@@ -245,7 +245,10 @@ class PrecisionBank:
         task.checkpoint.stage.rename(folder)
         try:
             self.versions[name,bits]=self.read(name,bits)
-            self.save(name,"auto" if task.args.get("useAuto") else str(bits))
+            # SDK conversion creates a copy only. Changing the user's stored
+            # preference is a separate, explicitly approved operation.
+            if not getattr(task, "client", ""):
+                self.save(name,"auto" if task.args.get("useAuto") else str(bits))
         except Exception:
             self.versions.pop((name,bits),None)
             folder.rename(task.checkpoint.stage)

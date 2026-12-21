@@ -91,8 +91,8 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False,
         (engine / "kit.json").write_text(json.dumps(manifest(profile), indent=2)+"\n")
     if "asr" in features:
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
-    if not kit:
         copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
+    if not kit:
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,

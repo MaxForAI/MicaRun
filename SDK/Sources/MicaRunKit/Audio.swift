@@ -15,9 +15,11 @@ extension MicaRuntime {
     /// PCM input can cross an explicit ASR grant. Host filesystem paths never do.
     /// Samples are mono, signed Int16 little-endian, 16 kHz, at most five minutes.
     public func transcribe(pcm16k pcm: Data, language: String = "auto",
-                           model: String = "whisper-base", background: Bool = false) async throws -> Packet {
+                           model: String = "whisper-base", background: Bool = false,
+                           precision: Precision = .auto) async throws -> Packet {
         try await withUpload(pcm) { id in
-            try await result("asr", ["args":["model":model, "language":language, "upload":id],
+            try await result("asr", ["args":["model":model, "language":language, "upload":id,
+                                             "precision":precision.json],
                                       "background":background])
         }
     }

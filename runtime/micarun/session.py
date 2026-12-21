@@ -34,7 +34,7 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
                     "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
-                    "diskReadMs", "diskWriteMs", "diskSaved"))
+                    "diskReadMs", "diskWriteMs", "diskSaved", "percent"))
 
 
 def check_id(value):
@@ -139,6 +139,8 @@ class Session:
                 features.append("neuralVoice")
             if self.hub.library:
                 features.extend(sorted(OPERATIONS))
+                if self.control.bank:
+                    features.extend(["precisionInfo","quantize","selectPrecision","removePrecision"])
         return features
 
     def ready(self, *, rejoined=False):
@@ -235,6 +237,40 @@ class Session:
                             self.send(dict(event="done", id=key, plan=plan))
         threading.Thread(target=run, daemon=True).start()
 
+    def _precision(self, key, op, msg):
+        if not self.library or not self.control.bank:
+            raise RequestError("forbidden", "当前连接无权管理精度副本。")
+        name = msg.get("model")
+        c = self.control
+        row = c.engines.models.get(name)
+        if (not row or name not in c.installed or row["kind"] not in ("chat", "asr")
+                or row["kind"] not in self.scopes or not self.library.supported(row)):
+            raise RequestError("unavailable", "请先安装要调整的本地对话或转写模型。")
+        if op != "precisionInfo" and msg.get("approved") is not True:
+            raise RequestError("forbidden", "请确认要进行的精度操作。")
+        if op == "quantize":
+            return dict(model=name, bits=msg.get("bits"))
+        if op == "selectPrecision":
+            mode = msg.get("precision")
+            if type(mode) is int:
+                mode = str(mode)
+            elif mode == "source":
+                mode = "source" if row.get("planes") else str(row["bits"])
+            elif mode != "auto":
+                raise RequestError("invalidRequest", "请指定原始、自动或可用的本地精度。")
+            c.change_precision(name, mode)
+        if op == "removePrecision":
+            c.remove_precision(name, msg.get("bits"))
+        data = c.bank.information()[name]
+        supported = [int(b) for b in data["estimates"]]
+        availability = [int(b) for b in data["versions"]]
+        current = data["mode"] or "auto"
+        info = dict(model=name, sourceBits=row["bits"], selected=current, targets=sorted(supported),
+                    copies=sorted(availability), estimates=data["estimates"], bytes=data["versions"],
+                    manualOnly=[int(b) for b in data["manualCopies"]],
+                    damaged=[int(b) for b in data["damaged"]])
+        self.send(dict(event="done", id=key, precisionInfo=info, models=self.inventory()))
+
     def _handle(self, key, msg):
         op = msg.get("op")
         c = self.control
@@ -252,6 +288,10 @@ class Session:
                 raise RequestError("forbidden", "该连接无权访问模型管理。")
             self.library.handle(key, op, msg)
             return
+        if op in ("precisionInfo","quantize","selectPrecision","removePrecision"):
+            conversion = self._precision(key, op, msg)
+            if op != "quantize":
+                return
         if op in ("cacheStatus", "clearCache"):
             if "manage" not in self.scopes:
                 raise RequestError("forbidden", "当前连接无权管理缓存。")
@@ -287,12 +327,12 @@ class Session:
             self.send(dict(event="done", id=key, **self.hub.manage(op, msg)))
             return
         kind = "chat" if op == "warm" else msg.get("kind") if op == "plan" else op
-        if kind not in PARAMS or kind not in self.scopes:
+        if op != "quantize" and (kind not in PARAMS or kind not in self.scopes):
             raise RequestError("forbidden", "不支持此操作或未授予权限。")
         raw = msg.get("args", {})
         if type(raw) is not dict:
             raise RunError("任务参数错误。")
-        args = {k: raw[k] for k in PARAMS[kind] if k in raw}
+        args = conversion if op == "quantize" else {k: raw[k] for k in PARAMS[kind] if k in raw}
         precision = raw.get("precision", "auto")
         cache = None
         if op == "chat":
@@ -348,6 +388,8 @@ class Session:
                 if upload and self.upload is upload:
                     self._discard_audio()
             data = {k: v for k, v in event.items() if k in OUTPUT}
+            if op == "quantize" and event["event"] == "done":
+                data.update(models=self.inventory(), bits=args["bits"], model=args["model"])
             if event["event"] == "failed":
                 data["code"] = {"context_length":"contextLength", "template":"invalidRequest",
                                 "admission":"unavailable", "queue_timeout":"timeout",

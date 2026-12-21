@@ -23,7 +23,12 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
-.PHONY: kit-prefix-test kit-endpoint-test
+.PHONY: kit-prefix-test kit-endpoint-test kit-precision-test
+kit-precision-test: sdk-build
+	test -n "$(MODEL_PARENT)"
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_precision.py --models "$(MODEL_PARENT)" --output .build/logs/precision.json
+
 kit-endpoint-test: sdk-build
 	mkdir -p .build/logs
 	$(PYTHON) -B -u tools/kit_endpoint.py --output .build/logs/endpoint.json

@@ -22,6 +22,16 @@ import MicaRunKit
             let connection = take("--connect"), output = take("--connection")
             let listen = take("--port"), apiPort = take("--api-port")
             let cacheMode = take("--cache") ?? "memory"
+            let precisionArg = take("--precision") ?? "auto"
+            let precision: Precision
+            switch precisionArg {
+            case "source": precision = .source
+            case "saved": precision = .saved
+            case "auto": precision = .auto
+            default:
+                guard let value = Int(precisionArg), (1...32).contains(value) else { throw MicaError(usage) }
+                precision = .bits(value)
+            }
             let languageFlag = take("--language")
             let purpose = take("--purpose") ?? "all"
             let approved = args.last == "--approve"
@@ -39,7 +49,7 @@ import MicaRunKit
             guard let cache = PrefixCache(rawValue:cacheMode),
                   connection == nil || apiPort == nil,
                   cmd == "serve" ? (output != nil && apiPort == nil && connection == nil) : (output == nil && listen == nil),
-                  !["--connect","--connection","--api-port","--port","--cache"].contains(where:args.contains)
+                  !["--connect","--connection","--api-port","--port","--cache","--precision"].contains(where:args.contains)
             else { throw MicaError(usage, code:.invalidRequest) }
             let kit: MicaRuntime
             if connection != nil || apiPort != nil {
@@ -66,6 +76,27 @@ import MicaRunKit
             case "cache":
                 let usage = try await kit.cacheUsage()
                 print("\(usage.count) entries · \(usage.bytes)/\(usage.limit) bytes")
+            case "precision":
+                let item = try await kit.precisionInfo(for:model)
+                print(item.model, "source", item.sourceBits, "selected", item.selected, "copies", item.copies)
+                for bits in item.targets {
+                    print(bits, "bits", item.estimates[String(bits)] ?? 0, "bytes estimated",
+                          item.manualOnly.contains(bits) ? "manual only" : "")
+                }
+            case "quantize", "remove-copy", "select-precision":
+                guard approved, model != "auto" else { throw MicaError("请明确指定 --model 并确认 --approve。") }
+                if cmd == "select-precision" {
+                    print(try await kit.selectPrecision(precision, for:model, approved:true).selected)
+                } else if case .bits(let bits) = precision {
+                    if cmd == "remove-copy" {
+                        print("Remaining copies", try await kit.removePrecision(model,bits:bits,approved:true).copies)
+                    } else {
+                        for try await p in try await kit.quantize(model,bits:bits,approved:true) {
+                            if let label = p.label { print(label) }
+                            if p.event == .done { print("Created", model, bits, "bits") }
+                        }
+                    }
+                } else { throw MicaError("请使用 --precision 指定目标位数。") }
             case "clear-cache":
                 guard approved else { throw MicaError("请确认清空缓存后加 --approve。") }
                 print("Remaining", try await kit.clearCache().bytes, "bytes")
@@ -139,14 +170,20 @@ import MicaRunKit
                 else { try await kit.discardPartial(model, approved:true) }
                 print("OK", model)
             case "ask":
-                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, cache:cache))
+                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, precision:precision, cache:cache))
                 for try await packet in chat where packet.event == .delta {
                     FileHandle.standardOutput.write(Data((packet.text ?? "").utf8))
                 }
                 print()
             case "transcribe":
-                let result = try await kit.transcribe(URL(fileURLWithPath: text),
-                                                       language:language, model:model == "auto" ? "whisper-base" : model)
+                let file = URL(fileURLWithPath: text)
+                let id = model == "auto" ? "whisper-base" : model
+                let result: Packet
+                if info.supports("manage") {
+                    result = try await kit.transcribe(file,language:language,model:id,precision:precision)
+                } else {
+                    result = try await kit.transcribe(pcm16k:Service.pcm(file),language:language,model:id,precision:precision)
+                }
                 print(result.text ?? "")
             case "measure":
                 try await Timing.run(kit, model: model, startup: startup)
@@ -167,6 +204,8 @@ import MicaRunKit
       --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
       --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
       cache | clear-cache --approve | ask TEXT [--cache memory|ssd|off]
+      --model ID precision | ask TEXT [--precision auto|source|saved|BITS]
+      --model ID --precision BITS quantize | select-precision | remove-copy --approve
       version | status | ask TEXT | check | measure | benchmark | voices
       catalog [--scan MODEL_PARENT] | transcribe FILE [--language LANG]
       recommend [chat|asr|tts] [--language zh|en|ja|ko] [--purpose all|writing|code|general|follow|instruction]

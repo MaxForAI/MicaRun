@@ -36,7 +36,7 @@ def load(root):
             if "tts" in PROFILES[name]:
                 required.add("bin/voice-worker")
             if "asr" in PROFILES[name]:
-                required.add("bin/whisper-cli")
+                required.update(("bin/whisper-cli", "bin/whisper-quantize"))
             if "neuralVoice" in PROFILES[name]:
                 required.add("speech.py")
             if all((root/file).is_file() for file in required):

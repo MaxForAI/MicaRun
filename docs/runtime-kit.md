@@ -72,6 +72,23 @@ func ask() async throws {
 
 仅在预算允许、内存压力正常、原始权重精度且 KV 类型受支持时，按完整的 256 token 分块复用前缀。模型、权重、模板、应用作用域、精度或实际 token 不一致时重新计算。中断恢复有独立的检查点。`cacheSource` 显示 `memory`、`ssd` 或 `none`，`prefixTokens` 表示此次跨轮复用量。`savedPrefixTokens`、`diskSaved`、`diskReadMs` 和 `diskWriteMs` 描述本次缓存行为。SSD 命中仍要加载模型，短文本或小模型可能没有收益。
 
+## 在 SDK 中管理本地精度
+
+先调用 `precisionInfo(for:)`。它从已安装权重的检查结果返回源位数、可生成位数、空间估算、已有副本以及需手动选择的副本。缺少兼容格式时 `targets` 为空。它不会凭模型名称承诺支持。以下示例假定已安装相应模型，并已征得用户对本机空间消耗和质量变化的确认。
+
+```swift
+let info = try await runtime.precisionInfo(for: model)
+if info.targets.contains(4), !info.copies.contains(4), approvedByUser {
+    for try await packet in try await runtime.quantize(model, bits: 4, approved: true) {
+        if let percent = packet.percent { print(percent) }
+    }
+}
+```
+
+只有启动应用可创建和移除副本。任务由同一调度器执行，可以取消或暂时让行。生成副本不改原始权重或所选偏好。通过 `ChatOptions(model: model, precision: .bits(4))` 指定单次精度。支持本地副本的转写模型也接受 `precision`。用 `selectPrecision(_:for:approved:)` 保存选择，传 `.saved` 显式跟随。用 `removePrecision(_:bits:approved:)` 移除由此资料库生成的副本。低位再量化有精度损失，标为 `manualOnly` 的副本不会自动替代源权重。
+
+命令行用 `micactl --model ID precision` 查询。确认目标后用 `micactl --model ID --precision 4 quantize --approve` 生成，`select-precision` 设为偏好，`remove-copy` 清理。通过 `--connect` 接入的客户端没有管理权限。转写时先在客户端将文件转成 16 kHz 单声道 PCM，最长 5 分钟，宿主无需读取调用方的文件路径。
+
 ## 推荐、复用与下载
 
 默认不读取其他应用目录。先询问用户是否已有模型，只扫描用户选择的模型父目录。`catalog(existingModels:)` 返回文件大小、预计内存、来源仓库、固定修订、许可、精度、下载进度与预算提示。`reusable` 只表示文件名与大小匹配。`reuse` 需要传入所选模型自身的目录，先验证清单与全部摘要，成功后才成为可用模型。APFS 优先使用写时复制，文件独立管理。删除开发包的副本不会删除原文件。跨卷复制可能需要完整磁盘空间。

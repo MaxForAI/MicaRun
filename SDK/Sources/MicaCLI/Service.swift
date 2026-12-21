@@ -1,4 +1,5 @@
 import Darwin
+import AudioToolbox
 import Foundation
 import MicaRunKit
 
@@ -33,6 +34,35 @@ private final class LeaseFile {
 }
 
 enum Service {
+    /// A connected CLI reads its own file locally and sends only bounded PCM.
+    static func pcm(_ url: URL) throws -> Data {
+        var file: ExtAudioFileRef?
+        guard ExtAudioFileOpenURL(url as CFURL, &file) == noErr, let file else {
+            throw MicaError("无法读取音频文件。")
+        }
+        defer { ExtAudioFileDispose(file) }
+        var format = AudioStreamBasicDescription(mSampleRate:16000, mFormatID:kAudioFormatLinearPCM,
+            mFormatFlags:kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket:2, mFramesPerPacket:1, mBytesPerFrame:2, mChannelsPerFrame:1, mBitsPerChannel:16, mReserved:0)
+        guard ExtAudioFileSetProperty(file,kExtAudioFileProperty_ClientDataFormat,
+              UInt32(MemoryLayout.size(ofValue:format)),&format) == noErr else {
+            throw MicaError("无法转换音频采样率。")
+        }
+        var result = Data(), buffer = Data(count:32000)
+        while result.count <= 9_600_000 {
+            var frames: UInt32 = 16000
+            let status = buffer.withUnsafeMutableBytes { storage -> OSStatus in
+                var list = AudioBufferList(mNumberBuffers:1, mBuffers:AudioBuffer(
+                    mNumberChannels:1, mDataByteSize:32000, mData:storage.baseAddress))
+                return ExtAudioFileRead(file,&frames,&list)
+            }
+            guard status == noErr, frames <= 16000 else { throw MicaError("无法转换音频，请检查文件完整性。") }
+            guard frames > 0 else { return result }
+            result.append(buffer.prefix(Int(frames)*2))
+        }
+        throw MicaError("本机共享转写支持 5 分钟以内的音频。")
+    }
+
     static func read(_ path: String) throws -> LocalEndpoint {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw MicaError("找不到连接文件。") }

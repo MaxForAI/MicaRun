@@ -237,12 +237,13 @@ import Foundation
     }
 
     public func transcribe(_ file: URL, language: String = "auto", model: String = "whisper-base",
-                           background: Bool = false) async throws -> Packet {
+                           background: Bool = false, precision: Precision = .auto) async throws -> Packet {
         guard file.isFileURL else { throw MicaError("只接受本机音频文件。") }
         guard try await ready().supports("manage") else {
             throw MicaError("受邀连接仅支持已授权的 PCM 音频，请使用 transcribe(pcm16k:)。", code: .forbidden)
         }
-        return try await result("asr", ["args": ["model": model, "language": language, "path": file.path],
+        return try await result("asr", ["args": ["model": model, "language": language, "path": file.path,
+                                                 "precision":precision.json],
                                         "background": background])
     }
 

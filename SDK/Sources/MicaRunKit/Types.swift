@@ -9,11 +9,12 @@ public struct ChatMessage: Sendable, Equatable {
 }
 
 public enum Precision: Sendable, Equatable {
-    case auto, source, bits(Int)
+    case auto, source, saved, bits(Int)
     var json: Any {
         switch self {
         case .auto: return "auto"
         case .source: return "source"
+        case .saved: return "saved"
         case .bits(let bits): return bits
         }
     }
@@ -155,6 +156,8 @@ public struct Packet: Decodable, Sendable {
     public let plan: Estimate?
     public let invitation: Invitation?
     public let endpoint: LocalEndpoint?
+    public let precisionInfo: PrecisionInfo?
+    public let percent: Int?
     public let tasks: [RuntimeTask]?
     public let code, result: String?
     public let models: [LocalModel]?
