@@ -1,4 +1,4 @@
-# MicaRunKit 0.16.0 · Apple Silicon 本地开发包
+# MicaRunKit 0.17.0 · Apple Silicon 本地开发包（预览）
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
@@ -63,6 +63,14 @@ func ask() async throws {
 前台短对话第一次使用某个精度时，如果还没有兼容的逐层校准记录，先用已验证的原权重生成。模型空闲两秒后，剩余时间和预算充足才自动尝试校准。新请求可打断校准。完成前保持原始精度，未完成的方案不写入缓存。校准不延长原有的空闲卸载期限。在有观察权限的连接上，`state.calibration` 提供 `pending`、`checking`、`calibrated`、`protected` 等状态。校准与下文的手动语言样例检查各自独立。
 
 通过 `ready().supports(...)` 区分协议 v1 下的功能。`info.models` 是启动快照，`runtime.models` 和 `onModels` 反映后续变化。`onState` 和 `status()` 提供资源状态。捕获 `MicaError.code` 区分 `incompatible`、`unsupported`、`forbidden`、`busy`、`integrity`、`insufficientSpace`、`timeout`、`disconnected` 等情形。用户取消用 `CancellationError` 处理。旧运行时可能缺少新字段。应用可继续用基础对话，跳过缺失的可选功能。
+
+## 预估、内存和 SSD 缓存
+
+`estimate(messages, options: options)` 用本地分词器和实际聊天模板计算输入长度，不加载权重。查看 `contextChecked`、`promptTokens` 和 `maxOutputTokens`，超限会返回 `reject`。传 `exact: false` 只做快速资源预估。`bytes` 是调度预算，`kvBytes` 是按 16 位稠密注意力估算的 KV 大小，遇到混合结构时可能为空。滑动窗口可能使实际占用更低。
+
+`ChatOptions(cache: .memory)` 为默认值。同一连接可复用一个完整匹配的输入前缀，最多 96 MiB，最长 120 秒，卸载时清除。关闭用 `.off`。仅在用户同意后由启动应用传入 `.ssd`，可在原资料目录和同一应用名下跨进程复用。普通受邀应用不能读写 SSD 缓存。桌面端可在设置中独立启用，默认关闭。SSD 缓存文件可能包含敏感信息，没有单独加密。24 小时后失效，下次启动、访问或空闲巡检时清理。总量上限 512 MiB，最多 24 条。用 `cacheUsage()` 查询，等待对话完成后用 `clearCache()` 清空。关闭新写入不会删除旧条目。
+
+仅在预算允许、内存压力正常、原始权重精度且 KV 类型受支持时，按完整的 256 token 分块复用前缀。模型、权重、模板、应用作用域、精度或实际 token 不一致时重新计算。中断恢复有独立的检查点。`cacheSource` 显示 `memory`、`ssd` 或 `none`，`prefixTokens` 表示此次跨轮复用量。`savedPrefixTokens`、`diskSaved`、`diskReadMs` 和 `diskWriteMs` 描述本次缓存行为。SSD 命中仍要加载模型，短文本或小模型可能没有收益。
 
 ## 推荐、复用与下载
 

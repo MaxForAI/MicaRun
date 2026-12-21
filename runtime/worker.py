@@ -32,11 +32,13 @@ from micarun.chat_format import ChatFormat, load_chat_tokenizer
 from micarun.elastic import switch
 from micarun.calibration import configure, InterruptedCalibration
 from micarun.handoff import Checkpoint, PrefillInterrupted, replay_plan
+from micarun.prefix import PrefixCache, STEP, Turn
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
 instruction = ("", 0, False, 0)
 checkpoint = Checkpoint()
+prefix_bank = PrefixCache()
 
 
 def read_requests():
@@ -101,8 +103,10 @@ def complete(model, tokenizer, adapter, task, context):
         checkpoint.expire()
         if count < total and asked_to_yield():
             raise PrefillInterrupted
+        prefix.progress(count, total, cache)
 
     changes = 0
+    prefix = Turn(prefix_bank)
     reused = 0
     key = task.get("resumeKey")
     stopped = False
@@ -114,15 +118,22 @@ def complete(model, tokenizer, adapter, task, context):
             level = target()
             if adapter is not None and adapter.level != level:
                 checkpoint.clear()
+                prefix_bank.saved = None
                 stats = switch(adapter, level)
                 changes += 1
                 emit("precision", at=len(committed), **stats)
-            # No cache is shared with the incoming job. Only the interrupted
-            # invocation can take back its own, exactly matching prefix.
+            # The in-flight checkpoint is private to its invocation. Cross-turn
+            # reuse starts only on new requests, at source precision.
             ids = prompt + committed
             cache, offset = checkpoint.take(key, ids, level)
             if cache is None:
                 cache = make_prompt_cache(model)
+                if not (changes or committed or level) and task.get("cache"):
+                    prefix = prefix_bank.begin(task["cache"], prompt, cache)
+                    offset = prefix.offset
+            if changes:
+                prefix.key = None
+                prefix.capture = None
             reused += offset
             active_sampler = sampler
             if task.get("grammar") and turn.stop and not turn.header:
@@ -149,7 +160,7 @@ def complete(model, tokenizer, adapter, task, context):
             stream = generate_step(mx.array(inputs), model, prompt_cache=cache,
                                    prompt_progress_callback=progress,
                                    max_tokens=limit-len(committed)+skip, sampler=active_sampler,
-                                   prefill_step_size=256)
+                                   prefill_step_size=STEP)
             try:
                 for token, _logprobs in stream:
                     if skip:
@@ -200,12 +211,13 @@ def complete(model, tokenizer, adapter, task, context):
     elapsed = time.monotonic() - started
     count = len(committed) + int(stopped)
     duration = time.monotonic() - decoded if decoded else elapsed
+    cache_info = prefix.finish(not changes and not asked_to_yield())
     emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
          finish="stop" if stopped else "length", seconds=round(elapsed, 3),
          precisionLevel=adapter.level if adapter else 0, changes=changes, reusedTokens=reused,
          firstMs=round((first-started)*1000) if first else None,
-         peakBytes=mx.get_peak_memory(), activeBytes=mx.get_active_memory())
+         peakBytes=mx.get_peak_memory(), activeBytes=mx.get_active_memory(), **cache_info)
 
 
 def main():
@@ -232,13 +244,16 @@ def main():
     threading.Thread(target=read_requests, daemon=True).start()
     while True:
         try:
-            task = requests.get(timeout=1 if checkpoint.owner else None)
+            task = requests.get(timeout=1 if checkpoint.owner or prefix_bank.saved else None)
         except queue.Empty:
             checkpoint.expire()
+            prefix_bank.expire()
             continue
         if task is None:
             return
         if "drop" in task:
+            if task["drop"] == "prefix":
+                prefix_bank.saved = None
             if task["drop"] == checkpoint.owner:
                 checkpoint.clear()
             continue

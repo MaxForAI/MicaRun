@@ -12,6 +12,7 @@ import wave
 
 from .catalog import Cancelled, valid
 from .context import Meter
+from .prefix_store import model_key
 from .routing import SYSTEM
 
 DEVNULL = subprocess.DEVNULL
@@ -181,6 +182,15 @@ class Chat:
                 self.unload()
         self.saved_key = ""
 
+    def drop_prefix(self):
+        if self.pid:
+            packet = b'{"drop":"prefix"}\n'
+            try:
+                if os.write(self.p.stdin.fileno(), packet) != len(packet):
+                    self.unload()
+            except OSError:
+                self.unload()
+
     def _read(self, task, deadline, *, streaming=False):
         while True:
             remaining(task.cancel, deadline)
@@ -270,6 +280,11 @@ class Chat:
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, **timing)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        if (task.prefix_config.get("budget") and not task.resumed and not task.maintenance
+                and not task.probing and not task.args.get("embedding") and not task.target):
+            stamp = model_key(model, task.bits)
+            if stamp:
+                request["cache"] = dict(task.prefix_config, model=stamp)
         vectors=[]
         if task.args.get("embedding"):
             request["embedding"]=True

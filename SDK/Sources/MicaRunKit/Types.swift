@@ -19,6 +19,13 @@ public enum Precision: Sendable, Equatable {
     }
 }
 
+/// SSD can retain sensitive tensors in the owner's private library for up to 24 hours.
+public enum PrefixCache: String, Sendable { case off, memory, ssd }
+
+public struct CacheUsage: Decodable, Sendable {
+    public let bytes, count, limit, lifetimeSeconds, maxEntryBytes: Int
+}
+
 public struct ChatOptions: Sendable {
     public var model: String
     public var precision: Precision
@@ -27,19 +34,22 @@ public struct ChatOptions: Sendable {
     public var background: Bool
     /// From submission to first nonempty visible text, including queue and load.
     public var firstTextTimeout: TimeInterval?
+    public var cache: PrefixCache
     public init(model: String = "auto", precision: Precision = .auto, maxTokens: Int = 256,
-                temperature: Double = 0.4, background: Bool = false, firstTextTimeout: TimeInterval? = nil) {
+                temperature: Double = 0.4, background: Bool = false, firstTextTimeout: TimeInterval? = nil,
+                cache: PrefixCache = .memory) {
         self.model = model
         self.precision = precision
         self.maxTokens = maxTokens
         self.temperature = temperature
         self.background = background
         self.firstTextTimeout = firstTextTimeout
+        self.cache = cache
     }
 
     func arguments(_ messages: [ChatMessage]) -> [String: Any] {
         ["model": model, "precision": precision.json, "maxTokens": maxTokens,
-         "temperature": temperature, "messages": messages.map(\.json)]
+         "temperature": temperature, "messages": messages.map(\.json), "cache": cache.rawValue]
     }
 }
 
@@ -131,6 +141,11 @@ public struct Packet: Decodable, Sendable {
     public let waitMs, visibleMs, elapsedMs, tokens, promptTokens, bits, precisionLevel: Int?
     public let context, maxOutputTokens: Int?
     public let activeBytes, peakBytes, cachedTokens, reusedTokens, resumed, cursor: Int?
+    public let cacheSource: String?
+    public let prefixTokens, savedPrefixTokens, prefixBytes: Int?
+    public let diskReadMs, diskWriteMs: Double?
+    public let diskSaved: Bool?
+    public let cache: CacheUsage?
     public let cold, deferred, keptWorker, accepted: Bool?
     public let tps, duration: Double?
     /// Little-endian mono signed 16-bit PCM. Offset is expressed in frames.

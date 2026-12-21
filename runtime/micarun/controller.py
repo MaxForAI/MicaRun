@@ -16,6 +16,7 @@ from .motion_spec import label, final_precision
 from .routing import SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
+from .prefix_store import Disk, MAX_ENTRY
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
 
 
@@ -47,6 +48,8 @@ class Controller:
         self.recovery = None
         self.notebook = None
         self.keep_tasks = True
+        self.ssd_cache = False
+        self.prefix_disk = Disk(self.bank.root.parent/"kv-cache") if hasattr(self.bank, "root") else None
         self.adaptive = True
         self.deep = False
         self.adjust_pinned = False
@@ -75,12 +78,13 @@ class Controller:
             conserve = config.get("conserve",self.conserve)
             follow = config.get("followPrecision",self.follow_precision)
             keep = config.get("keepTasks",self.keep_tasks)
+            ssd = config.get("ssdCache", self.ssd_cache)
             if preference=="compact":
                 preference,conserve="balanced",True
             adaptive = config.get("adaptive", self.adaptive)
             deep = config.get("deep", self.deep)
             adjust = config.get("adjustPinned", self.adjust_pinned)
-            if not all(type(flag) is bool for flag in (adaptive,deep,adjust,conserve,follow,keep)):
+            if not all(type(flag) is bool for flag in (adaptive,deep,adjust,conserve,follow,keep,ssd)):
                 raise RunError("动态精度设置无效。")
             if (type(idle) is not int or idle not in IDLE or not isinstance(preference, str)
                     or preference not in PRESETS):
@@ -98,11 +102,25 @@ class Controller:
             self.idle, self.preference, self.adaptive, self.deep = idle, preference, adaptive, deep
             self.adjust_pinned = adjust
             self.keep_tasks = keep
+            self.ssd_cache = ssd
             self.conserve, self.follow_precision = conserve,follow
             self.condition.notify_all()
             return {"idle": self.idle, "preference": self.preference, "adaptive": self.adaptive, "deep": self.deep,
                     "adjustPinned": self.adjust_pinned, "keepTasks": self.keep_tasks, "routes": dict(self.routes),
-                    "conserve": self.conserve,"followPrecision": self.follow_precision}
+                    "conserve": self.conserve,"followPrecision": self.follow_precision,"ssdCache": self.ssd_cache}
+
+    def prefix_status(self, clear=False):
+        with self.condition:
+            if not self.prefix_disk:
+                raise RunError("该运行环境没有独立缓存目录。")
+            if clear:
+                if "chat" in self.busy or any(t.kind == "chat" for t in self.queue):
+                    raise RunError("请等待对话结束后再清空缓存。")
+                self.engines.chat.drop_prefix()
+            try:
+                return self.prefix_disk.status(clear)
+            except OSError:
+                raise RunError("无法读取或清理本机缓存目录。") from None
 
     def _read(self):
         pids = self.engines.pids()
@@ -147,7 +165,7 @@ class Controller:
                     preference=self.preference, idle=self.idle, adaptive=self.adaptive, deep=self.deep,
                     conserve=self.conserve,followPrecision=self.follow_precision,suspended=self.suspended,
                     asrReserve=self._asr_budget(),
-                    keepTasks=self.keep_tasks, adjustPinned=self.adjust_pinned, routes=dict(self.routes),
+                    keepTasks=self.keep_tasks, ssdCache=self.ssd_cache, adjustPinned=self.adjust_pinned, routes=dict(self.routes),
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
                     tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
@@ -300,11 +318,18 @@ class Controller:
                 self.restart_ticket = None
 
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
-               journal=None, client="", prepare=False, precision="auto"):
+               journal=None, client="", prepare=False, precision="auto", prefix_cache=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         job.client, job.preparing = client, prepare
+        if kind == "chat" and not prepare and not restore and not journal:
+            if sink is None:
+                prefix_cache = ("desktop", "ssd" if self.ssd_cache else "memory")
+            if prefix_cache and prefix_cache[1] in ("memory", "ssd"):
+                job.prefix_config = dict(scope=prefix_cache[0])
+                if prefix_cache[1] == "ssd" and self.prefix_disk:
+                    job.prefix_config["directory"] = str(self.prefix_disk.root)
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
         if kind=="chat" and sink is not None and args.get("embedding") is True:
@@ -1034,6 +1059,10 @@ class Controller:
                                           deferProbe=bool(task.client and self.idle and not task.background
                                                           and not task.resumed and not decision.level))
                 task.target = decision.level
+                if task.prefix_config:
+                    spare = min(self.cap-decision.amount, (available or 0)-384*MIB)
+                    task.prefix_config["budget"] = (max(0, min(MAX_ENTRY, spare//3))
+                        if pressure == "normal" and not self.conserve and not task.resumed else 0)
                 task.relaxed_since = self.relaxed_since if decision.level else 0
             task.choice = decision.reason
             task.interrupted=False
@@ -1060,16 +1089,22 @@ class Controller:
             threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()
 
     def _dispatch(self):
-        previous, sent = None, 0
+        previous, sent, next_cache_check = None, 0, 0
         with self.condition:
             while True:
                 wait = 1.0
                 try:
                     self._tick()
                     now = time.monotonic()
+                    if self.prefix_disk and now >= next_cache_check and "chat" not in self.busy:
+                        next_cache_check = now + 300
+                        try:
+                            self.prefix_disk.entries()
+                        except OSError:
+                            pass  # Cache maintenance must not affect admission.
                     state = self._snapshot()
                     key = (state["tasks"], state["workers"], state["paused"], state["releasing"], state["warm"], state["warmVoice"],
-                           state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"],
+                           state["precisionLibrary"], state["warmBits"], state["pressure"], state["idle"], state["preference"], state["installed"], state["adaptive"], state["deep"], state["adjustPinned"], state["ssdCache"],
                            state["suspended"],state["keepTasks"],state["conserve"],state["followPrecision"],state["receipt"],state["routes"])
                     interval = .35 if self.busy.keys() - {"chat"} else (
                         1 if self.busy or state["warm"] or state["warmVoice"] else 3)

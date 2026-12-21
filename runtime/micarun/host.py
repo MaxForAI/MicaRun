@@ -53,7 +53,7 @@ def config(data, registry):
     if not isinstance(settings, dict):
         return {}
     cleaned = {k: settings[k] for k in ("adaptive", "deep", "adjustPinned", "followPrecision",
-                                       "conserve", "keepTasks") if type(settings.get(k)) is bool}
+                                       "conserve", "keepTasks", "ssdCache") if type(settings.get(k)) is bool}
     if type(settings.get("idle")) is int and settings["idle"] in IDLE:
         cleaned["idle"] = settings["idle"]
     if isinstance(settings.get("preference"), str) and settings["preference"] in PRESETS:

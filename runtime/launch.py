@@ -161,6 +161,9 @@ def main():
                         control.resume()
                     elif op == "settings":
                         save(data, control.settings(msg))
+                    elif op in ("cacheStatus", "clearCache"):
+                        clearing = op == "clearCache"
+                        emit(dict(event="cacheUsage", cleared=clearing, **control.prefix_status(clearing)))
                     elif op == "reserveRestart":
                         ticket = msg.get("ticket")
                         emit({"event": "restartChecked", "ticket": ticket,

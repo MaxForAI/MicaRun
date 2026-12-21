@@ -23,6 +23,11 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
+.PHONY: kit-prefix-test
+kit-prefix-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_prefix.py --output .build/logs/prefix.json
+
 kit-shared-test:
 	mkdir -p .build/swift-cache .build/logs
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitLeaseCheck.swift -o .build/kit-lease-check

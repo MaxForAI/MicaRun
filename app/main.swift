@@ -214,7 +214,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                   ["find","list","chat","open","toggle","listen","delete","save","revise","select"].contains(action)
                 else { return }
             bridge.send(msg)
-        case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices":
+        case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices","cacheStatus","clearCache":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)

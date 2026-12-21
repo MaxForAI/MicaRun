@@ -186,6 +186,7 @@ class Task:
     resume_key: str = field(default_factory=lambda: secrets.token_hex(16), repr=False)
     prefilling: bool = False
     cache_limit: int = 0
+    prefix_config: dict = field(default_factory=dict, repr=False)
     saved_tokens: int = 0
     reused_tokens: int = 0
     # Explicit routing hint for read-only model advice, never taken from user messages.

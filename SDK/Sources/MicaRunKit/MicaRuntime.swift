@@ -222,6 +222,16 @@ import Foundation
         return plan
     }
 
+    public func cacheUsage() async throws -> CacheUsage {
+        guard let usage = try await result("cacheStatus").cache else { throw MicaError("无法获取缓存用量。") }
+        return usage
+    }
+
+    @discardableResult public func clearCache() async throws -> CacheUsage {
+        guard let usage = try await result("clearCache").cache else { throw MicaError("无法清空缓存。") }
+        return usage
+    }
+
     public func warm(model: String = "auto", precision: Precision = .auto) async throws -> Packet {
         try await result("warm", ["args": ["model": model, "precision": precision.json]])
     }

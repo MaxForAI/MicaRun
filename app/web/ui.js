@@ -147,7 +147,7 @@ function chatView(){
      <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="${L("对话模型")}"></select></div>
      <span id="chatModelInfo" role="status" aria-live="polite" aria-atomic="true"></span><div class="spacer"></div>
      <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="${L("按住说话，松开发送")}">${L("按住说话")}</button>${button("dictate","","mic","iconbutton",("id=\"mic\" title=\""+L("录音转文字")+"\" aria-label=\""+L("录音转文字")+"\""))}${button("send","","send","send",("id=\"send\" aria-label=\""+L("发送")+"\" disabled"))}</div>
-   </div><div class="privacy">${icon("lock",12)}${state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文")}</div></div>`;
+   </div><div class="privacy">${icon("lock",12)}${chatPrivacy()}</div></div>`;
   syncChatModels();
   const input=$("input"),owner=chat;
   input.value=chat.draft;
@@ -187,7 +187,8 @@ function drawHistory(){
 }
 function answer(t,i){
   let status=statusText(t.error || (t.status==="cancelled"?L("本次生成已取消"):t.label));
-  if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} ${L("tok/s · 首字")} ${t.visibleMs??"—"} ms${t.finish==="length"?(" "+L("· 已达输出上限")):""}`;
+  if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} ${L("tok/s · 首字")} ${t.visibleMs??"—"} ms${t.finish==="length"?(" "+L("· 已达输出上限")):""}`+
+    (t.prefixTokens?" · "+(t.cacheSource==="ssd"?L("SSD 复用 {0} tokens",t.prefixTokens):L("内存复用 {0} tokens",t.prefixTokens)):"");
   if(t.archived)status=L("已恢复的上下文");
   if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?(" "+L("· 极简档")):(" "+L("· 轻量档"))):(" "+L("· 混合精度"));
   if(t.status==="done" && t.reloads?.length)status+=(" "+L("· 已从")+" ")+t.reloads[0].beforeBits+(" "+L("位切换"));
@@ -489,6 +490,10 @@ function preferences(){
 
   if($("idle")) $("idle").onchange=e=>post("settings",{idle:Number(e.target.value)});
 }
+function chatPrivacy(){
+  if(state.ssdCache)return L("仅在本机处理 · 已启用 SSD 对话缓存");
+  return state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文");
+}
 function settingsView(){
   panel(("<div class=\"heading\"><h2>"+L("通用")+"</h2></div><div class=\"box controls\">")+languageField()+
     ("</div><h3 class=\"sectionTitle\">"+L("软件更新")+"</h3>")+updateBox()+("<h3 class=\"sectionTitle\">"+L("推理与内存")+"</h3><div class=\"box controls\">")+
@@ -500,9 +505,14 @@ function settingsView(){
     ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
     field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
       '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
-    field(L("数据与隐私"),L("普通对话和临时媒体在退出时清除。实时语音和普通 API 请求不保存，只有显式提交的 API 作业可恢复。"),"")+
+    field(L("SSD 对话缓存"),L("卸载模型后可复用长对话的开头。缓存可能包含敏感信息，未单独加密。上限 512 MiB，24 小时后失效。关闭后不再写入新对话。"),
+      '<input aria-label="'+esc(L("SSD 对话缓存"))+'" id="ssdCache" type="checkbox" '+(state.ssdCache?"checked":"")+'>')+
+    field(L("本机缓存"),'<span id="cacheUsage">—</span>',button("clearCache",L("清空缓存")))+
+    field(L("数据与隐私"),L("退出后清除对话原文和临时媒体。开启的 SSD 缓存、未完成的任务和已保存的作业可单独清理。"),"")+
     field("MicaRun "+esc(version),(software.edition==="preview"?L("本地预览版"):models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?L("多模型离线版"):L("轻量版"))+" · Apple Silicon · Apache 2.0",button("licenses",L("第三方声明"),"folder"))+'</div>');
   $("keepTasks").onchange=e=>post("settings",{keepTasks:e.target.checked});
+  $("ssdCache").onchange=e=>post("settings",{ssdCache:e.target.checked});
+  post("cacheStatus");
   $("interfaceLanguage").onchange=e=>post("language",{choice:e.target.value});
   preferences();
 }
@@ -625,6 +635,7 @@ const actions={
   ...apiActions,...apiJobActions,...noteActions,
   ...videoActions,
   ...motionActions,
+  clearCache:()=>post("clearCache"),
   licenses:()=>post("licenses")
 };
 document.addEventListener("click",e=>{
@@ -634,6 +645,11 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="cacheUsage"){
+    if($("cacheUsage"))$("cacheUsage").textContent=L("SSD 已用 {0} · {1} 条缓存",mb(e.bytes),e.count);
+    if(e.cleared)toast(L("已清空对话缓存"));
+    return;
+  }
   if(type==="externalState"){externalApps=e.items;showObservers();return;}
   if(["notes","noteOpened","noteHits","noteSelection"].includes(type))return receiveNotes(e);
   if(type==="language")return receiveLanguage(e);
@@ -679,14 +695,14 @@ function receive(e){
   }
   if(type==="state"){
     const modesChanged=!sameData(state.precisionLibrary,e.precisionLibrary) || state.adaptive!==e.adaptive;
-    const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve||state.keepTasks!==e.keepTasks;
+    const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve||state.keepTasks!==e.keepTasks||state.ssdCache!==e.ssdCache;
     const changed=state.paused!==e.paused || state.installed.length!==e.installed.length||state.installed.some(id=>!e.installed.includes(id));
     const changes=s=>JSON.stringify([s.warm,s.warmBits,s.precision?.level,s.tasks.filter(t=>["quantize","asr","generate","chat","tts"].includes(t.kind)).map(t=>[t.id,t.model,t.bits,t.running,t.finalBits])]);
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
     if(route==="chat"&&document.querySelector(".privacy")){
-      const msg=state.keepTasks===false?L("只在本机处理 · 退出应用后清空对话"):L("仅在本机处理 · 只暂存未完成任务的上下文");
+      const msg=chatPrivacy();
       const last=document.querySelector(".privacy").lastChild;
       if(last?.nodeType===Node.TEXT_NODE&&last.textContent!==msg)last.textContent=msg;
     }

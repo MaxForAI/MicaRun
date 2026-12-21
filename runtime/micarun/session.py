@@ -33,7 +33,8 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "resumed", "cursor", "deferred", "cachedTokens", "reusedTokens",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
-                    "maxOutputTokens"))
+                    "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
+                    "diskReadMs", "diskWriteMs", "diskSaved"))
 
 
 def check_id(value):
@@ -75,6 +76,7 @@ class Session:
         self.upload = None
         self.recent = deque(maxlen=1024)
         self.closed = False
+        self.memory_scope = uuid.uuid4().hex
 
     def inventory(self):
         c = self.control
@@ -121,6 +123,9 @@ class Session:
         features = ["tasks"]
         if "chat" in self.scopes and hasattr(self.control.engines, "meter"):
             features.append("context")
+            features.append("prefixCache")
+            if "manage" in self.scopes and getattr(self.control, "prefix_disk", None):
+                features.append("ssdCache")
         if "asr" in self.scopes:
             features.append("pcm16")
         if "tts" in self.scopes:
@@ -244,6 +249,11 @@ class Session:
                 raise RequestError("forbidden", "该连接无权访问模型管理。")
             self.library.handle(key, op, msg)
             return
+        if op in ("cacheStatus", "clearCache"):
+            if "manage" not in self.scopes:
+                raise RequestError("forbidden", "当前连接无权管理缓存。")
+            self.send(dict(event="done", id=key, cache=c.prefix_status(clear=op=="clearCache")))
+            return
         if op in ("status", "release"):
             if op == "release":
                 if "manage" not in self.scopes:
@@ -276,6 +286,17 @@ class Session:
             raise RunError("任务参数错误。")
         args = {k: raw[k] for k in PARAMS[kind] if k in raw}
         precision = raw.get("precision", "auto")
+        cache = None
+        if op == "chat":
+            mode = raw.get("cache", "memory")
+            if mode == "ssd":
+                if "manage" not in self.scopes or not getattr(c, "prefix_disk", None):
+                    raise RequestError("forbidden", "仅启动应用可以选择本地 SSD 缓存。")
+                cache = ("owner:"+self.label, mode)
+            elif mode == "memory":
+                cache = (self.memory_scope, mode)
+            elif mode != "off":
+                raise RequestError("invalidRequest", "对话缓存选项无效。")
         upload = None
         if kind == "asr":
             if "upload" in raw:
@@ -330,7 +351,8 @@ class Session:
 
         try:
             c.submit(internal, kind, args, background=op == "warm" or msg.get("background") is True,
-                     sink=sink, client=self.label, prepare=op == "warm", precision=precision)
+                     sink=sink, client=self.label, prepare=op == "warm", precision=precision,
+                     prefix_cache=cache)
         except Exception:
             self.jobs.pop(key, None)
             if upload and self.upload is upload:
