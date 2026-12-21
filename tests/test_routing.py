@@ -161,6 +161,7 @@ class Routing(unittest.TestCase):
         handler.available, handler.task_id, handler.request = {"tts":[VOX]}, "api-voice", object()
         handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
         handler.control = controller
+        handler.authorized = handler.server.secret = "current"
         with patch("micarun.api_server.select.select", return_value=([],[],[])), \
                 handler.events("tts", {"model":VOX, "text":"test"}) as items:
             with self.assertRaises(Problem) as error:
@@ -170,11 +171,24 @@ class Routing(unittest.TestCase):
         self.assertFalse(engines.calls)
         self.assertFalse(handler.server.jobs)
 
+    def test_api_rotation_closes_admission_before_enqueue(self):
+        handler = object.__new__(Handler)
+        handler.available, handler.task_id = {"chat":["test"]}, "cancelled"
+        handler.control = Mock(condition=threading.Condition())
+        handler.authorized = "previous"
+        handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set(), secret="current")
+        with self.assertRaises(Problem) as error:
+            with handler.events("chat", {"model":"test"}):
+                self.fail("Old key admitted")
+        self.assertEqual(error.exception.code, 401)
+        handler.control.submit.assert_not_called()
+
     def test_api_wait_adds_caption_queue_without_counting_reloads(self):
         handler = object.__new__(Handler)
         handler.available, handler.request = {"video":[VISION], "asr":[WHISPER]}, object()
         handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
-        handler.control, handler.queue_ms = Mock(), 0
+        handler.control, handler.queue_ms = Mock(condition=threading.Condition()), 0
+        handler.authorized = handler.server.secret = "current"
         def submit(job, kind, args, sink):
             sink(dict(event="started", waitMs=17 if kind == "video" else 14))
             sink(dict(event="stage", resumed=1))
@@ -191,7 +205,8 @@ class Routing(unittest.TestCase):
         handler = object.__new__(Handler)
         handler.available, handler.task_id, handler.request = {"tts":[FISH]}, "speech", object()
         handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
-        handler.control = Mock()
+        handler.control = Mock(condition=threading.Condition())
+        handler.authorized = handler.server.secret = "current"
         for second in (1, 2):
             def submit(job, kind, args, sink):
                 sink(dict(event="stage", current=1))
