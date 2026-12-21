@@ -17,6 +17,7 @@ from .routing import SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
+from .diagnostics import observe
 from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
 
 
@@ -25,6 +26,8 @@ class Controller:
         self.machine, self.engines, self.emit = machine, engines, emit
         self.empty_interval = 1.0
         self.idle_probe = None
+        self.last_hint = float("-inf")
+        self.last_voice_hint = float("-inf")
         self.next_probe = 0.0
         self.bank = getattr(engines, "bank", None)
         self.cap = budget(machine.total)
@@ -175,6 +178,8 @@ class Controller:
             return self._snapshot()
 
     def _send(self, job, event, **detail):
+        if not job.maintenance:
+            observe(job, event, detail)
         item = dict(event=event, id=job.id, kind=job.kind, **detail)
         (job.sink or self.emit)(item)
 
@@ -295,6 +300,43 @@ class Controller:
         job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
         return self._quote(job, precision)
 
+    def warm_advice(self, args, precision, *, kind="chat"):
+        """An intent to type must never allocate under pressure or evict a peer."""
+        with self.condition:
+            if not self.idle or self.conserve or self.paused or self.suspended or self.stopping or self.restart_ticket:
+                return "disabled"
+            if self.queue or self.busy or self.releasing:
+                return "busy"
+            _, _, available, pressure = self._read()
+            if pressure != "normal" or available is None:
+                return "pressure"
+            plan = self.forecast(kind, args, precision=precision)
+            if kind == "tts":
+                worker = getattr(self.engines, "voice", None)
+                if not worker:
+                    return "disabled"
+                if worker.pid:
+                    return "resident" if worker.model == SYSTEM else "keepResident"
+                if plan.action != "run" or plan.amount > available - 768*MIB:
+                    return "budget"
+                if time.monotonic()-self.last_voice_hint < min(30,self.idle):
+                    return "cooldown"
+                return "prepare"
+            chat = self.engines.chat
+            if chat.pid:
+                if chat.model == plan.model and chat.bits == plan.bits:
+                    return "resident"
+                return "keepResident"
+            if getattr(self.engines, "voice", None) and self.engines.voice.pid:
+                return "keepResident"
+            if plan.action != "run" or plan.level or not plan.model:
+                return "budget"
+            if plan.amount > min(self.cap, available - max(768*MIB, self._asr_budget())):
+                return "budget"
+            if time.monotonic()-self.last_hint < min(30, self.idle):
+                return "cooldown"
+            return "prepare"
+
     def advise_chat(self, language, purpose):
         # Same precision, pressure and reservation policy as a short SDK chat.
         # No fabricated prompt, persistence or scheduling side effects.
@@ -365,7 +407,7 @@ class Controller:
             if client:
                 self._client_policy(job, precision)
             if prepare:
-                if not client or kind != "chat" or not self.idle or self.busy or self.queue:
+                if not client or kind not in ("chat","tts") or not self.idle or self.busy or self.queue:
                     raise RunError("暂不预热，已为当前任务保留资源。")
                 _, _, _, pressure = self._read()
                 if pressure != "normal":
@@ -607,7 +649,9 @@ class Controller:
         except Advance:
             status = "advance"
         except Yielded:
-            status = "deferred"
+            # Preparation is only a hint. Never restart it after real work
+            # requested the lane or the machine asked us to release memory.
+            status = "cancelled" if job.preparing else "deferred"
         except IntegrityError as exc:
             with self.condition:
                 if exc.model in self.installed:
@@ -967,6 +1011,7 @@ class Controller:
             speech = task.checkpoint if task.kind == "tts" and task.resumed else None
             if task.preparing and (pressure != "normal" or self.busy or len(self.queue) > 1):
                 self.queue.remove(task)
+                task.discard()
                 self._send(task, "failed", message="当前资源不可用，已跳过预热。")
                 continue
             if task.background and pressure in ("warning","critical"):
@@ -1002,6 +1047,11 @@ class Controller:
                         and (decision.action == "run" or task.kind in self.busy)
                         and pressure == "normal" and room is not None
                         and decision == self._plan(task, room, pressure, footprints, now, keep_voice=True)):
+                    if task.preparing:
+                        self.queue.remove(task)
+                        task.discard()
+                        self._send(task, "failed", message="语音仍在使用，已跳过预热。")
+                        continue
                     voice.unload()
                     return
             if task.preparing and (pressure != "normal" or decision.action != "run"):

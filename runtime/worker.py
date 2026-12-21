@@ -63,6 +63,7 @@ def complete(model, tokenizer, adapter, task, context):
     from mlx_lm.sample_utils import make_sampler
     from mlx_lm.models.cache import make_prompt_cache
 
+    before_tokenizer = time.monotonic()
     try:
         turn = ChatFormat(tokenizer, task["messages"])
     except Exception as error:
@@ -72,6 +73,7 @@ def complete(model, tokenizer, adapter, task, context):
         emit("rejected", reason="template", message="此模型无法按当前顺序处理这些对话角色。")
         return
     prompt = turn.prompt
+    tokenize_ms = round((time.monotonic()-before_tokenizer)*1000, 2)
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
         remaining = max(0, context - len(prompt))
@@ -100,12 +102,16 @@ def complete(model, tokenizer, adapter, task, context):
         return handoff and rid == task["id"]
 
     def progress(count, total):
+        nonlocal prefill_end
+        if count == total and prefill_end is None:
+            prefill_end = time.monotonic()
         checkpoint.expire()
         if count < total and asked_to_yield():
             raise PrefillInterrupted
         prefix.progress(count, total, cache)
 
     changes = 0
+    prefill_start = prefill_end = None
     prefix = Turn(prefix_bank)
     reused = 0
     key = task.get("resumeKey")
@@ -157,6 +163,7 @@ def complete(model, tokenizer, adapter, task, context):
                     return delegate(logits)
 
                 active_sampler = restore
+            prefill_start = prefill_start or time.monotonic()
             stream = generate_step(mx.array(inputs), model, prompt_cache=cache,
                                    prompt_progress_callback=progress,
                                    max_tokens=limit-len(committed)+skip, sampler=active_sampler,
@@ -211,8 +218,11 @@ def complete(model, tokenizer, adapter, task, context):
     elapsed = time.monotonic() - started
     count = len(committed) + int(stopped)
     duration = time.monotonic() - decoded if decoded else elapsed
+    prefill_ms = round((prefill_end-prefill_start)*1000, 2) if prefill_end else None
+    decode_ms = round((time.monotonic()-prefill_end)*1000, 2) if prefill_end else None
     cache_info = prefix.finish(not changes and not asked_to_yield())
     emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
+         tokenizeMs=tokenize_ms, prefillMs=prefill_ms, decodeMs=decode_ms,
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
          finish="stop" if stopped else "length", seconds=round(elapsed, 3),
          precisionLevel=adapter.level if adapter else 0, changes=changes, reusedTokens=reused,

@@ -25,6 +25,8 @@ import Foundation
     public var onModels: (([LocalModel]) -> Void)?
     public private(set) var state: RuntimeState?
     public var onState: ((RuntimeState) -> Void)?
+    /// Per-request durations only. No prompt, audio or other clients' requests.
+    public var onDiagnostics: ((String, RuntimeDiagnostics) -> Void)?
     public var onDisconnect: ((Error) -> Void)?
     public var isClosed: Bool { failure != nil }
 
@@ -122,6 +124,7 @@ import Foundation
             return
         }
         guard let sink = pending[id] else { return } // packets from an interrupted turn
+        if let timing = p.diagnostics { onDiagnostics?(id, timing) }
         if p.event == .audio { waitingForAudio.remove(id) }
         if p.event == .delta, p.text?.isEmpty == false { waitingForText.remove(id) }
         if p.event == .failed || p.event == .cancelled || p.event == .done {
@@ -234,6 +237,22 @@ import Foundation
 
     public func warm(model: String = "auto", precision: Precision = .auto) async throws -> Packet {
         try await result("warm", ["args": ["model": model, "precision": precision.json]])
+    }
+
+    /// Hint that the user is about to type. No text or prompt is required.
+    /// A skipped hint returns its reason without disturbing existing work.
+    @discardableResult public func prepareChat(model: String = "auto",
+                                               precision: Precision = .auto) async throws -> Packet {
+        try await require("prepareChat")
+        return try await result("prepareChat", ["args":["model":model,"precision":precision.json]])
+    }
+
+    /// Prepare the standard macOS speech worker using a built-in greeting.
+    /// No microphone, speaker, exported file or client audio event is used.
+    @discardableResult public func prepareSpeech(language: ModelLanguage = .zh,
+                                                 voice: String = "auto") async throws -> Packet {
+        try await require("prepareSpeech")
+        return try await result("prepareSpeech", ["args":["language":language.rawValue,"voice":voice]])
     }
 
     public func transcribe(_ file: URL, language: String = "auto", model: String = "whisper-base",

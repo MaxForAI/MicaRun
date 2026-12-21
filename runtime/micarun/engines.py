@@ -22,6 +22,10 @@ class RunError(Exception):
     pass
 
 
+class InferenceTimeout(RunError):
+    pass
+
+
 class RequestRejected(RunError):
     """A complete terminal reply from a healthy worker, before any decoding."""
     def __init__(self, frame):
@@ -94,7 +98,7 @@ def remaining(cancel, deadline):
     if cancel.is_set():
         raise Cancelled
     if time.monotonic() > deadline:
-        raise RunError("本地任务超时，请缩短输入后重试。")
+        raise InferenceTimeout("本地任务超时，请缩短输入后重试。")
 
 
 def messages(proc, task, *, timeout=1800, first_timeout=None):
@@ -278,7 +282,7 @@ class Chat:
             return dict(model=self.model, bits=self.bits, cold=cold, activeBytes=self.active_bytes,
                         elapsedMs=round((self.last-started)*1000), **timing)
         rebuilding = bool(task.prefix)
-        emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, **timing)
+        emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, cold=cold, **timing)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
         if (task.prefix_config.get("budget") and not task.resumed and not task.maintenance
                 and not task.probing and not task.args.get("embedding") and not task.target):

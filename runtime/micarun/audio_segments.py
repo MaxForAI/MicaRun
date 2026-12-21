@@ -96,6 +96,8 @@ def system_speech(engine,task,emit,work,system):
         result = stream(engine,task,emit,voice,parts)
         if result is not None:
             return result
+        if task.preparing:
+            raise RunError("当前语音引擎未就绪，已跳过预热。")
     rate=24000
     for index in range(task.cursor,len(parts)):
         emit("stage",label=f"合成语音 · 第 {index+1} / {len(parts)} 段")

@@ -4,7 +4,7 @@ import hashlib
 import time
 import uuid
 
-from .engines import messages, RunError
+from .engines import messages, RunError, InferenceTimeout
 from .routing import SYSTEM, VOICES
 
 RATE = 24000
@@ -50,14 +50,18 @@ def stream(engine, task, emit, voice, parts):
     before any audio has been delivered for the pending segment.
     """
     worker, progress = engine.voice, task.checkpoint
+    cold = not (worker.model == SYSTEM and worker.pid)
+    setup = started = time.monotonic()
     try:
-        if not (worker.model == SYSTEM and worker.pid):
+        if cold:
             worker.unload()
             worker.start(SYSTEM)
             worker.model = SYSTEM
         worker.charge = task.charge
+        setup_ms = round((time.monotonic()-setup)*1000)
+        started = time.monotonic()
         for i in range(task.cursor, len(parts)):
-            emit("stage", label=f"合成语音 · 第 {i+1} / {len(parts)} 段")
+            emit("stage", label=f"合成语音 · 第 {i+1} / {len(parts)} 段", cold=cold, setupMs=setup_ms)
             token = uuid.uuid4().hex
             worker.write(task, dict(id=token, voice=voice, rate=task.args["rate"],
                                     text=parts[i].replace("[[", "［［")))
@@ -73,11 +77,14 @@ def stream(engine, task, emit, voice, parts):
             emit("stage", committed=True, cursor=task.cursor,
                  label=f"已合成 {task.cursor} / {len(parts)} 段")
         worker.last = time.monotonic()
-        return dict(duration=progress.seconds, voice=voice, model=SYSTEM,
+        return dict(duration=progress.seconds, voice=voice, model=SYSTEM, cold=cold,
+                    generationMs=round((time.monotonic()-started)*1000),
                     sampleRate=RATE, segmentsCount=len(parts), resumed=task.resumed)
     except (OSError, ValueError, RunError) as error:
         worker.unload()
         if progress.delivered:
             raise RunError("系统语音已中断，已保留文字。") from error
-        emit("stage", label="使用同一系统声音重新合成")
+        emit("stage", label="使用同一系统声音重新合成", cold=cold,
+             retryAfterMs=round((time.monotonic()-started)*1000),
+             retryReason="firstPacketTimeout" if isinstance(error, InferenceTimeout) else "workerUnavailable")
         return None

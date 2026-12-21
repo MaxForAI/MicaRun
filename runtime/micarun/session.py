@@ -8,6 +8,7 @@ from collections import deque
 import json
 import subprocess
 import threading
+import time
 import uuid
 
 from . import VERSION
@@ -34,7 +35,7 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
                     "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
-                    "diskReadMs", "diskWriteMs", "diskSaved", "percent"))
+                    "diskReadMs", "diskWriteMs", "diskSaved", "percent", "diagnostics"))
 
 
 def check_id(value):
@@ -126,12 +127,16 @@ class Session:
         if "chat" in self.scopes and hasattr(self.control.engines, "meter"):
             features.append("context")
             features.append("prefixCache")
+            if "manage" in self.scopes:
+                features.append("prepareChat")
             if "manage" in self.scopes and getattr(self.control, "prefix_disk", None):
                 features.append("ssdCache")
         if "asr" in self.scopes:
             features.append("pcm16")
         if "tts" in self.scopes:
             features.append("voices")
+            if "manage" in self.scopes:
+                features.append("prepareSpeech")
         if self.hub and "manage" in self.scopes:
             features.append("sharing")
             features.append("localAPI")
@@ -326,7 +331,9 @@ class Session:
         if op in ("invite", "revoke") and self.hub and "manage" in self.scopes:
             self.send(dict(event="done", id=key, **self.hub.manage(op, msg)))
             return
-        kind = "chat" if op == "warm" else msg.get("kind") if op == "plan" else op
+        preparing = op in ("warm", "prepareChat", "prepareSpeech")
+        kind = ("tts" if op == "prepareSpeech" else "chat" if preparing
+                else msg.get("kind") if op == "plan" else op)
         if op != "quantize" and (kind not in PARAMS or kind not in self.scopes):
             raise RequestError("forbidden", "不支持此操作或未授予权限。")
         raw = msg.get("args", {})
@@ -353,6 +360,14 @@ class Session:
                 upload = self.upload
             elif "manage" not in self.scopes:
                 raise RequestError("forbidden", "当前连接不能读取运行端的文件。")
+        if op == "prepareSpeech":
+            if "manage" not in self.scopes:
+                raise RequestError("forbidden", "只有启动应用可以启用自动预热。")
+            phrases = {"zh":"好。","en":"Hi.","ja":"はい。","ko":"네."}
+            language = raw.get("language", "zh")
+            if language not in phrases or raw.get("voice", "auto") not in VOICES:
+                raise RequestError("invalidRequest", "请选择系统预热音色和支持的语言。")
+            args = dict(model=SYSTEM, text=phrases[language], voice=raw.get("voice", "auto"))
         if kind == "tts":
             if self.hub and "neuralVoice" not in self.hub.components and args.get("model", SYSTEM) != SYSTEM:
                 raise RequestError("unsupported", "当前运行组件仅含系统语音。")
@@ -360,8 +375,15 @@ class Session:
                                                 args.get("voice", "auto") not in VOICES):
                 raise RequestError("forbidden", "该连接只能使用标准系统声音。")
             args.update(stream=True, direct=True, retrySlowVoice=raw.get("retrySlowVoice") is True)
-        if op == "warm":
+        if preparing and kind == "chat":
             args.update(messages=[dict(role="user", content="…")], maxTokens=1)
+        if op in ("prepareChat","prepareSpeech"):
+            if "manage" not in self.scopes:
+                raise RequestError("forbidden", "只有启动应用可以启用自动预热。")
+            advice = c.warm_advice(args, precision, kind=kind)
+            if advice != "prepare":
+                self.send(dict(event="done", id=key, result=advice, accepted=advice=="resident"))
+                return
         if op == "plan":
             d = c.forecast(kind, args, precision=precision)
             plan = dict(action=d.action, reason=d.reason, model=d.model, bits=d.bits,
@@ -383,6 +405,8 @@ class Session:
         def sink(event):
             if self.closed or self.jobs.get(key) != internal:
                 return
+            if op == "prepareSpeech" and event["event"] == "audio":
+                return
             if event["event"] in TERMINAL:
                 self.jobs.pop(key, None)
                 if upload and self.upload is upload:
@@ -390,19 +414,25 @@ class Session:
             data = {k: v for k, v in event.items() if k in OUTPUT}
             if op == "quantize" and event["event"] == "done":
                 data.update(models=self.inventory(), bits=args["bits"], model=args["model"])
+            if op in ("prepareChat","prepareSpeech") and event["event"] == "done":
+                data.update(result="prepared", accepted=True)
             if event["event"] == "failed":
                 data["code"] = {"context_length":"contextLength", "template":"invalidRequest",
                                 "admission":"unavailable", "queue_timeout":"timeout",
                                 "integrity":"integrity", "budget_exhausted":"unavailable"}.get(
-                                    event.get("reason"), "busy" if op == "warm" else "runtime")
+                                    event.get("reason"), "busy" if preparing else "runtime")
             if "precision" in event:
                 data["precisionLevel"] = event["precision"]["level"]
             self.send(dict(data, id=key))
 
         try:
-            c.submit(internal, kind, args, background=op == "warm" or msg.get("background") is True,
-                     sink=sink, client=self.label, prepare=op == "warm", precision=precision,
+            c.submit(internal, kind, args, background=preparing or msg.get("background") is True,
+                     sink=sink, client=self.label, prepare=preparing, precision=precision,
                      prefix_cache=cache)
+            if op == "prepareChat":
+                c.last_hint = time.monotonic()
+            elif op == "prepareSpeech":
+                c.last_voice_hint = time.monotonic()
         except Exception:
             self.jobs.pop(key, None)
             if upload and self.upload is upload:

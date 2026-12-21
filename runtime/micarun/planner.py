@@ -179,6 +179,7 @@ class Task:
     calibration: dict = field(default_factory=dict)
     record: object = None
     progress: dict = field(default_factory=dict)
+    metrics: dict = field(default_factory=dict, repr=False)
 
     client: str = ""
     preparing: bool = False

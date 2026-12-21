@@ -18,7 +18,6 @@ private final class LeaseFile {
             try FileHandle(fileDescriptor:fd, closeOnDealloc:false).write(contentsOf:data)
         } catch {
             remove()
-            Darwin.close(fd)
             throw error
         }
     }
@@ -30,7 +29,7 @@ private final class LeaseFile {
             unlink(url.path)
         }
     }
-    deinit { Darwin.close(fd) }
+    deinit { if fd >= 0 { Darwin.close(fd) } }
 }
 
 enum Service {

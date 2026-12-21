@@ -196,7 +196,15 @@ func saveWork(_ host: MicaRuntime, approved: Bool) async throws -> String {
 
 命名的标准系统声音在首包前卡住时，若首音限时至少 3 秒，运行时可在 1.6 秒后退出辅助进程并用同名声音重试文件合成。不会延长设置的等待上限，也不会在已交付部分音频后重播。正常切换前后台文本时，预算充足就复用系统语音辅助进程。保留它会改变可执行性、模型或精度时，先回收再评估。系统压力和空闲策略仍有效。
 
+## 提前准备
+
+v0.17 的启动方可以在用户聚焦输入框时调用 `prepareChat()`，或在进入语音界面时调用 `prepareSpeech(language: .zh)`。也可以在创建会话时使用 `Conversation(runtime, prewarm: ChatOptions(), prewarmSystemVoice: .zh)`，默认两项都关闭。文本仅加载模型，系统语音合成一条固定短句后丢弃样本，不使用用户输入、麦克风或扬声器。准备和首次生成耗时分开记录。
+
+返回 `prepared` 或 `resident` 表示已就绪。忙碌、内存紧张、预算不足、已有其他常驻模型、刚预热过或已关闭常驻时会跳过，分别返回 `busy`、`pressure`、`budget`、`keepResident`、`cooldown` 或 `disabled`。无需重试，可直接提交正常请求。预热让行后不会自行排队重启。开发者可以用 `make kit-load-test` 在语音包上跑中英文三轮混合负载测试。
+
 ## 读懂测量数据
+
+v0.17 的终态数据包带有 `diagnostics`。通过 `MicaRuntime.onDiagnostics` 按请求接收，也可以读取本轮的 `Conversation.chatDiagnostics` 和 `speechDiagnostics`。分项包括排队、校验、加载、分词、处理输入、解码、语音准备与合成、重试、首次文字或音频。缺项表示未测得，阶段可能重叠，不能简单相加。记录只含计时、状态、次数和固定分类。非流式 HTTP 响应在可用时通过 `X-MicaRun-Timing` 返回计时。
 
 `./micactl measure` 跑 3 轮中英文短句，每轮先卸载再生成，紧接着重复一次。文字包省略首音。命令只收取 PCM。`startupMs` 截止进程握手。`firstTextMs`、`firstSentenceMs`、`firstAudioMs` 从发起交互算到首字、可合成的首句、收到首包。`totalMs` 到该轮完成。`workerBytes` 是当时工作进程的合计占用，不含宿主与 GUI。冷启动保留完整性检查，并行导入已打包的依赖。`verifyMs` 到校验完成，`loadMs` 从校验完成到推理进程就绪。旧引擎缺失的分项会省略。短问候的 token 数太少，不能用来衡量长文速度。
 

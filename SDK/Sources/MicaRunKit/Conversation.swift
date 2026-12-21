@@ -40,11 +40,28 @@ public enum TurnEvent: Sendable {
     private var work: Task<Void, Never>?
     private var speechWork: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
+    private var preparation: Task<Void, Never>?
     public private(set) var firstSentenceMs: Int?
+    public private(set) var firstAudioMs: Int?
+    public private(set) var chatDiagnostics: RuntimeDiagnostics?
+    public private(set) var speechDiagnostics: [RuntimeDiagnostics] = []
     private var silenced: UUID?
     public private(set) var current: UUID?
 
-    public init(_ runtime: MicaRuntime) { self.runtime = runtime }
+    /// Optionally prewarm on opening an interaction, before any text is typed.
+    public init(_ runtime: MicaRuntime, prewarm: ChatOptions? = nil, prewarmSystemVoice: ModelLanguage? = nil) {
+        self.runtime = runtime
+        if prewarm != nil || prewarmSystemVoice != nil {
+            preparation = Task { [runtime] in
+                if let options = prewarm {
+                    _ = try? await runtime.prepareChat(model:options.model,precision:options.precision)
+                }
+                if let language = prewarmSystemVoice, !Task.isCancelled {
+                    _ = try? await runtime.prepareSpeech(language:language)
+                }
+            }
+        }
+    }
 
     /// Stop synthesis while allowing text generation to finish.
     public func silence() {
@@ -62,7 +79,7 @@ public enum TurnEvent: Sendable {
         work = nil
     }
 
-    deinit { work?.cancel(); speechWork?.cancel(); deadline?.cancel() }
+    deinit { work?.cancel(); speechWork?.cancel(); deadline?.cancel(); preparation?.cancel() }
 
     /// For voice input, supply prior messages and an audio file. The returned transcript
     /// is appended as the user turn. For text, include the final user message in messages.
@@ -74,6 +91,9 @@ public enum TurnEvent: Sendable {
         let id = UUID()
         current = id
         firstSentenceMs = nil
+        firstAudioMs = nil
+        chatDiagnostics = nil
+        speechDiagnostics.removeAll()
         let started = ProcessInfo.processInfo.systemUptime
         if let seconds = totalTimeout {
             deadline = Task { @MainActor [weak self] in
@@ -116,11 +136,18 @@ public enum TurnEvent: Sendable {
                             try Task.checkCancellation()
                             let packets = try await runtime.speak(sentence, options: speech)
                             var frames = 0
-                            for try await p in packets where p.event == .audio {
+                            for try await p in packets {
                                 try Task.checkCancellation()
+                                if let timing = p.diagnostics, self?.current == id {
+                                    self?.speechDiagnostics.append(timing)
+                                }
+                                guard p.event == .audio else { continue }
                                 guard let pcm = p.pcm, !pcm.isEmpty, pcm.count % 2 == 0, p.offset == frames,
                                       let rate = p.rate, (8000...96000).contains(rate) else {
                                     throw MicaError("语音片段不完整。")
+                                }
+                                if self?.current == id && self?.firstAudioMs == nil {
+                                    self?.firstAudioMs = Int(((ProcessInfo.processInfo.systemUptime-started)*1000).rounded())
                                 }
                                 notify(.audio(segment: index, packet: p))
                                 frames += pcm.count/2
@@ -154,6 +181,9 @@ public enum TurnEvent: Sendable {
                     let stream = try await runtime.chat(context, options: chat)
                     for try await packet in stream {
                         try Task.checkCancellation()
+                        if let timing = packet.diagnostics, self?.current == id {
+                            self?.chatDiagnostics = timing
+                        }
                         notify(.chat(packet))
                         if packet.event == .delta, let delta = packet.text {
                             for line in splitter.push(delta) { accept(line) }

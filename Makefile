@@ -23,7 +23,11 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
-.PHONY: kit-prefix-test kit-endpoint-test kit-precision-test
+.PHONY: kit-prefix-test kit-endpoint-test kit-precision-test kit-load-test
+kit-load-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_load.py --output .build/logs/mixed.json
+
 kit-precision-test: sdk-build
 	test -n "$(MODEL_PARENT)"
 	mkdir -p .build/logs

@@ -353,6 +353,8 @@ class Handler(BaseRequestHandler):
             if getattr(self,"initial_bits",0):
                 headers.append((b"x-micarun-initial-bits", str(self.initial_bits).encode()))
             headers.append((b"server-timing", f"queue;dur={self.queue_ms}".encode("ascii")))
+            if getattr(self, "timing", None):
+                headers.append((b"x-micarun-timing", encode(self.timing)))
         if content == b"audio/pcm":
             headers.append((b"x-micarun-sample-rate", str(self.sample_rate).encode()))
         if size is not None:
@@ -451,6 +453,8 @@ class Handler(BaseRequestHandler):
                 if event["event"] == "started":
                     # The optional subtitle job has its own initial queue wait.
                     self.queue_ms += event["waitMs"]
+                if event.get("diagnostics"):
+                    self.timing = event["diagnostics"]
                 if event["event"] == "failed":
                     code = 503 if event.get("reason") == "queue_timeout" else 422
                     raise Problem(code, event["message"])

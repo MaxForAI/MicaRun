@@ -173,6 +173,24 @@ class ClientTests(unittest.TestCase):
         self.assertFalse(self.c.queue[0].adaptive)
         self.assertEqual(self.c.queue[0].precision_modes[DEFAULT_MODEL],"4")
 
+    def test_preparation_advice_skips_busy_or_constrained_service(self):
+        self.c.machine.reading = "warning"
+        self.owner.handle(dict(op="prepareChat",id="pressure"))
+        self.assertEqual(self.events[-1]["result"],"pressure")
+        self.c.machine.reading = "normal"
+        self.c.conserve = True
+        self.owner.handle(dict(op="prepareChat",id="disabled"))
+        self.assertEqual(self.events[-1]["result"],"disabled")
+        self.c.conserve = False
+        self.owner.handle(dict(op="prepareChat",id="first"))
+        self.assertTrue(self.c.queue[0].preparing)
+        self.owner.handle(dict(op="prepareChat",id="second"))
+        self.assertEqual(self.events[-1]["result"],"busy")
+        self.owner.handle(dict(op="cancel",id="discard",target="first"))
+        self.owner.handle(dict(op="prepareChat",id="again"))
+        self.assertEqual(self.events[-1]["result"],"cooldown")
+        self.assertFalse(self.c.queue)
+
     def test_prewarm_respects_task_and_pressure(self):
         self.c.machine.reading = "warning"
         self.owner.handle(dict(op="warm",id="warning"))

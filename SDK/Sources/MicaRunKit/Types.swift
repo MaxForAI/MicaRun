@@ -133,6 +133,20 @@ public struct RuntimeTask: Decodable, Sendable, Identifiable {
     public let background, running: Bool
 }
 
+/// Times relative to submission or durations in milliseconds. Fields can
+/// overlap, particularly synthesis during decode and model imports during verification.
+public struct RuntimeDiagnostics: Codable, Sendable {
+    public let outcome: String
+    public let totalMs: Double
+    public let cold: Bool?
+    public let queueMs, verifyMs, loadMs, tokenizeMs, prefillMs, decodeMs: Double?
+    public let firstTextMs, firstAudioMs, diskReadMs, diskWriteMs: Double?
+    public let setupMs, importsMs, weightsMs, conversionMs, generationMs, preparationMs: Double?
+    public let beforeGenerateMs, retryAfterMs: Double?
+    public let resumes, retries: Int?
+    public let retryReason: String?
+}
+
 public struct Packet: Decodable, Sendable {
     public enum Kind: String, Decodable, Sendable {
         case queued, started, stage, delta, audio, done, failed, cancelled, ready, state
@@ -147,6 +161,7 @@ public struct Packet: Decodable, Sendable {
     public let diskReadMs, diskWriteMs: Double?
     public let diskSaved: Bool?
     public let cache: CacheUsage?
+    public let diagnostics: RuntimeDiagnostics?
     public let cold, deferred, keptWorker, accepted: Bool?
     public let tps, duration: Double?
     /// Little-endian mono signed 16-bit PCM. Offset is expressed in frames.
@@ -182,13 +197,16 @@ public struct MicaError: LocalizedError, Sendable {
     }
     public let code: Code
     public let message: String
+    public let diagnostics: RuntimeDiagnostics?
     public let promptTokens, context, maxOutputTokens: Int?
     public var errorDescription: String? { message }
     public init(_ message: String, code: Code = .runtime) {
         self.message = message; self.code = code
+        diagnostics = nil
         promptTokens = nil; context = nil; maxOutputTokens = nil
     }
     init(_ packet: Packet, fallback: Code) {
+        diagnostics = packet.diagnostics
         message = packet.message ?? "本地运行请求失败。"
         code = packet.code.flatMap(Code.init) ?? fallback
         promptTokens = packet.promptTokens
