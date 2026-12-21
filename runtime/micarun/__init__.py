@@ -1,3 +1,3 @@
 """MicaRun's local control plane. Engine imports belong in workers only."""
 
-VERSION = "0.15.0"
+VERSION = "0.16.0"

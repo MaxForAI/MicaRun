@@ -113,10 +113,14 @@ class Timings:
             return tuple(statistics.median(x) for x in zip(*data))
 
 
-def select(options, args, preference, models, timings=None):
+def select(options, args, preference, models, timings=None, *, intent=None):
     # option = (model, bits, adaptive tier, charge, already resident)
-    language,kind,length,size=profile(args)
-    label={"instruction":"格式指令","follow":"多轮","code":"代码","writing":"写作","general":"通用"}[kind]
+    if intent:
+        language, kind = intent
+        length, size = 128, "s"
+    else:
+        language,kind,length,size=profile(args)
+    label={"all":"综合","instruction":"格式指令","follow":"多轮","code":"代码","writing":"写作","general":"通用"}[kind]
     def evidence(o):
         model,bits,_,_,warm=o
         row=models[model]

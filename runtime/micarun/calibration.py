@@ -139,11 +139,17 @@ def risk(score):
             +.02*(1-score["leastAgreement"]))
 
 
-def select(adapter, scores, prefix, size, tier, data, ref):
+class InterruptedCalibration(Exception):
+    """A real request needs the warm worker. Do not publish a partial plan."""
+
+
+def select(adapter, scores, prefix, size, tier, data, ref, checkpoint=None):
     candidates=[]
     adapter.counts=(0,size,size)
     try:
         for label,order in layouts(scores,adapter.savings,len(adapter.layers),prefix,size):
+            if checkpoint:
+                checkpoint()
             adapter.order=order
             adapter.apply(1)
             score=measure(adapter,data,ref,[],len(SELECTION))
@@ -155,11 +161,14 @@ def select(adapter, scores, prefix, size, tier, data, ref):
     return order,dict(layout=label,compared=len(candidates),selection=score)
 
 
-def calibrate(adapter, tok, tick=lambda n,d:None):
+def calibrate(adapter, tok, tick=lambda n,d:None, checkpoint=None):
     """Rank isolated perturbations by KL per byte, then test real combinations."""
     import mlx.core as mx
     start = time.monotonic()
-    adapter.verify_sources()
+    if checkpoint:
+        adapter.verify_sources(checkpoint)
+    else:
+        adapter.verify_sources()
     data = probes(tok,SAMPLES)
     baseline = distribution(adapter.model,data)
     scores = {}
@@ -184,7 +193,7 @@ def calibrate(adapter, tok, tick=lambda n,d:None):
         size = max(1,round(len(order)*fraction))
         result = None
         while size > counts[-1]:
-            candidate,plan=select(adapter,scores,order[:counts[-1]],size,tier,selection,reference)
+            candidate,plan=select(adapter,scores,order[:counts[-1]],size,tier,selection,reference,checkpoint)
             adapter.order=candidate
             current=plan["selection"]
             if acceptable(current,tier):
@@ -241,7 +250,7 @@ def apply_cached(adapter,note):
         return False
 
 
-def configure(model, tok, folder, request, tick):
+def configure(model, tok, folder, request, tick, *, checkpoint=None):
     import mlx.core as mx
     from .precision import write_json
     key = request["key"]
@@ -256,10 +265,16 @@ def configure(model, tok, folder, request, tick):
         return (adapter if adapter.counts[1] else None),summary(note,True)
     # Never start a probe while already short of swap workspace.
     required=max(512*MIB,adapter.workspace*2 + 256*MIB)
+    if request.get("deferProbe"):
+        return None,dict(status="deferred", reason="idle", required=required)
     if request["headroom"] < required:
         return None,dict(status="deferred",required=required)
     try:
-        note = calibrate(adapter,tok,tick)
+        note = calibrate(adapter,tok,tick,checkpoint)
+    except InterruptedCalibration:
+        if adapter.level or adapter.reduced:
+            raise RuntimeError("Incomplete layer restoration")
+        return None,dict(status="deferred", reason="interrupted", required=required)
     except (ValueError,TypeError,AttributeError,RuntimeError,IndexError,OSError,KeyError):
         if adapter.level or adapter.reduced:
             raise  # fail the worker closed if a restoration itself failed

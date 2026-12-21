@@ -30,8 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from micarun.language import final_segment
 from micarun.chat_format import ChatFormat, load_chat_tokenizer
 from micarun.elastic import switch
-from micarun.calibration import configure
-from micarun.handoff import Checkpoint, PrefillInterrupted
+from micarun.calibration import configure, InterruptedCalibration
+from micarun.handoff import Checkpoint, PrefillInterrupted, replay_plan
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
@@ -118,12 +118,35 @@ def complete(model, tokenizer, adapter, task, context):
             if task.get("grammar") and turn.stop and not turn.header:
                 from micarun.guided import GuidedSampler
                 active_sampler = GuidedSampler(sampler, tokenizer, task["grammar"], turn.stop, committed)
-            stream = generate_step(mx.array(ids[offset:]), model, prompt_cache=cache,
+            # On a greedy resume without full KV, restore the original shape
+            # of every decode step. A single batched prefix is faster but can
+            # change the continuation, even for an identical model and prompt.
+            inputs, replay = ids[offset:], []
+            if committed and not changes and task["temperature"] == 0:
+                inputs, replay = replay_plan(ids, len(prompt), offset)
+            skip = len(replay)
+            if replay:
+                forced = iter(replay)
+                delegate = active_sampler
+
+                def restore(logits):
+                    token = next(forced, None)
+                    if token is not None:
+                        return mx.array([token], dtype=mx.uint32)
+                    return delegate(logits)
+
+                active_sampler = restore
+            stream = generate_step(mx.array(inputs), model, prompt_cache=cache,
                                    prompt_progress_callback=progress,
-                                   max_tokens=limit-len(committed), sampler=active_sampler,
+                                   max_tokens=limit-len(committed)+skip, sampler=active_sampler,
                                    prefill_step_size=256)
             try:
                 for token, _logprobs in stream:
+                    if skip:
+                        skip -= 1
+                        if asked_to_yield():
+                            raise PrefillInterrupted
+                        continue
                     if token in turn.stop:
                         stopped = True
                         break
@@ -178,6 +201,11 @@ def complete(model, tokenizer, adapter, task, context):
 def main():
     import mlx.core as mx
     from mlx_lm.utils import load_model
+    # The parent can overlap imports with validation, never model access.
+    # EOF, cancellation or an unexpected frame must fail closed.
+    if len(sys.argv) > 6 and (sys.argv[6:] != ["--await-verified"] or
+                             sys.stdin.readline(10) != "verified\n"):
+        return
     mx.set_cache_limit(64 * 1024**2)
     folder = Path(sys.argv[1])
     adapter = None
@@ -212,14 +240,29 @@ def main():
             embed(model,tokenizer,task,int(sys.argv[2]),emit)
             continue
         request = task.get("calibration")
+        idle = task.get("maintenance")
         if task.get("adaptive") and request:
-            if calibration is None or calibration["status"]=="deferred":
+            # Consecutive short turns share one pending plan. Rebuilding the
+            # structural adapter here would scan every layer on every turn.
+            pending = (request.get("deferProbe") and calibration and
+                       calibration.get("reason") in ("idle", "interrupted"))
+            if calibration is None or (calibration["status"]=="deferred" and not pending):
+                def check_idle():
+                    if idle and instruction[0] == task["id"] and instruction[2]:
+                        raise InterruptedCalibration
+
                 def tick(n,total):
+                    check_idle()
                     emit("calibrating", index=n, total=total)
-                checkpoint.clear()
-                adapter,calibration = configure(model,tokenizer,folder,request,tick)
+                if not request.get("deferProbe"):
+                    checkpoint.clear()
+                adapter,calibration = configure(model,tokenizer,folder,request,tick,
+                                                checkpoint=check_idle if idle else None)
                 mx.clear_cache()
             emit("calibration", report=calibration)
+        if idle:
+            emit("maintenanceDone")
+            continue
         complete(model, tokenizer, adapter, task, int(sys.argv[2]))
 
 

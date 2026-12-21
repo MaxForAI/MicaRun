@@ -26,6 +26,23 @@ enum ProtocolChecks {
         precondition(req["precision"] as? Int == 4 && req["model"] as? String == "example")
     }
 
+    static func compatibility() throws {
+        let legacy = Data(#"{"event":"ready","version":"0.15.0","protocol":1,"capabilities":["chat"],"models":[],"state":{"workers":0,"tasks":0,"idle":30,"cap":1073741824,"bits":0,"warm":"","pressure":"normal"}}"#.utf8)
+        let hello = try JSONDecoder().decode(RuntimeInfo.self, from: legacy)
+        precondition(hello.supports("chat") && !hello.supports("evaluate") && hello.shared == nil)
+        let newer = try JSONDecoder().decode(Packet.self, from: Data(
+            #"{"event":"failed","code":"integrity","message":"invalid data","future":1}"#.utf8))
+        precondition(MicaError(newer, fallback: .runtime).code == .integrity)
+        let key = JobKey()
+        let saved = try JSONDecoder().decode(JobKey.self, from: JSONEncoder().encode(key))
+        precondition(key.value.count == 64 && key.value == saved.value && saved.value != JobKey().value)
+        precondition(!String(reflecting: key).contains(key.value) && !String(describing: key).contains(key.value))
+        let defaults = ChatOptions()
+        precondition(defaults.firstTextTimeout == nil)
+        let options = ChatOptions(firstTextTimeout: 1.5)
+        precondition(options.firstTextTimeout == 1.5 && options.arguments([])["firstTextTimeout"] == nil)
+    }
+
     static func invitation() {
         let value = Invitation(path: "/tmp/wrong", token: "sensitive", name: "example")
         precondition(!String(reflecting: value).contains("sensitive"))
@@ -40,12 +57,14 @@ enum ProtocolChecks {
         try ProtocolChecks.pcm()
         ProtocolChecks.precision()
         ProtocolChecks.invitation()
-        print("PASS segmentation, PCM, precision, grant redaction")
+        try ProtocolChecks.compatibility()
+        print("PASS segmentation, PCM, precision, grant redaction, v1 compatibility, errors, job keys")
     }
 }
 #else
 final class ProtocolTests: XCTestCase {
     func testSentencesAcrossTokens() { ProtocolChecks.sentences() }
+    func testCompatibility() throws { try ProtocolChecks.compatibility() }
     func testPCM() throws { try ProtocolChecks.pcm() }
     func testModelAndPrecisionStayTogether() { ProtocolChecks.precision() }
     func testNeverLogsGrantInDescription() { ProtocolChecks.invitation() }

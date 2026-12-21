@@ -17,9 +17,9 @@
 </p>
 <p align="center">公开稳定版 v0.14.0 · Apple Silicon · macOS 14+ · 262.5 MB · Developer ID 签名 · Apple 公证</p>
 
-> **[v0.15.0 本地开发版](docs/v0.15.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
+> **[v0.16.0 本地开发版](docs/v0.16.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
 >
-> 把运行时和一个小模型放进应用资源即可离线对话。不依赖已安装的 MicaRun、Python、常驻 HTTP 服务或管理密钥。流式生成、语音、按需预热、授权观察、打断和空闲释放共用同一调度器。此分支尚未发布，上方下载链接对应 v0.14.0。
+> 应用可自带 MicaRunKit，离线完成首轮对话。多个获授权的本机应用可以共用一个模型进程和一份内存预算。SDK 可推荐模型、复用已下载的权重、续传下载、接收文字与语音流，并恢复明确保存的作业。桌面控制台按需使用。此分支尚未发布，上方下载链接对应 v0.14.0。
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
@@ -147,6 +147,20 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 需要 Apple Silicon Mac、Apple 命令行工具、Git、Python 3.11+ 和 uv。首次构建联网获取锁定的运行库与模型。普通用户只需打开已经构建的应用。
 
+开发者可在不启动控制台的情况下验证推理。以下命令在源码仓库中使用，导出文字、系统语音与完整语音三种运行包。首次构建先执行 `make deps`。
+
+```sh
+make developer-kits
+cd dist/MicaRunKit-Text
+./micactl status
+./micactl ask "你好"
+swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "Hello"
+```
+
+[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.16.0.md)
+
+如需单独构建桌面预览，请回到仓库根目录。
+
 ```sh
 make preview
 open "dist/preview/MicaRun Preview.app"
@@ -164,7 +178,7 @@ make recovery-ui-test
 make preview-input-test
 ```
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。各预览构建共用同一个预览资料库，请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.16 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
 
 ## 设计与版本
 
@@ -173,6 +187,8 @@ make preview-input-test
 <details>
 <summary>设计文档、历史版本和测试记录</summary>
 
+- [v0.16.0 共享运行时和开发包](docs/v0.16.0.md)
+- [v0.15.0 首个可嵌入运行时](docs/v0.15.0.md)
 - [v0.13.0 正式版与离线迁移](docs/v0.13-release.md)
 - [v0.13.0 按厂商和规模选择模型](docs/v0.13-models.md)
 - [v0.13.0 自动校准、后台让行与重开恢复实测](docs/v0.13-runtime.md)

@@ -103,6 +103,38 @@ def native_stream(c, original, pcm):
                 cancelAckMs=round((stopped-cancel)*1000), packets=len(blocks), samePCM=True)
 
 
+def handoff(owner, peer, key, request, ref, model, delay, during_decode, require_cache):
+    """Same public request ID, different sessions. Capture tier changes on a mismatch."""
+    submitted = peer.send(key, "chat", args=request, background=True)
+    peer.wait(key, "stage", predicate=lambda e:e.get("label")=="生成中")
+    if during_decode:
+        peer.wait(key, "delta")
+    time.sleep(delay)
+    assert not owner.call("cannot-"+key, "cancel", target=key)["accepted"]
+    sent = owner.send(key, "chat", args=prompt("用两个字打招呼。",16,model))
+    first, _ = owner.wait(key, "delta")
+    _, reply = owner.wait(key)
+    resumed_at, bg = peer.wait(key)
+    stages = peer.packets(key, "stage")
+    events = [e for e in stages if e.get("deferred")]
+    assert events and events[0]["keptWorker"] and not reply["cold"], (key, events, reply["cold"])
+    row = dict(foregroundMs=round((first-sent)*1000), cursor=events[0]["cursor"],
+               promptTokens=bg["promptTokens"], saved=events[0]["cachedTokens"],
+               totalMs=round(1000*(resumed_at-submitted)), reused=bg["reusedTokens"],
+               sameText=bg["text"] == ref["text"], resumed=bg["resumed"],
+               delayMs=round(delay*1000),
+               levels=[e["precisionLevel"] for e in stages if "precisionLevel" in e])
+    assert bg["text"] == "".join(e["text"] for e in peer.packets(key,"delta")), ("stream",row)
+    assert reply["text"] == "".join(e["text"] for e in owner.packets(key,"delta"))
+    assert row["sameText"], ("reference",row)
+    if during_decode:
+        assert row["cursor"] > 0
+    if require_cache and not row["reused"]:
+        state = owner.call("check-"+key, "status")["state"]
+        raise AssertionError((key, row, state["pressure"], state["available"]))
+    return row
+
+
 def smoke(engine, tmp, options):
     data = tmp/"data"
     data.mkdir()
@@ -170,29 +202,25 @@ def smoke(engine, tmp, options):
             request = prompt(("春天来了，树上长出了新叶子。" * options.repeat)
                              + "\n请用中文写一首关于春天的长诗，多写一些。",144,plan["model"])
             ref = peer.call("reference","chat",args=request)
-            submitted = peer.send("same","chat",args=request,background=True)
-            peer.wait("same","stage",predicate=lambda e:e.get("label")=="生成中")
-            if options.during_decode:
-                peer.wait("same", "delta")
-            time.sleep(options.delay)
-            assert not c.call("cannot","cancel",target="same")["accepted"]
-            sent = c.send("same","chat",args=prompt("用两个字打招呼。",16,plan["model"]))
-            first, _ = c.wait("same","delta")
-            _, reply = c.wait("same")
-            resumed_at, bg = peer.wait("same")
-            handoffs = [e for e in peer.packets("same","stage") if e.get("deferred")]
-            assert handoffs and handoffs[0]["keptWorker"] and not reply["cold"], (handoffs, reply)
-            assert bg["text"] == ref["text"] == "".join(e["text"] for e in peer.packets("same","delta"))
-            assert reply["text"] == "".join(e["text"] for e in c.packets("same","delta"))
-            report["handoff"] = dict(foregroundMs=round((first-sent)*1000),cursor=handoffs[0]["cursor"],
-                promptTokens=bg["promptTokens"],saved=handoffs[0]["cachedTokens"],
-                totalMs=round(1000*(resumed_at-submitted)),
-                reused=bg["reusedTokens"],sameText=True, resumed=bg["resumed"])
+            report["handoff"] = handoff(c, peer, "same", request, ref, plan["model"],
+                                        options.delay, options.during_decode, options.require_cache)
             print("PASS isolated IDs and resumed output",report["handoff"],flush=True)
-            if options.during_decode:
-                assert handoffs[0]["cursor"] > 0
-            if options.require_cache:
-                assert bg["reusedTokens"] > 0
+            if options.sweep:
+                # Respect different device speeds. Vary intervention from the
+                # first visible output to two thirds of the reference decode.
+                stamps = [t for t,e in peer.events
+                          if e.get("id")=="reference" and e["event"]=="delta"]
+                assert len(stamps) > 8
+                span = stamps[-1] - stamps[0]
+                rows = []
+                for i in range(24):
+                    result = handoff(c, peer, f"trial{i}", request, ref, plan["model"],
+                                     span*i/36, True, options.require_cache)
+                    print("PASS handoff", i, result, flush=True)
+                    rows.append(result)
+                report["sweep"] = rows
+                print("PASS repeated interruptions", len(rows), "cursors",
+                      [r["cursor"] for r in rows], flush=True)
             peer.send("old","chat",args=request)
             peer.wait("old","started")
             assert c.call("revoke","revoke",name="batch")["accepted"]
@@ -273,6 +301,7 @@ if __name__=="__main__":
     p.add_argument("--idle", action="store_true")
     p.add_argument("--native", action="store_true", help="Require the native macOS PCM stream")
     p.add_argument("--require-cache", action="store_true")
+    p.add_argument("--sweep", action="store_true", help="Check 24 more interruptions across a long response")
     p.add_argument("--require-warm-stop", action="store_true")
     p.add_argument("--cap-mib", type=int, help="Apply a smaller per-host scheduling budget")
     p.add_argument("--during-decode", action="store_true", help="Intervene after a visible token")

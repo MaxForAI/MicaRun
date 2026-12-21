@@ -9,15 +9,16 @@ import json
 import uuid
 
 from . import VERSION
+from .kit_config import OWNER, PROTOCOL, RequestError
+from .kit_library import OPERATIONS
+from .kit_audio import Upload, voices
+from . import kit_jobs
 from .engines import RunError
 from .planner import ID_PATTERN
 from .routing import SYSTEM, VOICES
 
-PROTOCOL = 1
 MAX_LINE = 512 * 1024
 TERMINAL = ("failed", "cancelled", "done")
-PUBLIC = frozenset(("chat", "tts", "observe"))
-OWNER = PUBLIC | {"asr", "manage"}
 PARAMS = {
     "chat": ("model", "messages", "maxTokens", "temperature"),
     "asr": ("model", "path", "language", "simplified"),
@@ -29,7 +30,7 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "promptTokens", "visibleMs", "duration", "sampleRate", "finish",
                     "resumed", "cursor", "deferred", "cachedTokens", "reusedTokens",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
-                    "choice", "voice", "total", "reason"))
+                    "choice", "voice", "total", "reason", "verifyMs", "loadMs"))
 
 
 def check_id(value):
@@ -43,17 +44,21 @@ def lines(reader):
         raw = reader.readline(MAX_LINE + 1)
         if not raw:
             return
-        if len(raw) > MAX_LINE or not raw.endswith(b"\n"):
-            raise RunError("消息过长或不完整。")
-        try:
-            msg = json.loads(raw.decode())
-            if type(msg) is not dict:
-                raise ValueError
-            # Reject invalid surrogate pairs and non-finite numbers up front.
-            json.dumps(msg, ensure_ascii=False, allow_nan=False).encode()
-        except (ValueError, RecursionError, UnicodeError):
-            raise RunError("消息格式无效。") from None
-        yield msg
+        yield decode_line(raw)
+
+
+def decode_line(raw):
+    if len(raw) > MAX_LINE or not raw.endswith(b"\n"):
+        raise RunError("消息过长或不完整。")
+    try:
+        msg = json.loads(raw.decode())
+        if type(msg) is not dict:
+            raise ValueError
+        # Reject invalid surrogate pairs and non-finite numbers up front.
+        json.dumps(msg, ensure_ascii=False, allow_nan=False).encode()
+    except (ValueError, RecursionError, UnicodeError):
+        raise RunError("消息格式无效。") from None
+    return msg
 
 
 class Session:
@@ -62,6 +67,8 @@ class Session:
         self.label, self.send, self.scopes = check_id(client), send, frozenset(scopes)
         self.hub = hub
         self.jobs = {}
+        self.shelf = self.job_reader = None
+        self.upload = None
         self.recent = deque(maxlen=1024)
         self.closed = False
 
@@ -73,7 +80,8 @@ class Session:
             row = c.engines.models[key]
             if row["kind"] not in self.scopes:
                 continue
-            if "manage" not in self.scopes and row["kind"] == "tts":
+            if row["kind"] == "tts" and ("manage" not in self.scopes or
+                                         self.hub and "neuralVoice" not in self.hub.components):
                 continue  # Guests have only the standard macOS voices.
             bits = row.get("bits")
             levels = sorted({b for k, b in copies if k == key} | ({bits} if type(bits) is int else set()))
@@ -95,13 +103,37 @@ class Session:
                      footprint=sum(n or 0 for n in snap["footprints"].values()) if visible else None)
         if visible:
             state["active"] = len(snap["tasks"])
+            if state["warm"]:
+                task = self.control.busy.get("chat")
+                row = self.control.engines.models.get(state["warm"], {})
+                report = row.get("calibration") or {}
+                state["calibration"] = ("checking" if task and task.maintenance else
+                                        "pending" if report.get("reason") in ("idle","interrupted")
+                                        else report.get("status"))
             state["clients"] = self.hub.usage(snap) if self.hub else []
         return state
+
+    def features(self):
+        features = ["tasks"]
+        if "asr" in self.scopes:
+            features.append("pcm16")
+        if "tts" in self.scopes:
+            features.append("voices")
+        if self.hub and "manage" in self.scopes:
+            features.append("sharing")
+            if "neuralVoice" in self.hub.components:
+                features.append("neuralVoice")
+            if self.hub.library:
+                features.extend(sorted(OPERATIONS))
+        return features
 
     def ready(self):
         with self.control.condition:
             self.send(dict(event="ready", version=VERSION, protocol=PROTOCOL,
                            capabilities=sorted(self.scopes), models=self.inventory(),
+                           profile=self.hub.profile if self.hub else "full",
+                           shared=bool(self.hub and self.hub.shared),
+                           features=self.features(),
                            state=self.state(self.control.snapshot())))
 
     def update(self, snap):
@@ -112,9 +144,42 @@ class Session:
         with self.control.condition:
             if not self.closed:
                 self.closed = True
+                if self.library:
+                    if self.library.evaluation:
+                        self.library.cancel(self.library.evaluation[0])
+                    for key in (self.library.transfer, self.library.probe):
+                        if key:
+                            self.library.cancel(key)
                 for internal in list(self.jobs.values()):
                     self.control.cancel(internal)
                 self.jobs.clear()
+                kit_jobs.park(self)
+                self._discard_audio()
+
+    def _discard_audio(self):
+        if self.upload:
+            audio, self.upload = self.upload, None
+            audio.close()
+
+    def _audio(self, key, op, msg):
+        if "asr" not in self.scopes:
+            raise RequestError("forbidden", "当前连接未获转写权限。")
+        token = check_id(msg.get("upload"))
+        if op == "beginAudio":
+            if self.upload:
+                raise RequestError("busy", "请先完成当前转写。")
+            self.upload = Upload(self.control.engines.temp, token, msg.get("bytes"))
+        elif not self.upload or self.upload.key != token or self.upload.in_use:
+            raise RequestError("invalidRequest", "当前连接没有对应的音频传输。")
+        elif op == "appendAudio":
+            self.upload.append(msg.get("offset"), msg.get("data"))
+        else:
+            self._discard_audio()
+        self.send(dict(event="done", id=key))
+
+    @property
+    def library(self):
+        return self.hub.library if self.hub and "manage" in self.scopes else None
 
     def handle(self, msg):
         with self.control.condition:
@@ -126,45 +191,79 @@ class Session:
                     self.close()
                     return False
                 key = check_id(msg.get("id"))
-                if key in self.recent or key in self.jobs:
+                if key in self.recent or key in self.jobs or (self.library and self.library.pending(key)):
                     raise RunError("请求编号重复。")
                 request = key
                 self.recent.append(key)
                 self._handle(key, msg)
             except (RunError, TypeError, ValueError, OSError, RecursionError) as exc:
-                self.send(dict(event="failed", id=request, message=(
+                self.send(dict(event="failed", id=request, code=getattr(exc, "code", "invalidRequest"), message=(
                     str(exc) if isinstance(exc, RunError) else "无法完成请求，请检查参数。")))
             return True
 
     def _handle(self, key, msg):
         op = msg.get("op")
         c = self.control
+        if op in kit_jobs.OPS:
+            kit_jobs.handle(self, key, op, msg)
+            return
+        if op in ("beginAudio", "appendAudio", "discardAudio"):
+            self._audio(key, op, msg)
+            return
+        if op == "voices" and "tts" in self.scopes:
+            self.send(dict(event="done", id=key, voices=voices(self)))
+            return
+        if op in OPERATIONS:
+            if not self.library:
+                raise RequestError("forbidden", "该连接无权访问模型管理。")
+            self.library.handle(key, op, msg)
+            return
         if op in ("status", "release"):
             if op == "release":
                 if "manage" not in self.scopes:
-                    raise RunError("当前连接无权释放其他应用的资源。")
+                    raise RequestError("forbidden", "当前连接无权释放其他应用的资源。")
                 c.release_idle()
             self.send(dict(event="done", id=key, state=self.state(c.snapshot())))
             return
+        if op == "tasks":
+            jobs = {v:k for k,v in self.jobs.items()}
+            running = {t.id for t in c.busy.values()}
+            rows = [dict(id=jobs[t.id], kind=t.kind, background=t.background,
+                         running=t.id in running, stage=t.stage)
+                    for t in [*c.busy.values(), *c.queue] if t.id in jobs]
+            self.send(dict(event="done", id=key, tasks=rows))
+            return
         if op == "cancel":
-            target = self.jobs.get(check_id(msg.get("target")))
-            self.send(dict(event="done", id=key, accepted=bool(target and c.cancel(target))))
+            request = check_id(msg.get("target"))
+            target = self.jobs.get(request)
+            accepted = c.cancel(target) if target else self.library and self.library.cancel(request)
+            self.send(dict(event="done", id=key, accepted=bool(accepted)))
             return
         if op in ("invite", "revoke") and self.hub and "manage" in self.scopes:
             self.send(dict(event="done", id=key, **self.hub.manage(op, msg)))
             return
         kind = "chat" if op == "warm" else msg.get("kind") if op == "plan" else op
         if kind not in PARAMS or kind not in self.scopes:
-            raise RunError("不支持此操作或未授予权限。")
+            raise RequestError("forbidden", "不支持此操作或未授予权限。")
         raw = msg.get("args", {})
         if type(raw) is not dict:
             raise RunError("任务参数错误。")
         args = {k: raw[k] for k in PARAMS[kind] if k in raw}
         precision = raw.get("precision", "auto")
+        upload = None
+        if kind == "asr":
+            if "upload" in raw:
+                if (not self.upload or self.upload.key != raw["upload"] or "path" in raw or op != "asr"):
+                    raise RequestError("invalidRequest", "请使用当前连接已上传的音频。")
+                upload = self.upload
+            elif "manage" not in self.scopes:
+                raise RequestError("forbidden", "当前连接不能读取运行端的文件。")
         if kind == "tts":
+            if self.hub and "neuralVoice" not in self.hub.components and args.get("model", SYSTEM) != SYSTEM:
+                raise RequestError("unsupported", "当前运行组件仅含系统语音。")
             if "manage" not in self.scopes and (args.get("model", SYSTEM) != SYSTEM or
                                                 args.get("voice", "auto") not in VOICES):
-                raise RunError("该连接只能使用标准系统声音。")
+                raise RequestError("forbidden", "该连接只能使用标准系统声音。")
             args.update(stream=True, direct=True, retrySlowVoice=raw.get("retrySlowVoice") is True)
         if op == "warm":
             args.update(messages=[dict(role="user", content="…")], maxTokens=1)
@@ -174,7 +273,9 @@ class Session:
                            model=d.model, bits=d.bits, level=d.level, bytes=d.amount)))
             return
         if len(self.jobs) >= 12:
-            raise RunError("当前连接的任务过多，请稍后再试。")
+            raise RequestError("busy", "当前连接的任务过多，请稍后再试。")
+        if upload:
+            args["path"] = upload.commit()
         internal = uuid.uuid4().hex
         self.jobs[key] = internal
 
@@ -183,7 +284,13 @@ class Session:
                 return
             if event["event"] in TERMINAL:
                 self.jobs.pop(key, None)
+                if upload and self.upload is upload:
+                    self._discard_audio()
             data = {k: v for k, v in event.items() if k in OUTPUT}
+            if event["event"] == "failed":
+                data["code"] = {"admission":"unavailable", "queue_timeout":"timeout",
+                                "integrity":"integrity", "budget_exhausted":"unavailable"}.get(
+                                    event.get("reason"), "busy" if op == "warm" else "runtime")
             if "precision" in event:
                 data["precisionLevel"] = event["precision"]["level"]
             self.send(dict(data, id=key))
@@ -193,4 +300,6 @@ class Session:
                      sink=sink, client=self.label, prepare=op == "warm", precision=precision)
         except Exception:
             self.jobs.pop(key, None)
+            if upload and self.upload is upload:
+                self._discard_audio()
             raise

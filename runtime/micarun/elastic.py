@@ -15,19 +15,41 @@ def protected_order(count):
     return sorted(range(1, count-1), key=lambda i: (abs(i-(count-1)*.5), i))
 
 
-def policy(job, pressure, free, now):
+def policy(job, pressure, free, now, *, budget_room=None, current=0):
     """A downgrade is prompt, an upgrade needs sustained headroom and reload space."""
-    if not job.adaptive or job.yield_requested.is_set():
+    if job.yield_requested.is_set():
         return
+    if budget_room is not None and budget_room < 0 and pressure == "normal":
+        # The measured footprint exceeded its reservation. Retrying the same
+        # plan indefinitely would churn workers. A smaller copy takes priority
+        # in the controller before reaching this branch.
+        job.budget_exhausted = True
+        job.yield_requested.set()
+        return
+    if not job.adaptive:
+        return
+    minimum = max(512*MIB, job.swap_bytes)
+    if (pressure == "normal" and budget_room is not None and budget_room < minimum
+            and (free is None or free >= minimum)):
+        # The admitted weights fit, but there isn't room for a temporary copy.
+        # This is not OS pressure. Keep the current level and finish the turn.
+        job.relaxed_since = 0
+        job.target = current
+        return
+    # A budget is a ceiling, not a second measurement of system-wide free RAM.
+    # Only actual pressure can justify lowering precision mid-response. Check
+    # the runtime ceiling separately for enough temporary and restore space.
     restore = max(3000*MIB, job.restore_bytes + 1400*MIB)
+    can_restore = budget_room is None or budget_room >= job.restore_bytes + minimum
     if pressure == "warning" or free is not None and free < 1400*MIB:
         job.relaxed_since = 0
-        if free is not None and free < max(512*MIB, job.swap_bytes):
+        if ((free is not None and free < minimum) or
+                (budget_room is not None and budget_room < minimum)):
             job.yield_requested.set()
             return
         severe = free is not None and free < 960*MIB
         job.target = max(job.target, 2 if job.deep or (job.planes and severe) else 1)
-    elif pressure == "normal" and free is not None and free > restore:
+    elif pressure == "normal" and free is not None and free > restore and can_restore:
         job.relaxed_since = job.relaxed_since or now
         if now - job.relaxed_since >= RESTORE_DELAY:
             job.target = 0
@@ -153,7 +175,7 @@ class Dense:
         return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)
                      for s in (os.stat(path, follow_symlinks=False) for path in self.paths))
 
-    def verify_sources(self):
+    def verify_sources(self, checkpoint=None):
         """A loader can reorder tensors without changing shape, dtype or size.
 
         Only permit reversible swaps if the on-disk arrays exactly reproduce
@@ -162,6 +184,8 @@ class Dense:
         import mlx.core as mx
         shards={}
         for items in self.blocks.values():
+            if checkpoint:
+                checkpoint()
             for mod,refs in items:
                 live=(mod.weight,) if isinstance(mod,FloatingProjection) else (mod.weight,mod.scales,mod.biases)
                 for array,(file,key) in zip(live,refs):

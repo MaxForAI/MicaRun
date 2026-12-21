@@ -24,7 +24,7 @@ def provisional(sample, total):
     return 0 < rate < (48 if total >= 12*GIB else 25)
 
 
-def rank(models, state, sample, disk, language="zh", purpose="all"):
+def rank(models, state, sample, disk, language="zh", purpose="all", *, capacity_only=False):
     """Conservative interactive default + optional capacity-oriented alternatives."""
     speech = state.get("asrReserve", models["whisper-base"]["estimateMiB"] * MIB)
     available = state["available"]
@@ -71,6 +71,10 @@ def rank(models, state, sample, disk, language="zh", purpose="all"):
     # A special-purpose download can be suggested explicitly, but does
     # not join Auto. Never suggest a removed, failed or disabled candidate.
     ceiling = 4.5 if rate >= 48 and state["total"] >= 12*GIB else 1 if rate >= 25 else 0
+    if capacity_only and not sample:
+        # No invented benchmark. Offer a conservative option based on physical
+        # memory, disk and the live budget even before a user requests a probe.
+        ceiling = 4.5 if state["total"] >= 12*GIB and headroom >= 6*GIB else 1
     candidates = [(key,b) for key,bits in choices.items() for b in bits
                   if eligible(models[key],b,language)
                   and (size(models[key]) <= ceiling or key in installed and

@@ -39,6 +39,8 @@ public enum TurnEvent: Sendable {
     private let runtime: MicaRuntime
     private var work: Task<Void, Never>?
     private var speechWork: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+    public private(set) var firstSentenceMs: Int?
     private var silenced: UUID?
     public private(set) var current: UUID?
 
@@ -53,22 +55,36 @@ public enum TurnEvent: Sendable {
 
     public func interrupt() {
         current = nil
+        deadline?.cancel()
+        deadline = nil
         silence()
         work?.cancel()
         work = nil
     }
 
-    deinit { work?.cancel(); speechWork?.cancel() }
+    deinit { work?.cancel(); speechWork?.cancel(); deadline?.cancel() }
 
     /// For voice input, supply prior messages and an audio file. The returned transcript
     /// is appended as the user turn. For text, include the final user message in messages.
     @discardableResult public func start(_ messages: [ChatMessage], audio: URL? = nil, language: String = "auto",
                                          recognizer: String = "whisper-base", chat: ChatOptions = .init(),
-                                         speech: SpeechOptions? = nil,
+                                         speech: SpeechOptions? = nil, totalTimeout: TimeInterval? = nil,
                                          receive: @escaping @MainActor (UUID, TurnEvent) -> Void) -> UUID {
         interrupt()
         let id = UUID()
         current = id
+        firstSentenceMs = nil
+        let started = ProcessInfo.processInfo.systemUptime
+        if let seconds = totalTimeout {
+            deadline = Task { @MainActor [weak self] in
+                let valid = seconds > 0 && seconds <= 3600
+                if valid { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+                guard !Task.isCancelled, let self, current == id else { return }
+                interrupt()
+                receive(id, .failed(valid ? "本轮等待超时，已取消剩余任务。" : "整轮等待时间应大于 0 且不超过 3600 秒。"))
+            }
+            guard seconds > 0 && seconds <= 3600 else { return id }
+        }
         work = Task { @MainActor [weak self, runtime] in
             // An accessory app can be occluded while the user awaits a reply.
             // Limit the activity to foreground work. Do not inhibit display or system sleep.
@@ -128,16 +144,23 @@ public enum TurnEvent: Sendable {
                 }
                 try await withTaskCancellationHandler {
                     var splitter = Sentences()
+                    let accept: @MainActor (String) -> Void = { [weak self] sentence in
+                        guard let self, current == id else { return }
+                        if firstSentenceMs == nil {
+                            firstSentenceMs = Int(((ProcessInfo.processInfo.systemUptime - started)*1000).rounded())
+                        }
+                        if shouldSpeak, silenced != id { queue.yield(sentence) }
+                    }
                     let stream = try await runtime.chat(context, options: chat)
                     for try await packet in stream {
                         try Task.checkCancellation()
                         notify(.chat(packet))
-                        if shouldSpeak, self?.silenced != id, packet.event == .delta, let delta = packet.text {
-                            for line in splitter.push(delta) { queue.yield(line) }
+                        if packet.event == .delta, let delta = packet.text {
+                            for line in splitter.push(delta) { accept(line) }
                         }
                     }
                     try Task.checkCancellation()
-                    for line in splitter.push("", final: true) { queue.yield(line) }
+                    for line in splitter.push("", final: true) { accept(line) }
                     queue.finish()
                     await reader.value
                     try Task.checkCancellation()
@@ -148,7 +171,12 @@ public enum TurnEvent: Sendable {
             } catch {
                 notify(.failed(error.localizedDescription))
             }
-            if self?.current == id { self?.current = nil; self?.work = nil }
+            if self?.current == id {
+                self?.deadline?.cancel()
+                self?.deadline = nil
+                self?.current = nil
+                self?.work = nil
+            }
         }
         return id
     }

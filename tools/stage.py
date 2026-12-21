@@ -17,6 +17,7 @@ BUILD = ROOT / ".build"
 sys.path.insert(0, str(ROOT / "runtime"))
 from micarun import VERSION
 from micarun.catalog import read_catalog, valid
+from micarun.kit_config import PROFILES, manifest
 
 
 def run(*cmd):
@@ -65,25 +66,47 @@ def notices(dest, site, catalog, *, kit=False):
         mit.replace("Copyright (c) 2022 OpenAI", "Copyright (c) 2013-2022 Niels Lohmann"))
 
 
-def assemble(resources, registry, *, kit=False, offline=False, with_video=False):
+def trim_voice(site):
+    """Only remove dependencies of MLX Audio and Kokoro. Preserve tokenizer dependencies."""
+    excluded = {"onnxruntime", "mlx_audio", "pypinyin", "misaki", "flatbuffers"}
+    for entry in site.iterdir():
+        name = entry.name
+        if name.endswith(".dist-info"):
+            name = name.split("-")[0]
+        if name in excluded:
+            shutil.rmtree(entry)
+
+
+def assemble(resources, registry, *, kit=False, offline=False, with_video=False, profile="full"):
     """Ship the same verified engine, interpreter and starter model in both products."""
     engine = resources / "engine"
     cache = BUILD / "swift-cache"
     cache.mkdir(parents=True, exist_ok=True)
     ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
     shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
+    features = PROFILES[profile]
     if kit:
-        (engine / "launch.py").unlink()
-    copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
-    copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
+        for file in ("launch.py", "motion.py"):
+            (engine / file).unlink()
+        (engine / "kit.json").write_text(json.dumps(manifest(profile), indent=2)+"\n")
+    if "asr" in features:
+        copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
     if not kit:
+        copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
-    run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
-        "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "native/VoiceStream.swift", "-o", engine/"bin/voice-worker")
+    if "tts" in features:
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "native/VoiceStream.swift", "-o", engine/"bin/voice-worker")
     shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
+    if "neuralVoice" not in features:
+        (engine / "speech.py").unlink()
+        trim_voice(engine / "python/lib/python3.13/site-packages")
+    index = (engine / "python/bin/python3.13", "-I", "-B", ROOT / "tools/kit_index.py", engine)
+    run(*index)
+    run(*index, "--verify", *(["--compile-imports"] if kit else []))
     for model in registry.values():
         video = with_video and model["id"]=="fastmetal-1-3b-qad"
         if not model["bundled"] and not video and (not offline or model.get("optional")):
@@ -107,15 +130,47 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False)
     catalog = engine / "catalog.json"
     catalog.write_text(json.dumps(list(registry.values()), indent=2)+"\n")
     notices(resources / "ThirdParty", engine / "python/lib/python3.13/site-packages", catalog, kit=kit)
+    (resources / "ThirdParty/Transformers-index.txt").write_text(
+        "MicaRun builds a local import index from this exact Transformers wheel and modifies "
+        "utils/import_utils.py to read it for the immutable models directory. "
+        "All model definitions are retained. Original license in the package metadata.\n")
 
 
-def export_kit(registry):
+def install_cli(kit):
+    target = kit / "micactl"
+    copy(ROOT / "SDK/.build/release/micactl", target)
+    # SwiftPM leaves the developer's absolute object paths in the symbol
+    # table even in release mode. Strip only the exported copy, then re-seal it.
+    run("strip", "-S", target)
+    run("codesign", "--force", "--sign", "-", target)
+    run("codesign", "--verify", "--strict", target)
+    if (bytes(Path.home()) + b"/" in target.read_bytes() or
+            subprocess.check_output([target, "version"], text=True).strip() != VERSION):
+        raise ValueError("Unexpected CLI build path or version")
+
+
+def export_kit(registry, profile="full", cli=False):
     """A developer can copy these two resource directories into any native app."""
-    target = ROOT / "dist/MicaRunKit"
+    name = "MicaRunKit" if profile == "full" else "MicaRunKit-"+profile.capitalize()
+    target = ROOT / "dist" / name
     target.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         kit = Path(temp) / "MicaRunKit"
-        assemble(kit, registry, kit=True)
+        assemble(kit, registry, kit=True, profile=profile)
+        for folder in ("SDK", "Examples/QuickStart"):
+            # Export only Swift package inputs. Developer overrides, generated
+            # metadata and local configuration never belong to a consumer kit.
+            src = ROOT / folder
+            copy(src / "Package.swift", kit / folder / "Package.swift")
+            for group in ("Sources", "Tests"):
+                for file in (src / group).rglob("*.swift"):
+                    if file.is_symlink() or src not in file.resolve().parents:
+                        raise RuntimeError("Unexpected Swift source link")
+                    copy(file, kit / folder / file.relative_to(src))
+        copy(ROOT / "docs/runtime-kit.md", kit / "README.md")
+        copy(ROOT / "LICENSE", kit / "LICENSE")
+        if cli:
+            install_cli(kit)
         (kit / "version.txt").write_text(VERSION + "\n")
         if target.is_symlink() or target.exists() and not (target / "engine/embedded.py").is_file():
             raise ValueError("Unexpected output folder")
@@ -128,6 +183,8 @@ def export_kit(registry):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
+    parser.add_argument("--profile", choices=tuple(PROFILES), help="Kit components (default full)")
+    parser.add_argument("--with-cli", action="store_true", help="Copy built micactl into the kit")
     parser.add_argument("--snapshot", action="store_true", help="Keep the live preview intact, write a versioned build")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--kit", action="store_true", help="Export native SDK resources without the console")
@@ -139,6 +196,8 @@ def main():
     args = parser.parse_args()
     if args.snapshot and (not args.preview or args.qa or args.fetch_extras):
         parser.error("--snapshot requires a standalone --preview build")
+    if (args.profile or args.with_cli) and not args.kit:
+        parser.error("--profile and --with-cli require --kit")
     if args.with_video and not args.offline:
         parser.error("--with-video requires --offline")
     registry = read_catalog(ROOT / "resources/catalog.json")
@@ -154,7 +213,7 @@ def main():
                 print("Verified",model["id"])
         return
     if args.kit:
-        export_kit(registry)
+        export_kit(registry, args.profile or "full", args.with_cli)
         return
     sparkle.prepare()
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"

@@ -16,9 +16,10 @@ import MicaRunKit
         defer { turn.interrupt() }
         let start = now()
         var text: Int?, speech: Int?, elapsed: Int?, answer: Packet?, failure: String?
+        let withVoice = owner.info?.supports("tts") == true
         var frames = 0
         turn.start([ChatMessage(.user, query)],
-                   chat: .init(model: model, maxTokens: 40, temperature: 0), speech: .init()) { _, item in
+                   chat: .init(model: model, maxTokens: 40, temperature: 0), speech: withVoice ? .init() : nil, totalTimeout: 95) { _, item in
             let ms = Int(((now() - start)*1000).rounded())
             switch item {
             case .chat(let p):
@@ -36,17 +37,21 @@ import MicaRunKit
             try await Task.sleep(nanoseconds: 8_000_000)
         }
         if let failure { throw MicaError(failure) }
-        guard let packet = answer, let elapsed, let speech, let text, let actual = packet.model,
-              let bits = packet.bits, packet.cold == cold, frames > 0, text <= speech else {
+        guard let packet = answer, let elapsed, let text, let actual = packet.model, let sentence = turn.firstSentenceMs,
+              let bits = packet.bits, packet.cold == cold, !withVoice || (frames > 0 && text <= (speech ?? -1)) else {
             throw MicaError("未收到完整的文字与音频，或模型状态发生了变化。")
         }
         let state = try await owner.status()
-        return ["language": language, "round": round, "cold": cold, "model": actual, "bits": bits,
-                "firstTextMs": text, "firstAudioMs": speech, "totalMs": elapsed, "frames": frames,
+        var result: [String:Any] = ["language": language, "round": round, "cold": cold, "model": actual, "bits": bits,
+                "firstTextMs":text, "firstSentenceMs":sentence, "totalMs":elapsed, "frames":frames,
                 "workerBytes": state.footprint ?? 0, "tokens": packet.tokens ?? 0, "tps": packet.tps ?? 0]
+        if let measured = packet.verifyMs { result["verifyMs"] = measured }
+        if let measured = packet.loadMs { result["loadMs"] = measured }
+        if let speech { result["firstAudioMs"] = speech }
+        return result
     }
 
-    static func run(_ kit: MicaRuntime, model: String) async throws {
+    static func run(_ kit: MicaRuntime, model: String, startup: Int) async throws {
         let prompts = [("zh", "只说一句中文的早上好。"), ("en", "Say good morning in English.")]
         var runs = [[String: Any]]()
         for round in 1...3 {
@@ -60,7 +65,7 @@ import MicaRunKit
         }
         let state = try await kit.releaseIdle()
         guard state.workers == 0 else { throw MicaError("仍有任务运行。") }
-        let report: [String: Any] = ["version": kit.info?.version ?? "", "samples": runs,
+        let report: [String: Any] = ["version": kit.info?.version ?? "", "samples": runs, "startupMs":startup,
                                      "workersAfterRelease": state.workers, "budgetBytes": state.cap]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         FileHandle.standardOutput.write(data + Data([10]))

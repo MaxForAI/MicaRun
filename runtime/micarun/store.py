@@ -1,4 +1,4 @@
-"""Opt-in, fixed-revision model downloads owned by the desktop application."""
+"""Opt-in fixed-revision transfers shared by desktop and embedded owners."""
 from pathlib import Path
 import shutil
 import tempfile
@@ -209,6 +209,7 @@ class Store:
     def _download(self, model, target, cancel, sources=None, mode=None, prepare=None, download=None, intent=None):
         c = self.control
         name = model["id"]
+        error_code = None
         result, message = "installed", "已安装，现在可以在对话中选择此模型。"
 
         if model["kind"] != "chat":
@@ -248,8 +249,10 @@ class Store:
                 try:
                     checked = signature(model, stage) if voice else None
                 except IntegrityError:
+                    error_code = "integrity"
                     raise RuntimeError("文件校验失败，安装未完成，源文件未改变。") from None
                 if not valid(model, stage, cancel=cancel, parallel=name==FISH):
+                    error_code = "integrity"
                     raise RuntimeError("文件校验失败，安装未完成，源文件未改变。")
                 (stage / ".micarun").write_text(name + "\n" + model["revision"])
                 with c.condition:
@@ -305,7 +308,8 @@ class Store:
                     except OSError:
                         message += " 下载缓存未能清理。"
                 self.current = None
-                c.emit(dict(self.describe(), result=result, name=name, message=message))
+                c.emit(dict(self.describe(), result=result, name=name, message=message,
+                            **({"code":error_code} if error_code else {})))
                 c.condition.notify_all()
 
     def stop(self, *, closing=False, keep=False):

@@ -3,6 +3,11 @@ import Foundation
 /// Owns a headless runtime or a scoped, revocable connection to a local owner.
 /// Call close() on app exit. Closing a guest never shuts down its host.
 @MainActor public final class MicaRuntime {
+    /// In .whileConnected only previously authorized, connected compute clients
+    /// extend service lifetime. The default ends every grant with its owner.
+    public enum Sharing: Sendable { case privateProcess, whileConnected }
+    public static let version = "0.16.0"
+    public static let protocolVersion = 1
     public enum Idle: Int, Sendable { case immediate = 0, short = 30, standard = 120, fiveMinutes = 300, fifteenMinutes = 900 }
     public enum Preference: String, Sendable { case balanced, quality, speed, compact }
     public typealias Stream = AsyncThrowingStream<Packet, Error>
@@ -10,21 +15,28 @@ import Foundation
     private let transport: Transport
     private var pending = [String: Stream.Continuation]()
     private var waitingForAudio = Set<String>()
+    private var waitingForText = Set<String>()
+    var readingJob = false
     private var startup = [UUID: CheckedContinuation<RuntimeInfo, Error>]()
     private var failure: Error?
+    /// Handshake snapshot. Use models for the live installed inventory.
     public private(set) var info: RuntimeInfo?
+    public private(set) var models: [LocalModel] = []
+    public var onModels: (([LocalModel]) -> Void)?
     public private(set) var state: RuntimeState?
     public var onState: ((RuntimeState) -> Void)?
     public var onDisconnect: ((Error) -> Void)?
     public var isClosed: Bool { failure != nil }
 
     public convenience init(engine: URL? = nil, data: URL, client: String, idle: Idle = .short,
-                            preference: Preference = .balanced, capMiB: Int? = nil) throws {
+                            preference: Preference = .balanced, capMiB: Int? = nil,
+                            sharing: Sharing = .privateProcess) throws {
         guard let root = engine ?? Bundle.main.resourceURL?.appendingPathComponent("engine") else {
             throw MicaError("找不到应用内的运行组件。")
         }
         try self.init(transport: Transport(engine: root, data: data, client: client,
-                                           idle: idle.rawValue, preference: preference.rawValue, capMiB: capMiB))
+                                           idle: idle.rawValue, preference: preference.rawValue, capMiB: capMiB,
+                                           shared: sharing == .whileConnected))
     }
 
     public convenience init(invitation: Invitation) throws {
@@ -52,7 +64,7 @@ import Foundation
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 40) { [weak self] in
-            if self?.info == nil { self?.disconnect(MicaError("本地运行组件启动超时。")) }
+            if self?.info == nil { self?.disconnect(MicaError("本地运行组件启动超时。", code: .timeout)) }
         }
     }
 
@@ -83,35 +95,43 @@ import Foundation
         for stream in pending.values { stream.finish(throwing: error) }
         pending.removeAll()
         waitingForAudio.removeAll()
+        waitingForText.removeAll()
         if notify { onDisconnect?(error) }
     }
 
     private func receive(_ p: Packet, handshake: RuntimeInfo?) {
         if let hello = handshake {
-            guard info == nil, hello.protocol == 1 else {
-                disconnect(MicaError("运行组件与客户端的协议版本不一致。"))
+            guard info == nil, hello.protocol == Self.protocolVersion else {
+                disconnect(MicaError("运行组件与客户端的协议版本不一致。", code: .incompatible))
                 return
             }
             info = hello
             for waiter in startup.values { waiter.resume(returning: hello) }
             startup.removeAll()
         }
+        if let inventory = p.models {
+            models = inventory
+            onModels?(inventory)
+        }
         if let current = p.state {
             state = current
             onState?(current)
         }
         guard let id = p.id else {
-            if p.event == .failed { disconnect(MicaError(p.message ?? "运行组件无法启动。")) }
+            if p.event == .failed { disconnect(MicaError(p, fallback: .startup)) }
             return
         }
         guard let sink = pending[id] else { return } // packets from an interrupted turn
-        if p.event == .audio || p.event == .failed || p.event == .cancelled || p.event == .done {
+        if p.event == .audio { waitingForAudio.remove(id) }
+        if p.event == .delta, p.text?.isEmpty == false { waitingForText.remove(id) }
+        if p.event == .failed || p.event == .cancelled || p.event == .done {
             waitingForAudio.remove(id)
+            waitingForText.remove(id)
         }
         switch p.event {
         case .failed:
             pending.removeValue(forKey: id)
-            sink.finish(throwing: MicaError(p.message ?? "本地推理失败。"))
+            sink.finish(throwing: MicaError(p, fallback: .runtime))
         case .cancelled:
             pending.removeValue(forKey: id)
             sink.finish(throwing: CancellationError())
@@ -125,7 +145,7 @@ import Foundation
         }
     }
 
-    private func send(_ object: [String: Any]) throws {
+    func send(_ object: [String: Any]) throws {
         if let failure { throw failure }
         guard JSONSerialization.isValidJSONObject(object) else { throw MicaError("请求参数无效。") }
         var data = try JSONSerialization.data(withJSONObject: object)
@@ -136,13 +156,18 @@ import Foundation
 
     private func cancel(_ id: String, error: Error = CancellationError()) {
         waitingForAudio.remove(id)
+        waitingForText.remove(id)
         guard let sink = pending.removeValue(forKey: id) else { return }
         sink.finish(throwing: error)
         try? send(["id": UUID().uuidString, "op": "cancel", "target": id])
     }
 
     /// Start a request. Cancelling the Swift task consuming the stream signals the worker.
-    private func request(_ op: String, _ fields: [String: Any], firstAudioTimeout: TimeInterval? = nil) async throws -> Stream {
+    func request(_ op: String, _ fields: [String: Any], firstAudioTimeout: TimeInterval? = nil,
+                 firstTextTimeout: TimeInterval? = nil) async throws -> Stream {
+        if let limit = firstTextTimeout, !(limit > 0 && limit <= 3600) {
+            throw MicaError("首字等待时间应大于 0 且不超过 3600 秒。", code: .invalidRequest)
+        }
         _ = try await ready()
         try Task.checkCancellation()
         let id = UUID().uuidString
@@ -161,24 +186,32 @@ import Foundation
             sink.finish(throwing: error)
             throw error
         }
+        if let limit = firstTextTimeout {
+            waitingForText.insert(id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
+                guard let self, waitingForText.remove(id) != nil else { return }
+                cancel(id, error: MicaError("等待首字超时，已取消本轮请求。", code: .timeout))
+            }
+        }
         if let limit = firstAudioTimeout {
             waitingForAudio.insert(id)
             DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
                 guard let self, waitingForAudio.remove(id) != nil else { return }
-                cancel(id, error: MicaError("等待语音超时，已取消本段朗读。"))
+                cancel(id, error: MicaError("等待语音超时，已取消本段朗读。", code: .timeout))
             }
         }
         return stream
     }
 
-    private func result(_ op: String, _ fields: [String: Any] = [:]) async throws -> Packet {
+    func result(_ op: String, _ fields: [String: Any] = [:]) async throws -> Packet {
         for try await packet in try await request(op, fields) where packet.event == .done { return packet }
         try Task.checkCancellation()
         throw MicaError("没有收到完整结果。")
     }
 
     public func chat(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Stream {
-        try await request("chat", ["args": options.arguments(messages), "background": options.background])
+        try await request("chat", ["args": options.arguments(messages), "background": options.background],
+                          firstTextTimeout: options.firstTextTimeout)
     }
 
     public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Estimate {
@@ -194,6 +227,9 @@ import Foundation
     public func transcribe(_ file: URL, language: String = "auto", model: String = "whisper-base",
                            background: Bool = false) async throws -> Packet {
         guard file.isFileURL else { throw MicaError("只接受本机音频文件。") }
+        guard try await ready().supports("manage") else {
+            throw MicaError("受邀连接仅支持已授权的 PCM 音频，请使用 transcribe(pcm16k:)。", code: .forbidden)
+        }
         return try await result("asr", ["args": ["model": model, "language": language, "path": file.path],
                                         "background": background])
     }
@@ -207,6 +243,23 @@ import Foundation
         // Leave room for a same-voice retry inside the caller's existing deadline.
         if let timeout = options.firstAudioTimeout, timeout >= 3 { args["retrySlowVoice"] = true }
         return try await request("tts", ["args": args], firstAudioTimeout: options.firstAudioTimeout)
+    }
+
+    /// Only tasks belonging to this connection are visible. No other client's
+    /// request identifiers or text ever appear here.
+    public func tasks() async throws -> [RuntimeTask] {
+        guard let tasks = try await result("tasks").tasks else { throw MicaError("无法读取任务。") }
+        return tasks
+    }
+
+    @discardableResult public func cancel(id: String) async throws -> Bool {
+        let accepted = try await result("cancel", ["target": id]).accepted == true
+        if accepted {
+            waitingForAudio.remove(id)
+            waitingForText.remove(id)
+            pending.removeValue(forKey: id)?.finish(throwing: CancellationError())
+        }
+        return accepted
     }
 
     public func status() async throws -> RuntimeState {

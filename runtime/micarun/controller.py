@@ -22,6 +22,9 @@ from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, light
 class Controller:
     def __init__(self, machine, engines, emit, settings=None, *, wait_seconds=60):
         self.machine, self.engines, self.emit = machine, engines, emit
+        self.empty_interval = 1.0
+        self.idle_probe = None
+        self.next_probe = 0.0
         self.bank = getattr(engines, "bank", None)
         self.cap = budget(machine.total)
         self.wait_seconds = wait_seconds
@@ -263,12 +266,23 @@ class Controller:
     def forecast(self, kind, args, *, precision="auto"):
         # Never evict, warm, calibrate, or mutate an existing task during a quote.
         job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
+        return self._quote(job, precision)
+
+    def advise_chat(self, language, purpose):
+        # Same precision, pressure and reservation policy as a short SDK chat.
+        # No fabricated prompt, persistence or scheduling side effects.
+        job = Task("advice", "chat", dict(model="auto"), intent=(language, purpose), sink=lambda _: None)
+        return self._quote(job, "auto")
+
+    def _quote(self, job, precision):
         with self.condition:
             self._configure(job)
             self._client_policy(job, precision)
             job.deep = self.deep
             _, footprints, available, pressure = self._read()
-            return self._plan(job, available, pressure, footprints, time.monotonic())
+            active = self.busy.get("chat")
+            yielding = active if active and active.maintenance else None
+            return self._plan(job, available, pressure, footprints, time.monotonic(), releasing=yielding)
 
     def reserve_restart(self, ticket, store):
         """Close admission only if no work would be interrupted by a relaunch."""
@@ -405,6 +419,10 @@ class Controller:
             if self.releasing:
                 return
             start=time.monotonic()
+            probe = self.busy.get("chat")
+            if probe and probe.maintenance:
+                probe.cancel.set()
+                self.condition.wait_for(lambda: self.busy.get("chat") is not probe, timeout=3)
             pids,before,free,_=self._read()
             for kind,engine in (("chat",self.engines.chat),("tts",getattr(self.engines,"voice",None))):
                 if engine and kind not in self.busy and engine.model:
@@ -502,6 +520,11 @@ class Controller:
                         report=info["calibration"]
                         row=self.engines.models[job.args["model"]]
                         row["calibration"]=report
+                        if report.get("reason") == "idle":
+                            self.idle_probe = (self.engines.chat.pid, job.args["model"], job.bits,
+                                               job.calibration, report["required"])
+                        elif report.get("reason") != "interrupted":
+                            self.idle_probe = None
                         if report["status"]=="calibrated":
                             row["layerSavings"]=[n//MIB for n in report["savings"]]
                             job.swap_bytes=report["workspace"]+128*MIB
@@ -553,7 +576,7 @@ class Controller:
             with self.condition:
                 if exc.model in self.installed:
                     self.installed.remove(exc.model)
-            status, result = "failed", {"message": str(exc)}
+            status, result = "failed", {"message": str(exc), "reason":"integrity"}
         except RunError as exc:
             status, result = "failed", {"message": str(exc)}
         except Exception:
@@ -569,6 +592,9 @@ class Controller:
                     except OSError:
                         pass
                 status, result = "cancelled", {}
+            if status == "deferred" and job.budget_exhausted:
+                status, result = "failed", dict(reason="budget_exhausted",
+                    message="实际内存占用超过本次运行预算，已停止重载。请提高预算或选择更小的模型。")
             if job.kind == "quantize":
                 if status == "done":
                     try:
@@ -585,6 +611,10 @@ class Controller:
             if job.kind=="tts" and voice and (status!="done" or not self.idle):
                 voice.unload()
             self.busy.pop(job.kind)
+            if job.maintenance:
+                self.next_probe = time.monotonic() + 3
+                self.condition.notify_all()
+                return
             if status == "advance":
                 job.started = job.charge = 0
                 job.requeued = time.monotonic()
@@ -696,7 +726,8 @@ class Controller:
                     cap=self.cap, available=available, timings=self.timings,
                     pressure=pressure, busy=busy, warm=engine.model if engine.pid else "",
                     warm_bits=getattr(engine, "bits", 0),
-                    warm_charge=releasing.charge if releasing else getattr(engine, "charge", 0),
+                    warm_charge=(releasing.charge if releasing and not releasing.maintenance
+                                 else getattr(engine, "charge", 0)),
                     warm_level=(getattr(engine, "precision", None) or {}).get("level", 0),
                     restore_warm=bool(self.relaxed_since and now-self.relaxed_since >= RESTORE_DELAY),
                     footprints={k: v or 0 for k, v in footprints.items()})
@@ -738,6 +769,39 @@ class Controller:
         other.interrupted = keep
         other.yield_requested.set()
         other.stage = "正在为语音对话保存进度" if task.interactive else "正在为前台任务保存进度"
+
+    def _calibrate_if_idle(self, now, available, pressure, footprints):
+        """Use only an already warm worker and the unspent part of its idle window.
+
+        Count the workspace against both physical availability and our budget.
+        A newer request can stop the probe at a layer boundary. No token, KV,
+        user message, transcript or persistent task is involved.
+        """
+        if self.idle_probe is None or self.queue or self.busy or self.stopping or self.releasing:
+            return
+        engine = self.engines.chat
+        pid, name, bits, request, required = self.idle_probe
+        if not pid or pid != engine.pid or name != engine.model or bits != engine.bits:
+            self.idle_probe = None
+            return
+        elapsed = now - engine.last
+        if (now < self.next_probe or elapsed < 2 or self.idle - elapsed < 4 or engine.saved_key
+                or pressure != "normal" or available is None or name not in self.installed):
+            return
+        base = max(engine.charge, footprints.get("chat") or 0)
+        idle = self._idle_speech_bytes(footprints)
+        if getattr(self.engines, "voice", None) and self.engines.voice.pid and not idle:
+            return
+        remaining = min(self.cap - base - idle, available - 384*MIB) - self._asr_budget()
+        if remaining < required:
+            return
+        task = Task("idle-"+uuid.uuid4().hex, "chat",
+                    dict(model=name, messages=[], maxTokens=0, temperature=0),
+                    background=True, sink=lambda _:None, maintenance=True,
+                    started=now, stage="空闲校准", bits=bits, adaptive=True, charge=base+required,
+                    calibration=dict(request, headroom=remaining, deferProbe=False))
+        self.busy["chat"] = task
+        threading.Thread(target=self._run, args=(task,), name="idle-calibration", daemon=True).start()
 
     def _tick(self):
         now = time.monotonic()
@@ -789,6 +853,19 @@ class Controller:
             return
         if self.paused:
             return
+        active = self.busy.get("chat")
+        if active and active.maintenance:
+            if (pressure != "normal" or available is None or available < 384*MIB
+                    or now - engine.last >= self.idle
+                    or (footprints.get("chat") or 0) + self._idle_speech_bytes(footprints) > self.cap):
+                active.cancel.set()
+            elif self.queue:
+                active.interrupted = True
+                active.yield_requested.set()
+            return
+        self._calibrate_if_idle(now, available, pressure, footprints)
+        if self.busy.get("chat") and self.busy["chat"].maintenance:
+            return
         # Stability belongs to the resident model, not the length of a single
         # answer. A series of short turns must not leave it downgraded forever.
         warm_level=(getattr(engine,"precision",None) or {}).get("level",0)
@@ -806,7 +883,12 @@ class Controller:
                             for k,j in self.busy.items() if k != "chat")
                 other += self._idle_speech_bytes(footprints)
                 cap_room = self.cap - other - max(job.charge,footprints.get("chat") or 0)
-                free = min(available,cap_room) if available is not None else None
+                # A small but positive balance after admission does not imply
+                # system pressure. Avoid a spurious full-model switch as well
+                # as a layer change when a client opts into a narrow ceiling.
+                free = cap_room if cap_room < 0 else available
+                if pressure == "warning" and cap_room < max(512*MIB, job.swap_bytes):
+                    free = min(free, cap_room) if free is not None else cap_room
                 current = (getattr(engine, "precision", None) or {}).get("level", 0)
                 target = lighter_copy(job,self.engines.models[job.args["model"]],pressure,free,current,now)
                 if target:
@@ -818,7 +900,7 @@ class Controller:
                         # Queue the work now. The scheduler will only pack
                         # after memory pressure has returned to normal.
                         self._request_copy(job,wait=False)
-                    policy(job, pressure, free, now)
+                    policy(job, pressure, available, now, budget_room=cap_room, current=current)
         for task in sorted(self.queue, key=lambda t: t.rank(now)):
             if task.waits_for:
                 if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
@@ -876,8 +958,11 @@ class Controller:
             if cached and not reuse:
                 # Only retain the small system helper if reserving its full cost
                 # leaves the admission, model and precision exactly unchanged.
+                # A busy lane is not a request for more memory. Recheck when
+                # the foreground job can actually enter after a handoff.
                 if not (voice.model == SYSTEM and task.client and task.kind in ("chat", "asr")
-                        and decision.action == "run" and pressure == "normal" and room is not None
+                        and (decision.action == "run" or task.kind in self.busy)
+                        and pressure == "normal" and room is not None
                         and decision == self._plan(task, room, pressure, footprints, now, keep_voice=True)):
                     voice.unload()
                     return
@@ -916,7 +1001,7 @@ class Controller:
                 if task.record and (task.resumed or task.cursor):
                     task.record.retry_later()
                 task.discard()
-                self._send(task, "failed", message=decision.reason)
+                self._send(task, "failed", message=decision.reason, reason="admission")
                 continue
             previous_bits = task.bits
             task.bits = decision.bits
@@ -941,7 +1026,9 @@ class Controller:
                     headroom = max(0,min(self.cap,available or 0)-decision.amount)
                     task.calibration=dict(key=identity(row,self.machine.chip),
                                           directory=str(self.bank.root.parent/"calibration"),
-                                          headroom=headroom if pressure=="normal" else 0)
+                                          headroom=headroom if pressure=="normal" else 0,
+                                          deferProbe=bool(task.client and self.idle and not task.background
+                                                          and not task.resumed and not decision.level))
                 task.target = decision.level
                 task.relaxed_since = self.relaxed_since if decision.level else 0
             task.choice = decision.reason
@@ -972,6 +1059,7 @@ class Controller:
         previous, sent = None, 0
         with self.condition:
             while True:
+                wait = 1.0
                 try:
                     self._tick()
                     now = time.monotonic()
@@ -981,6 +1069,10 @@ class Controller:
                            state["suspended"],state["keepTasks"],state["conserve"],state["followPrecision"],state["receipt"],state["routes"])
                     interval = .35 if self.busy.keys() - {"chat"} else (
                         1 if self.busy or state["warm"] or state["warmVoice"] else 3)
+                    if not state["workers"]:
+                        # Model-free SDK hosts can sleep until the next telemetry
+                        # update. Enqueue, release and shutdown signal the condition.
+                        wait = self.empty_interval
                     if key != previous or now - sent >= interval:
                         self.emit({"event": "state", **state})
                         previous, sent = key, now
@@ -990,4 +1082,4 @@ class Controller:
                     self.emit({"event": "error", "message": "调度状态异常，正在重试。"})
                 if self.stopping and not self.releasing and not self.busy:
                     return
-                self.condition.wait(.2 if self.queue or self.busy or self.releasing else 1.0)
+                self.condition.wait(.2 if self.queue or self.busy or self.releasing else wait)

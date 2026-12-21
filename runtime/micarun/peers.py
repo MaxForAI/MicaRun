@@ -10,7 +10,9 @@ import threading
 import time
 
 from .engines import RunError
-from .session import Session, PUBLIC, check_id, lines
+from .kit_config import PROFILES, PUBLIC, RequestError
+from .kit_library import ModelLibrary
+from .session import Session, check_id, lines
 
 
 class Writer:
@@ -73,10 +75,17 @@ class Hub:
     scopes and lifetime. A guest cannot create grants, release peers, import
     files, use saved voices, or address another session's tasks.
     """
-    def __init__(self, control, name, send):
+    def __init__(self, control, name, send, *, shared=False, profile="full", data=None):
         self.control = control
-        self.owner = Session(control, name, send, hub=self)
+        self.shared = shared
+        self.data = data
+        self.workspaces = {}
+        self.profile = profile
+        self.components = set(PROFILES[profile])
+        self.public = PUBLIC & (self.components | {"observe", "jobs"})
+        self.owner = Session(control, name, send, self.public | {"manage"}, self)
         self.claims = {}
+        self.library = ModelLibrary(self, data) if data else None
         self.listener = None
         self.path = None
         self.limit = threading.BoundedSemaphore(12)
@@ -92,6 +101,8 @@ class Hub:
 
     def update(self, snap):
         # Called while holding control.condition.
+        if self.library and snap.get("event") in ("store", "progress", "profile", "quality"):
+            self.library.update(snap)
         if snap.get("event") == "state":
             for name, grant in list(self.claims.items()):
                 if time.monotonic() >= grant["expires"]:
@@ -105,24 +116,73 @@ class Hub:
         if op == "revoke":
             return dict(accepted=self.revoke(name))
         scopes, ttl = msg.get("scopes"), msg.get("ttl", 300)
-        if (not isinstance(scopes, list) or not scopes or not set(scopes) <= PUBLIC or
+        if (not isinstance(scopes, list) or not scopes or not set(scopes) <= self.public or
+                ("jobs" in scopes and not set(scopes) & {"chat", "tts", "asr"}) or
                 type(ttl) is not int or not 1 <= ttl <= 3600 or name == self.owner.label or
                 name in self.claims or len(self.claims) >= 8):
-            raise RunError("请使用独立应用名称、有限时长和可分享的权限。")
+            raise RequestError("invalidRequest", "请使用独立应用名称、有限时长和当前组件可分享的权限。")
         if self.listener is None:
             self._start()
         key = secrets.token_urlsafe(32)
-        self.claims[name] = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl)
+        grant = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl)
+        # Expiry must not depend on telemetry ticks, traffic or a client polling.
+        self.claims[name] = grant
+        timer = threading.Timer(ttl, self._expire, args=(name, grant))
+        grant["timer"] = timer
+        timer.daemon = True
+        timer.start()
         return dict(invitation=dict(path=str(self.path), name=name, token=key))
 
+    def _expire(self, name, issued):
+        with self.control.condition:
+            if self.claims.get(name) is issued:
+                self._revoke(name)
+
     def revoke(self, name):
+        with self.control.condition:
+            return self._revoke(name)
+
+    def _revoke(self, name):
         grant = self.claims.pop(name, None)
+        if grant and grant.get("timer"):
+            grant["timer"].cancel()
         if grant and grant.get("session"):
             grant["session"].close()
             disconnect(grant["sock"])
         if not self.claims:
             self._stop()
+        self.control.condition.notify_all()
         return bool(grant)
+
+    def retire(self):
+        """Make owner departure and closure to new arrivals atomic."""
+        with self.control.condition:
+            self.owner.close()
+            self._stop()
+            for name, grant in list(self.claims.items()):
+                if not grant.get("session"):
+                    self._revoke(name)
+
+    def detach(self):
+        """End only the initiating lease in explicit shared mode.
+
+        No new client can enter after the initiator exits. A live compute grant
+        can finish work AND start more work until expiry. Observers, unused
+        invites and half-open sockets must never keep a service alive.
+        """
+        with self.control.condition:
+            self.retire()
+            if not self.shared:
+                return
+            while self.claims:
+                now = time.monotonic()
+                for name, grant in list(self.claims.items()):
+                    if grant["expires"] <= now:
+                        self.revoke(name)
+                if not any(g["scopes"] - {"observe"} for g in self.claims.values()):
+                    return
+                deadline = min(g["expires"] for g in self.claims.values())
+                self.control.condition.wait(timeout=max(0, deadline - time.monotonic()))
 
     def close(self):
         with self.control.condition:
@@ -175,7 +235,7 @@ class Hub:
                 name, token = check_id(auth.get("name")), auth.get("token")
                 with self.control.condition:
                     grant = self.claims.get(name)
-                    if (not grant or not grant.get("key") or not isinstance(token, str) or
+                    if (self.owner.closed or not grant or not grant.get("key") or not isinstance(token, str) or
                             time.monotonic() >= grant["expires"] or
                             not secrets.compare_digest(grant["key"], token)):
                         return

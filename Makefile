@@ -5,7 +5,12 @@ ifeq ($(FULL),1)
 UI_FLAGS := --full
 UI_VARIANT := full/
 endif
-.PHONY: runtime-kit sdk-test sdk-build kit-ui-test
+.PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
+developer-kits: sdk-build
+	$(PYTHON) -B tools/stage.py --kit --with-cli --profile text
+	$(PYTHON) -B tools/stage.py --kit --with-cli --profile speech
+	$(PYTHON) -B tools/stage.py --kit --with-cli --profile full
+
 runtime-kit:
 	$(PYTHON) -B tools/stage.py --kit
 
@@ -16,6 +21,45 @@ sdk-test:
 	mkdir -p .build/swift-cache
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -D CLT_CHECKS -parse-as-library SDK/Sources/MicaRunKit/*.swift SDK/Tests/MicaRunKitTests/ProtocolTests.swift -o .build/kit-checks
 	.build/kit-checks
+
+.PHONY: kit-shared-test
+kit-shared-test:
+	mkdir -p .build/swift-cache .build/logs
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitLeaseCheck.swift -o .build/kit-lease-check
+	$(PYTHON) -B -u tools/kit_shared.py --output .build/logs/leases.json
+
+.PHONY: kit-audio-test
+kit-audio-test:
+	test -n "$(WHISPER_PACK)"
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitAudioCheck.swift -o .build/kit-audio-check
+	.build/kit-audio-check "$$PWD/dist/MicaRunKit/engine" "$(WHISPER_PACK)"
+
+.PHONY: kit-interactive-test kit-replay-test kit-verify kit-library-test
+kit-interactive-test:
+	test -n "$(MODEL_PACK)"
+	mkdir -p .build/swift-cache .build/logs
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitInteractive.swift -o .build/kit-interactive
+	.build/kit-interactive "$$PWD/dist/MicaRunKit/engine" "$(MODEL_PACK)" ".build/logs/interactive-$$(basename "$(MODEL_PACK)").json"
+
+kit-replay-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_replay.py --output .build/logs/replay.json
+
+kit-verify:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/verify_kit.py dist/MicaRunKit-Text dist/MicaRunKit-Speech dist/MicaRunKit --compile-example --output .build/logs/kits.json
+
+kit-library-test:
+	test -n "$(MODEL_PARENT)"
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_library_check.py --existing-models "$(MODEL_PARENT)" --output .build/logs/library.json
+
+.PHONY: kit-jobs-test
+kit-jobs-test:
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitJobsCheck.swift -o .build/kit-jobs-check
+	.build/kit-jobs-check "$$PWD/dist/MicaRunKit/engine"
 
 .NOTPARALLEL:
 

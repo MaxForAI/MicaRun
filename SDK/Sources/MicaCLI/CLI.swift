@@ -11,20 +11,101 @@ import MicaRunKit
                 args.removeSubrange(i...i+1)
                 return value
             }
-            let engine = URL(fileURLWithPath: take("--engine") ?? "dist/MicaRunKit/engine")
+            let adjacent = Bundle.main.executableURL?.resolvingSymlinksInPath()
+                .deletingLastPathComponent().appendingPathComponent("engine")
+            let engine: URL
+            if let path = take("--engine") { engine = URL(fileURLWithPath:path) }
+            else if let adjacent, FileManager.default.fileExists(atPath: adjacent.appendingPathComponent("embedded.py").path) {
+                engine = adjacent
+            } else { engine = URL(fileURLWithPath:"dist/MicaRunKit/engine") }
+            let directory = take("--scan").map { URL(fileURLWithPath:$0) }
+            let languageFlag = take("--language")
+            let purpose = take("--purpose") ?? "all"
+            let approved = args.last == "--approve"
+            if approved { args.removeLast() }
             let folder = take("--data").map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.homeDirectoryForCurrentUser
                     .appendingPathComponent("Library/Application Support/MicaRunKit CLI")
             let model = take("--model") ?? "auto"
             let cmd = args.first ?? "status"
+            let language = languageFlag ?? (cmd == "transcribe" ? "auto" : "zh")
             let text = args.dropFirst().joined(separator: " ")
+            if ["help","-h","--help"].contains(cmd) { print(usage); return }
+            if cmd == "version" { print(MicaRuntime.version); return }
+            let start = ProcessInfo.processInfo.systemUptime
             let kit = try MicaRuntime(engine: engine, data: folder, client: "micactl")
             defer { kit.close() }
             let info = try await kit.ready()
+            let startup = Int(((ProcessInfo.processInfo.systemUptime-start)*1000).rounded())
             switch cmd {
             case "status":
-                print("MicaRun \(info.version) · \(info.state.workers) workers")
+                print("MicaRun \(info.version) · \(info.profile ?? "legacy") · \(info.state.workers) workers · \(startup) ms")
+                print("Capabilities", info.capabilities.joined(separator:", "), info.features?.joined(separator:", ") ?? "")
                 for m in info.models { print(m.kind, m.id, m.bits, m.title) }
+            case "catalog":
+                for row in try await kit.catalog(existingModels:directory) {
+                    let state = row.installed ? "installed" : row.reusable ? "reusable" : row.partialBytes > 0 ? "partial" : "available"
+                    let fit = !row.fitsBudget ? "over budget" : !row.fitsDisk ? "insufficient space" : ""
+                    print(row.id, row.kind, "\(row.bits)bit", "\(row.bytes)B", "RAM≈\(row.estimatedBytes)B", state, fit)
+                }
+            case "recommend":
+                guard let task = ModelTask(rawValue:text.isEmpty ? "chat" : text),
+                      let lang = ModelLanguage(rawValue:language), let use = ModelPurpose(rawValue:purpose)
+                else { throw MicaError(usage, code:.invalidRequest) }
+                let choice = try await kit.recommend(task, language:lang, purpose:use)
+                print(choice.chip, "\(choice.totalBytes / 1_073_741_824) GiB", "budget \(choice.capBytes/1_048_576) MiB",
+                      choice.pressure)
+                print("ready", choice.ready ?? "none", "suggested", choice.suggested ?? "none")
+                if let suggestion = choice.suggested,
+                   let row = try await kit.catalog().first(where:{ $0.id == suggestion }) {
+                    print("download \(row.bytes) B · RAM ≈ \(row.estimatedBytes) B")
+                }
+                if let score = choice.evidence {
+                    print("\(choice.language) · \(choice.readyBits ?? 0)bit", score.score, "/", score.tested.count,
+                          score.passed.joined(separator:", "))
+                }
+                print(choice.reason)
+            case "evaluate":
+                guard approved, model != "auto" else { throw MicaError("请提供 --model 并通过 --approve 确认。") }
+                for try await p in try await kit.evaluate(model, approved:true) {
+                    if let progress = p.assessmentProgress {
+                        print(progress.completed, "/", progress.total, progress.phase, progress.language ?? "", progress.task ?? "")
+                    }
+                    if let report = p.assessment {
+                        print(report.model, "\(report.bits)bit", report.autoCandidate ? "auto" : "manual")
+                        for lang in report.languages.keys.sorted() {
+                            if let result = report.languages[lang] {
+                                print(lang, result.score, "/", result.tested.count, result.passed.joined(separator:", "))
+                            }
+                        }
+                    }
+                }
+            case "benchmark":
+                let sample = try await kit.benchmark()
+                print(sample.tokens, "tokens", sample.tps, "tok/s", sample.ms, "ms", sample.peak, "bytes")
+            case "voices":
+                for item in try await kit.voices() {
+                    print(item.model, item.id, item.name, item.language ?? "")
+                }
+            case "reuse", "download":
+                guard model != "auto" else { throw MicaError("请通过 --model 提供目录 ID。") }
+                let stream: MicaRuntime.Stream
+                if cmd == "reuse" {
+                    guard !text.isEmpty else { throw MicaError("请指定模型文件夹。") }
+                    stream = try await kit.reuse(model, from:URL(fileURLWithPath:text))
+                } else {
+                    guard approved else { throw MicaError("请先核对模型和体积，确认后加 --approve。") }
+                    stream = try await kit.download(model, approved:true)
+                }
+                for try await step in stream {
+                    if let p = step.progress { print(p.received, "/", p.total) }
+                    if let result = step.result { print(result, model) }
+                }
+            case "discard", "remove":
+                guard approved, model != "auto" else { throw MicaError("请提供 --model 并通过 --approve 确认。") }
+                if cmd == "remove" { try await kit.removeModel(model, approved:true) }
+                else { try await kit.discardPartial(model, approved:true) }
+                print("OK", model)
             case "ask":
                 let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model: model))
                 for try await packet in chat where packet.event == .delta {
@@ -32,20 +113,29 @@ import MicaRunKit
                 }
                 print()
             case "transcribe":
-                let result = try await kit.transcribe(URL(fileURLWithPath: text))
+                let result = try await kit.transcribe(URL(fileURLWithPath: text),
+                                                       language:language, model:model == "auto" ? "whisper-base" : model)
                 print(result.text ?? "")
             case "measure":
-                try await Timing.run(kit, model: model)
+                try await Timing.run(kit, model: model, startup: startup)
             case "check":
                 try await check(kit)
             default:
-                throw MicaError("micactl [--engine DIR] [--data DIR] [--model MODEL] status | ask TEXT | transcribe FILE | check | measure")
+                throw MicaError(usage, code: .invalidRequest)
             }
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
             exit(1)
         }
     }
+
+    static let usage = """
+    micactl [--engine DIR] [--data DIR] [--model ID] COMMAND
+      version | status | ask TEXT | check | measure | benchmark | voices
+      catalog [--scan MODEL_PARENT] | transcribe FILE [--language LANG]
+      recommend [chat|asr|tts] [--language zh|en|ja|ko] [--purpose all|writing|code|general|follow|instruction]
+      reuse MODEL_FOLDER | download --approve | evaluate --approve | discard --approve | remove --approve
+    """
 
     @MainActor static func check(_ kit: MicaRuntime) async throws {
         let prompt = [ChatMessage(.user, "你好，请用一句中文打招呼。")]
@@ -69,6 +159,11 @@ import MicaRunKit
         let active = try await kit.status()
         guard active.clients?.count == 2, try await kit.revoke(invite.name) else {
             throw MicaError("Revocation failed")
+        }
+        if kit.info?.supports("tts") != true {
+            guard try await kit.releaseIdle().workers == 0 else { throw MicaError("Model still resident") }
+            print("PASS text-only kit · 0 workers")
+            return
         }
         // A cold voice cannot be ready within a millisecond. No late audio
         // from this cancelled request may be delivered to the next consumer.

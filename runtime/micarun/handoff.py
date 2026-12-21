@@ -9,6 +9,17 @@ class PrefillInterrupted(Exception):
     """Exit only after MLX has evaluated a complete chunk."""
 
 
+def replay_plan(ids, prompt_length, offset):
+    """Keep prompt prefill and the original single-token decode boundary.
+
+    Batched prompt+answer evaluation can change near-tied logits at 4 bits.
+    With partial KV, feed the first unconsumed token and force just the
+    remaining committed answers. Never re-sample them or stream them twice.
+    """
+    boundary = max(prompt_length, offset + 1)
+    return ids[offset:boundary], ids[boundary:]
+
+
 class Checkpoint:
     def __init__(self):
         self.clear()

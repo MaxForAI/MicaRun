@@ -162,6 +162,7 @@ class Task:
     percent: int = 0
     fixed_tail: bool = False
     pressure_since: float = 0
+    budget_exhausted: bool = False
     on_demand: set = field(default_factory=set)
     waits_for: str = ""
     automatic_copy: bool = False
@@ -187,6 +188,9 @@ class Task:
     cache_limit: int = 0
     saved_tokens: int = 0
     reused_tokens: int = 0
+    # Explicit routing hint for read-only model advice, never taken from user messages.
+    intent: tuple = ()
+    maintenance: bool = False
 
     def discard(self):
         if self.checkpoint is not None:
@@ -402,7 +406,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
 
     selected = job.args["model"]
     choices = [i for i in installed if models[i]["kind"] == "chat"]
-    language = profile(job.args)[0]
+    language = job.intent[0] if job.intent else profile(job.args)[0]
     if selected != "auto":
         if selected not in choices:
             return Decision("reject", "指定模型尚未安装或不完整。")
@@ -461,10 +465,10 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         # keep Auto on a 270M model once a regular chat model fits.
         if selected == "auto" and len(options) > 1 and preference != "compact":
             options = [o for o in options if o[0] != DEFAULT_MODEL]
-        chosen,reason=select(options,job.args,preference,models,timings)
+        chosen,reason=select(options,job.args,preference,models,timings,intent=job.intent)
         model,bits,tier,cost,reuse=chosen
         if warm and not reuse:
-            return Decision("evict", "切换模型或推理精度")
+            return Decision("evict", "切换模型或推理精度", cost, model, tier, bits)
         if selected!="auto":
             reason="继续原模型" if job.resumed else "手动指定"
         elif pressure=="warning":

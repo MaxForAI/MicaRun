@@ -118,6 +118,7 @@ class Journal(Record):
         self.job=None
         self.meta={}
         self.last_progress=0.0
+        self.pause_requested=False
 
     def discard(self):
         # Controller.discard releases worker resources before delivering completion.
@@ -226,7 +227,10 @@ class Journal(Record):
 
     def run(self,kind,args,state=None):
         self.frozen=False
+        self.pause_requested=False
         kwargs={"restore":(self,state)} if state is not None else {"journal":self}
+        if self.shelf.client:
+            kwargs.update(client=self.shelf.client, precision=self.meta.get("precision") or "auto")
         self.shelf.control.submit("async-"+secrets.token_hex(12),kind,args,True,sink=self.receive,**kwargs)
 
     def resume(self):
@@ -343,6 +347,11 @@ class Journal(Record):
                 elif what=="done":
                     self.finish(event)
                 elif what in ("failed","cancelled"):
+                    if what == "cancelled" and self.pause_requested:
+                        # Only the worker can advance a token/segment boundary. It
+                        # has stopped writing here. Keep the last valid save on error.
+                        self.flush(self.job, force=True)
+                        self.frozen = True
                     if self.frozen or event.get("reason")=="queue_timeout":
                         saved=self.read()
                         reason={"error":"retry_available"} if what=="failed" else {}
@@ -371,8 +380,9 @@ class Journal(Record):
 
 
 class ApiJobs:
-    def __init__(self,control,data,emit):
+    def __init__(self,control,data,emit,*,client=""):
         self.control,self.emit=control,emit
+        self.client=client
         self.models=control.engines.models
         self.root=Path(data)/"api-jobs"
         self.jobs={}
@@ -435,6 +445,15 @@ class ApiJobs:
         self.expire()
         need(isinstance(key,str) and key in self.jobs,"找不到作业。",404)
         return self.jobs[key]
+
+    def pause(self, key):
+        """A private SDK connection may park just its own durable work."""
+        with self.control.condition:
+            item = self.find(key)
+            need(self.client and item.job is not None, "当前作业无法暂停。", 409)
+            item.pause_requested = True
+            self.control.cancel(item.job.id)
+            return item.view()
 
     def action(self,key,action):
         with self.control.condition:

@@ -25,13 +25,16 @@ public struct ChatOptions: Sendable {
     public var maxTokens: Int
     public var temperature: Double
     public var background: Bool
+    /// From submission to first nonempty visible text, including queue and load.
+    public var firstTextTimeout: TimeInterval?
     public init(model: String = "auto", precision: Precision = .auto, maxTokens: Int = 256,
-                temperature: Double = 0.4, background: Bool = false) {
+                temperature: Double = 0.4, background: Bool = false, firstTextTimeout: TimeInterval? = nil) {
         self.model = model
         self.precision = precision
         self.maxTokens = maxTokens
         self.temperature = temperature
         self.background = background
+        self.firstTextTimeout = firstTextTimeout
     }
 
     func arguments(_ messages: [ChatMessage]) -> [String: Any] {
@@ -73,6 +76,8 @@ public struct ClientUsage: Decodable, Sendable {
 public struct RuntimeState: Decodable, Sendable {
     public let workers, tasks, idle, cap, bits: Int
     public let warm, pressure: String
+    /// Optional status for the observed resident chat model. No prompts or layer data.
+    public let calibration: String?
     public let footprint, available, active: Int?
     public let clients: [ClientUsage]?
 }
@@ -83,6 +88,14 @@ public struct RuntimeInfo: Decodable, Sendable {
     public let models: [LocalModel]
     public let state: RuntimeState
     public let `protocol`: Int
+    public let profile: String?
+    public let shared: Bool?
+    public let features: [String]?
+
+    /// Capability is scoped to this client. Features are additive within v1.
+    public func supports(_ operation: String) -> Bool {
+        capabilities.contains(operation) || features?.contains(operation) == true
+    }
 }
 
 public struct Estimate: Decodable, Sendable {
@@ -98,7 +111,12 @@ public struct Invitation: Codable, Sendable, CustomStringConvertible, CustomDebu
     public var debugDescription: String { description }
 }
 
-public enum Scope: String, Sendable { case chat, tts, observe }
+public enum Scope: String, Sendable { case chat, asr, tts, observe, jobs }
+
+public struct RuntimeTask: Decodable, Sendable, Identifiable {
+    public let id, kind, stage: String
+    public let background, running: Bool
+}
 
 public struct Packet: Decodable, Sendable {
     public enum Kind: String, Decodable, Sendable {
@@ -116,10 +134,33 @@ public struct Packet: Decodable, Sendable {
     public let state: RuntimeState?
     public let plan: Estimate?
     public let invitation: Invitation?
+    public let tasks: [RuntimeTask]?
+    public let code, result: String?
+    public let models: [LocalModel]?
+    public let catalog: [CatalogModel]?
+    public let recommendation: ModelRecommendation?
+    public let sample: DeviceSample?
+    public let assessmentProgress: AssessmentProgress?
+    public let assessment: ModelAssessment?
+    public let progress: TransferProgress?
+    public let voices: [VoiceOption]?
+    public let loadMs, verifyMs: Int?
+    public let job: SavedJob?
+    public let jobs: [SavedJob]?
+    public let chunk: Data?
+    public let total: Int?
 }
 
 public struct MicaError: LocalizedError, Sendable {
+    public enum Code: String, Sendable {
+        case startup, disconnected, incompatible, unsupported, invalidRequest, forbidden
+        case unavailable, timeout, busy, integrity, transfer, insufficientSpace, runtime
+    }
+    public let code: Code
     public let message: String
     public var errorDescription: String? { message }
-    public init(_ message: String) { self.message = message }
+    public init(_ message: String, code: Code = .runtime) { self.message = message; self.code = code }
+    init(_ packet: Packet, fallback: Code) {
+        self.init(packet.message ?? "本地运行请求失败。", code: packet.code.flatMap(Code.init) ?? fallback)
+    }
 }

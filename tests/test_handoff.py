@@ -1,7 +1,10 @@
 """Foreground admissions must only keep a compatible, acknowledged worker."""
 import time
 import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
 from test_core import DEFAULT_MODEL, PROMPT, Machine, SimulatedController, Simulation
+from micarun.routing import SYSTEM
 from micarun.planner import Task, validate, chat_charge
 from micarun.machine import GIB
 
@@ -56,6 +59,70 @@ class HandoffPolicy(unittest.TestCase):
         self.old.interactive = False
         self.old.args = {}
         self.assertEqual(self.preempt(), (False, False))
+
+    def test_automatic_probe_uses_only_an_idle_warm_worker(self):
+        self.engine.charge = self.old.charge
+        self.engine.saved_key = ""
+        self.c.idle = 30
+        self.c.idle_probe = (self.engine.pid, DEFAULT_MODEL, self.engine.bits, {"key":"plan"}, GIB)
+        with patch("micarun.controller.threading.Thread") as worker:
+            def check(after, free=8*GIB, pressure="normal"):
+                self.c._calibrate_if_idle(self.now+after, free, pressure, {})
+            check(1)
+            check(28)
+            check(3, 128*1024**2)
+            check(3, pressure="warning")
+            self.engine.saved_key = "paused"
+            check(3)
+            self.engine.saved_key = ""
+            self.c.queue.append(self.job)
+            check(3)
+            self.c.queue.clear()
+            worker.assert_not_called()
+            check(3)
+            worker.return_value.start.assert_called_once()
+            probe = self.c.busy["chat"]
+            try:
+                self.assertTrue(probe.maintenance and probe.background)
+                self.assertEqual(probe.charge, self.engine.charge + GIB)
+                self.assertEqual(probe.args["messages"], [])
+                self.assertFalse(probe.calibration["deferProbe"])
+                self.assertEqual(self.c.forecast("chat",dict(PROMPT,model=DEFAULT_MODEL)).action,"run")
+                self.c.queue.append(self.job)
+                self.c._tick()
+                self.assertTrue(probe.interrupted and probe.yield_requested.is_set())
+                self.c.machine.reading="critical"
+                self.c._tick()
+                self.assertTrue(probe.cancel.is_set())
+            finally:
+                self.c.idle_probe = None
+                self.c.busy.clear()
+                self.c.queue.clear()
+
+    def test_automatic_probe_never_reloads_previous_weights(self):
+        self.c.idle_probe = (self.engine.pid + 1, DEFAULT_MODEL, self.engine.bits, {}, GIB)
+        with patch("micarun.controller.threading.Thread") as worker:
+            self.c._calibrate_if_idle(self.now+3,8*GIB,"normal",{})
+            worker.assert_not_called()
+        self.assertIsNone(self.c.idle_probe)
+
+    def test_waiting_on_text_does_not_evict_system_speech(self):
+        helper = SimpleNamespace(model=SYSTEM, pid=1001, charge=192*1024**2, last=self.now, unload=Mock())
+        self.engine.voice = helper
+        self.job.client = "user"
+        self.c.queue.append(self.job)
+        self.c.busy["chat"] = self.old
+        try:
+            self.c._tick()
+            self.assertTrue(self.old.interrupted)
+            helper.unload.assert_not_called()
+            self.c.machine.reading="critical"
+            self.c._tick()
+            helper.unload.assert_called()
+        finally:
+            self.c.busy.clear()
+            self.c.queue.clear()
+            self.engine.voice = None
 
     def test_different_model_and_mismatched_bits(self):
         self.job.args["model"] = "qwen3-06-4bit"

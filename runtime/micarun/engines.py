@@ -216,24 +216,33 @@ class Chat:
         cold = self.pid is None or self.model != model["id"] or self.bits != task.bits
         started = time.monotonic()
         task.work_started = task.work_started or started
+        if task.maintenance and cold:
+            raise Cancelled  # never load a model solely to calibrate
+        verified = started
         if cold:
             self.unload()
             loading = (f"切换至 {task.bits} 位，正在校验并加载" if task.reloads else "校验并加载模型")
             emit("stage", label=loading)
-            if not valid(model, path, cancel=TaskInterrupt(task)):
-                if model.get("derived"):
-                    raise RunError("本地量化副本校验失败。请切换到原始精度或移除后重新生成。")
-                raise IntegrityError(model["id"])
-            remaining(task.cancel, started + 90)
+            # Import the packaged MLX runtime concurrently with hashing. The
+            # child waits for our private acknowledgement before touching any
+            # weights, tokenizer or model configuration.
             self.p = subprocess.Popen(
                 [str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
                  str(model["context"]), str(os.getpid()), str(task.target),
-                 "planes" if model.get("planes") else "text"],
+                 "planes" if model.get("planes") else "text", "--await-verified"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
             os.set_blocking(self.p.stdin.fileno(), False)
             self.changed()
+            if not valid(model, path, cancel=TaskInterrupt(task)):
+                if model.get("derived"):
+                    raise RunError("本地量化副本校验失败。请切换到原始精度或移除后重新生成。")
+                raise IntegrityError(model["id"])
+            verified = time.monotonic()
+            remaining(task.cancel, started + 90)
+            if os.write(self.p.stdin.fileno(), b"verified\n") != 9:
+                raise RunError("文本引擎未就绪。")
             ready = self._read(task, started + 90)
             if ready["event"] != "ready":
                 raise RunError("文本引擎未就绪。")
@@ -242,13 +251,15 @@ class Chat:
             self.bits = task.bits
             if ready.get("initial"):
                 self.precision = dict(ready["initial"],level=task.target)
+        timing = dict(verifyMs=round((verified-started)*1000),
+                      loadMs=round((time.monotonic()-verified)*1000) if cold else 0)
         if task.preparing:
             # Load and validate weights only. No dummy conversation, sampling, or timing record.
             self.last, self.charge = time.monotonic(), task.charge
             return dict(model=self.model, bits=self.bits, cold=cold, activeBytes=self.active_bytes,
-                        elapsedMs=round((self.last-started)*1000))
+                        elapsedMs=round((self.last-started)*1000), **timing)
         rebuilding = bool(task.prefix)
-        emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
+        emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, **timing)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
         vectors=[]
         if task.args.get("embedding"):
@@ -261,11 +272,11 @@ class Chat:
             self.saved_key = ""
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
                        resumeKey=task.resume_key, interruptible=task.background or bool(task.client),
-                       calibration=task.calibration)
+                       calibration=task.calibration, maintenance=task.maintenance)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
             remaining(task.cancel, started + 95)
-            if task.yield_requested.is_set():
+            if task.yield_requested.is_set() and not task.maintenance:
                 raise Yielded
             if not select.select([], [self.p.stdin], [], .12)[1]:
                 continue
@@ -275,6 +286,8 @@ class Chat:
                 continue
         while True:
             event = self._read(task, started + 300, streaming=True)
+            if event["event"] == "maintenanceDone" and task.maintenance:
+                return {}  # keep the user's original idle deadline
             if event["event"] == "prefill":
                 task.prefilling = True
                 self.changed()
@@ -343,7 +356,7 @@ class Chat:
                     # this clock started. Do not credit them to this session.
                     emitted = event["tokens"] - task.restored_tokens
                     event["tps"] = round(max(0, emitted-1) / max(.001, self.last-task.first_decode), 2)
-                return dict(event, text="".join(task.pieces), model=self.model, cold=cold, bits=self.bits,
+                return dict(event, text="".join(task.pieces), model=self.model, cold=cold, bits=self.bits, **timing,
                             transitions=task.transitions, resumed=task.resumed, device=self.device,
                             elapsedMs=round((self.last-task.work_started)*1000),
                             visibleMs=round((task.first-task.work_started)*1000) if task.first else None)
