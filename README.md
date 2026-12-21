@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.14.0/MicaRun-0.14.0-full-arm64.dmg"><strong>下载 v0.14.0</strong></a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.14.0">发行说明</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.14.0/MicaRun-0.14.0-full-arm64.dmg.sha256">SHA-256</a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg"><strong>下载 v0.16.0</strong></a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.16.0">发行说明</a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg.sha256">SHA-256</a> ·
   <a href="docs/api.md">本地 API</a>
 </p>
-<p align="center">公开稳定版 v0.14.0 · Apple Silicon · macOS 14+ · 262.5 MB · Developer ID 签名 · Apple 公证</p>
+<p align="center">v0.16.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-> **[v0.16.0 本地开发版](docs/v0.16.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
+> **[v0.16.0 更新与实测](docs/v0.16.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
 >
-> 应用可自带 MicaRunKit，离线完成首轮对话。多个获授权的本机应用可以共用一个模型进程和一份内存预算。SDK 可推荐模型、复用已下载的权重、续传下载、接收文字与语音流，并恢复明确保存的作业。桌面控制台按需使用。此分支尚未发布，上方下载链接对应 v0.14.0。
+> 应用可自带 MicaRunKit，离线完成首轮对话。多个获授权的本机应用可以共用一个模型进程和一份内存预算。SDK 可推荐模型、复用已下载的权重、续传下载、接收文字与语音流，并恢复明确保存的作业。桌面控制台按需使用。上方提供桌面完整版。[从源码构建](#构建与验证)可导出文字、系统语音和完整语音三种开发包。
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
@@ -42,7 +42,7 @@ MicaRun 把对话、语音、视频和本地 API 放进一个 Mac 应用，共�
 
 ## 快速开始
 
-1. [下载 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.14.0/MicaRun-0.14.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
+1. [下载 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
 2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
 3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
 
@@ -57,6 +57,14 @@ MicaRun 把对话、语音、视频和本地 API 放进一个 Mac 应用，共�
 | 脚本调用 | 开启本地 API，桌面和脚本共用模型库与调度器 | 安装相应模型后可选模型、授权音色、读取流式文本和 PCM 音频 |
 
 ## 新旧版实测
+
+### v0.16 让两个应用共用本地模型
+
+在 M3 Pro 36 GiB 上，两个客户端交替调用内置 Gemma 3 270M IT 4 位。各自启动时，两个推理进程合计占用 1,295 MiB。授权共享后，一个推理进程占用 644.6 MiB。两组都在预热后采样三次取中位数，释放后推理进程归零。这组数字只统计工作进程。
+
+在同一台 Mac 上，Qwen3 4B Instruct 的冷启动首字中位数从 v0.15 的 9.97 秒降到 v0.16 的 1.74 秒。每版中英文各三轮。另一批磁盘繁忙时的 v0.16 测量达到 10.90 秒。[查看逐项结果、限制与复测方法](docs/v0.16.0.md)
+
+### v0.14 同模型交接
 
 v0.14.0 可以让长回答在生成下一个词元前暂停。同一模型、同一精度下，前台直接复用已加载的权重。短请求结束后，后台接着写。两个请求各自保留上下文。
 
@@ -127,13 +135,13 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 同一台 Mac 上交替做长任务、语音和即时问答时，MicaRun 让你在一个窗口管理模型、精度与内存。下表按各项目的公开功能介绍比较使用场景。上面的性能测试只比较了 MicaRun 的版本和调度方式。
 
-| 你常做的事 | 适合先看的项目 | MicaRun v0.14.0 的取舍 |
+| 你常做的事 | 适合先看的项目 | MicaRun 的取舍 |
 |---|---|---|
 | 在终端运行模型，为自己的程序接入推理 | [Ollama 命令行](https://docs.ollama.com/cli)与[对话 API](https://docs.ollama.com/api/chat)，可指定 `keep_alive` | 从桌面和脚本调用同一队列。普通请求随会话结束，`/v1/jobs` 支持恢复 |
 | 反复试用不同来源的 GGUF、MLX 模型，离线问文档 | [LM Studio](https://lmstudio.ai/docs/app)，提供文档对话和[闲置卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) | 支持目录内版本和经过本机检查的 MLX 文本模型，重点在逐模型精度、本地量化与跨任务内存调度 |
 | 为多人或多个编程工具持续提供推理服务 | [oMLX](https://github.com/jundot/omlx)，侧重连续批处理与内存、SSD 分层的 KV 缓存 | 面向同一台 Mac 上的个人使用，优先保证前台操作，允许后台任务让出内存并恢复 |
 | 部署覆盖文字、图像、音乐、语音和视频的服务 | [LocalAI](https://localai.io/)，提供多类生成能力和兼容接口 | 在 Mac 上识别画面、导出字幕、整理笔记与朗读，接口只监听本机 |
-| 为不同平台上的应用集成本地 AI | [Lemonade](https://lemonade-server.ai/)，提供跨平台运行时、命令行、界面与 SDK | 聚焦 Apple Silicon，直接使用 Apple Vision 和 macOS 系统声音，安装包内有可离线使用的基础模型 |
+| 为不同平台上的应用集成本地 AI | [Lemonade](https://lemonade-server.ai/)，提供跨平台运行时、命令行、界面与 SDK | Swift 应用可自带引擎与基础模型。授权后，多个客户端能共享同一份权重和调度预算 |
 
 ## 数据与隐私
 
