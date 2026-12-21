@@ -29,25 +29,56 @@ struct VoiceWorker {
                              max(AVSpeechUtteranceMinimumSpeechRate,
                                  AVSpeechUtteranceDefaultSpeechRate * Float(rate) / 190))
         let synthesizer = AVSpeechSynthesizer()
-        var output: AVAudioFile?
-        let path = URL(fileURLWithPath:args[4])
-        synthesizer.write(utterance) { buffer in
-            guard let audio = buffer as? AVAudioPCMBuffer else { exit(3) }
-            if audio.frameLength == 0 {
-                guard let file = output, file.length > 0 else { exit(4) }
-                output = nil
-                DispatchQueue.main.async { exit(0) }
-                return
+        let sink = SpeechFile(url:URL(fileURLWithPath:args[4]))
+        synthesizer.delegate = sink
+        synthesizer.write(utterance) { buffer in sink.consume(buffer) }
+        withExtendedLifetime((synthesizer, sink)) { RunLoop.main.run() }
+    }
+}
+
+// Some voices end with a nonempty final buffer and didFinish, others with
+// a zero-length buffer. Close the file exactly once before reporting success.
+private final class SpeechFile: NSObject, AVSpeechSynthesizerDelegate {
+    private let path: URL
+    private let lock = NSLock()
+    private var output: AVAudioFile?
+    private var finished = false
+    private var frames: Int64 = 0
+
+    init(url: URL) { path = url }
+
+    func consume(_ buffer: AVAudioBuffer) {
+        guard let audio = buffer as? AVAudioPCMBuffer else { exit(3) }
+        guard audio.frameLength > 0 else { finish(); return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard !finished else { return }
+        do {
+            if output == nil {
+                output = try AVAudioFile(forWriting:path, settings:audio.format.settings,
+                                         commonFormat:audio.format.commonFormat,
+                                         interleaved:audio.format.isInterleaved)
             }
-            do {
-                if output == nil {
-                    output = try AVAudioFile(forWriting:path, settings:audio.format.settings,
-                                             commonFormat:audio.format.commonFormat,
-                                             interleaved:audio.format.isInterleaved)
-                }
-                try output?.write(from:audio)
-            } catch { exit(5) }
-        }
-        withExtendedLifetime(synthesizer) { RunLoop.main.run() }
+            try output?.write(from:audio)
+            frames += Int64(audio.frameLength)
+        } catch { exit(5) }
+    }
+
+    private func finish() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !finished else { return }
+        finished = true
+        output = nil
+        let status: Int32 = frames > 0 ? 0 : 4
+        DispatchQueue.main.async { exit(status) }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finish()
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        exit(6)
     }
 }
