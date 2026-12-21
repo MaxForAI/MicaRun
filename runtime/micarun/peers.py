@@ -1,0 +1,199 @@
+"""Optional, local-only grants. No socket exists until the owner asks for one."""
+import json
+from pathlib import Path
+import queue
+import secrets
+import shutil
+import socket
+import tempfile
+import threading
+import time
+
+from .engines import RunError
+from .session import Session, PUBLIC, check_id, lines
+
+
+class Writer:
+    """A slow client cannot block the admission lock or fill RAM indefinitely."""
+    def __init__(self, stream, lost):
+        self.stream, self.lost = stream, lost
+        self.pending = queue.Queue(maxsize=512)
+        self.remaining = 8 * 1024**2
+        self.lock = threading.Lock()
+        self.closed = False
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def __call__(self, obj):
+        frame = (json.dumps(obj, allow_nan=False, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        with self.lock:
+            if self.closed:
+                return
+            if len(frame) > self.remaining or self.pending.full():
+                self.closed = True
+                self.lost()
+                return
+            self.remaining -= len(frame)
+            self.pending.put_nowait(frame)
+
+    def _run(self):
+        try:
+            while True:
+                frame = self.pending.get()
+                if frame is None:
+                    return
+                self.stream.write(frame)
+                self.stream.flush()
+                with self.lock:
+                    self.remaining += len(frame)
+        except (ValueError, OSError):
+            self.lost()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+        try:
+            self.pending.put(None, timeout=0.25)
+        except queue.Full:
+            self.lost()
+        self.thread.join(timeout=1)
+
+
+def disconnect(sock):
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+class Hub:
+    """One-use invitations scoped to this owner process and this OS user.
+
+    Store only the random bearer in process memory. The issuer chooses the name,
+    scopes and lifetime. A guest cannot create grants, release peers, import
+    files, use saved voices, or address another session's tasks.
+    """
+    def __init__(self, control, name, send):
+        self.control = control
+        self.owner = Session(control, name, send, hub=self)
+        self.claims = {}
+        self.listener = None
+        self.path = None
+        self.limit = threading.BoundedSemaphore(12)
+
+    def usage(self, snap):
+        clients = [self.owner] + [v["session"] for v in self.claims.values() if v.get("session")]
+        return [dict(name=s.label, active=sum(t.get("client") == s.label and t["running"]
+                                             for t in snap["tasks"]),
+                     queued=sum(t.get("client") == s.label and not t["running"]
+                                for t in snap["tasks"]),
+                     reserved=sum(t["charge"] for t in snap["tasks"] if t.get("client") == s.label))
+                for s in clients if not s.closed]
+
+    def update(self, snap):
+        # Called while holding control.condition.
+        if snap.get("event") == "state":
+            for name, grant in list(self.claims.items()):
+                if time.monotonic() >= grant["expires"]:
+                    self.revoke(name)
+                elif grant.get("session"):
+                    grant["session"].update(snap)
+            self.owner.update(snap)
+
+    def manage(self, op, msg):
+        name = check_id(msg.get("name"))
+        if op == "revoke":
+            return dict(accepted=self.revoke(name))
+        scopes, ttl = msg.get("scopes"), msg.get("ttl", 300)
+        if (not isinstance(scopes, list) or not scopes or not set(scopes) <= PUBLIC or
+                type(ttl) is not int or not 1 <= ttl <= 3600 or name == self.owner.label or
+                name in self.claims or len(self.claims) >= 8):
+            raise RunError("请使用独立应用名称、有限时长和可分享的权限。")
+        if self.listener is None:
+            self._start()
+        key = secrets.token_urlsafe(32)
+        self.claims[name] = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl)
+        return dict(invitation=dict(path=str(self.path), name=name, token=key))
+
+    def revoke(self, name):
+        grant = self.claims.pop(name, None)
+        if grant and grant.get("session"):
+            grant["session"].close()
+            disconnect(grant["sock"])
+        if not self.claims:
+            self._stop()
+        return bool(grant)
+
+    def close(self):
+        with self.control.condition:
+            self.owner.close()
+            for name in list(self.claims):
+                self.revoke(name)
+            self._stop()
+
+    def _start(self):
+        # macOS sun_path is short. Do not disclose the data directory.
+        self.path = Path(tempfile.mkdtemp(prefix="mcr-", dir="/tmp")) / "local"
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener = listener
+        try:
+            listener.bind(str(self.path))
+            self.path.chmod(0o600)
+            listener.listen(8)
+            listener.settimeout(0.25)
+            threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+        except Exception:
+            self._stop()
+            raise
+
+    def _stop(self):
+        if self.listener is not None:
+            self.listener.close()
+            self.listener = None
+            shutil.rmtree(self.path.parent, ignore_errors=True)
+
+    def _accept(self, listener):
+        while self.listener is listener:
+            try:
+                peer, _ = listener.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            if self.limit.acquire(False):
+                threading.Thread(target=self._serve, args=(peer,), daemon=True).start()
+            else:
+                peer.close()
+
+    def _serve(self, sock):
+        writer = session = None
+        try:
+            with sock, sock.makefile("rb") as fin, sock.makefile("wb") as fout:
+                sock.settimeout(3)
+                stream = lines(fin)
+                auth = next(stream)
+                name, token = check_id(auth.get("name")), auth.get("token")
+                with self.control.condition:
+                    grant = self.claims.get(name)
+                    if (not grant or not grant.get("key") or not isinstance(token, str) or
+                            time.monotonic() >= grant["expires"] or
+                            not secrets.compare_digest(grant["key"], token)):
+                        return
+                    sock.settimeout(None)
+                    writer = Writer(fout, lambda: disconnect(sock))
+                    session = Session(self.control, name, writer, grant["scopes"], self)
+                    grant.update(session=session, sock=sock, key=None)
+                    session.ready()
+                for msg in stream:
+                    with self.control.condition:
+                        if time.monotonic() >= grant["expires"] or not session.handle(msg):
+                            break
+        except (StopIteration, OSError, TypeError, ValueError, RunError):
+            pass
+        finally:
+            with self.control.condition:
+                if session and self.claims.get(name, {}).get("session") is session:
+                    self.revoke(name)
+            if writer:
+                writer.close()
+            self.limit.release()

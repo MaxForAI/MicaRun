@@ -1,4 +1,11 @@
 {
+  "其他应用的运行状态": ["Runtime in other apps","他のアプリの実行状況","다른 앱의 실행 상태"],
+  "仅查看已授权的资源用量。断开连接后，其他应用的任务会继续。": ["Only shared resource usage is visible. Disconnecting leaves other apps running.","許可された使用量のみ表示します。接続を解除しても他のアプリは動作し続けます。","허용된 리소스 사용량만 표시합니다. 연결을 끊어도 다른 앱의 작업은 계속됩니다."],
+  "查看已授权应用": ["Check access","許可済みのアプリを表示","허용된 앱 보기"],
+  "请先在使用 MicaRunKit 的应用里允许查看状态。": ["Allow status access in an app using MicaRunKit first.","先に MicaRunKit を使用するアプリで状態の表示を許可してください。","먼저 MicaRunKit을 사용하는 앱에서 상태 보기를 허용하세요."],
+  "断开查看": ["Disconnect","表示を終了","연결 끊기"],
+  "{0} 个任务 · {1} 个进程": ["Tasks {0} · Processes {1}","タスク {0} · プロセス {1}","작업 {0}개 · 프로세스 {1}개"],
+  "暂存 {0} 个输入 token": ["Cached {0} input tokens","入力 {0} トークンを一時保存","입력 토큰 {0}개 임시 저장"],
   "模型": ["Model","モデル","모델"],
   "{0} 帧": ["{0} frames","{0} フレーム","{0}프레임"],
   "{0} 段语音": ["{0} audio segments","{0} 音声区間","오디오 {0}개 구간"],

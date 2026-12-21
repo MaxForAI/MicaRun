@@ -135,6 +135,7 @@ class Chat:
         self.buffer = b""
         self.last = 0
         self.precision = None
+        self.saved_key = ""
         self.device = ""
         self.changed = changed
 
@@ -146,6 +147,7 @@ class Chat:
     def unload(self):
         was_running = self.p is not None
         stop_child(self.p)
+        self.saved_key = ""
         self.model = ""
         self.bits = self.charge = 0
         self.active_bytes = 0
@@ -154,6 +156,18 @@ class Chat:
         self.buffer = b""
         if was_running:
             self.changed()
+
+    def drop_checkpoint(self):
+        # Called only when idle, so a small control packet can never interleave
+        # with a larger prompt. A blocked pipe is not worth keeping warm.
+        if self.saved_key and self.pid:
+            try:
+                packet = (json.dumps({"drop": self.saved_key}) + "\n").encode()
+                if os.write(self.p.stdin.fileno(), packet) != len(packet):
+                    self.unload()
+            except OSError:
+                self.unload()
+        self.saved_key = ""
 
     def _read(self, task, deadline, *, streaming=False):
         while True:
@@ -165,7 +179,8 @@ class Chat:
                         (self.handoff_at and time.monotonic()-self.handoff_at>1.2)):
                     raise Yielded
                 if not self.handoff_at:
-                    packet = (json.dumps({"id":task.id,"target":task.sent_target,"handoff":True})+"\n").encode()
+                    packet = (json.dumps({"id":task.id,"target":task.sent_target,"handoff":True,
+                                          "allowance":task.cache_limit})+"\n").encode()
                     if not select.select([], [self.p.stdin], [], 0)[1]:
                         raise Yielded
                     if os.write(self.p.stdin.fileno(),packet)!=len(packet):
@@ -180,7 +195,7 @@ class Chat:
                     task.sent_target = level
             if b"\n" in self.buffer:
                 break
-            if not select.select([self.p.stdout], [], [], .12)[0]:
+            if not select.select([self.p.stdout], [], [], .025 if streaming and task.background else .12)[0]:
                 continue
             data = os.read(self.p.stdout.fileno(), 65536)
             if not data or len(self.buffer) > 512 * 1024:
@@ -223,6 +238,11 @@ class Chat:
             self.bits = task.bits
             if ready.get("initial"):
                 self.precision = dict(ready["initial"],level=task.target)
+        if task.preparing:
+            # Load and validate weights only. No dummy conversation, sampling, or timing record.
+            self.last, self.charge = time.monotonic(), task.charge
+            return dict(model=self.model, bits=self.bits, cold=cold, activeBytes=self.active_bytes,
+                        elapsedMs=round((self.last-started)*1000))
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
@@ -233,7 +253,10 @@ class Chat:
             from .chat_contract import guidance
             request["grammar"] = guidance(task.args["contract"])
         task.sent_target = task.target
+        if self.saved_key == task.resume_key:
+            self.saved_key = ""
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
+                       resumeKey=task.resume_key, interruptible=task.background,
                        calibration=task.calibration)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
@@ -248,7 +271,10 @@ class Chat:
                 continue
         while True:
             event = self._read(task, started + 300, streaming=True)
-            if event["event"] == "calibrating":
+            if event["event"] == "prefill":
+                task.prefilling = True
+                self.changed()
+            elif event["event"] == "calibrating":
                 emit("stage", label=f'本机校准 · {event["index"]} / {event["total"]}')
             elif event["event"] == "calibration":
                 emit("stage", label="正在恢复上下文" if rebuilding else "生成中",
@@ -283,6 +309,8 @@ class Chat:
                 self.last = time.monotonic()
                 self.charge = task.charge
                 task.kept_worker = True
+                task.saved_tokens = event.get("cachedTokens", 0)
+                self.saved_key = task.resume_key if task.saved_tokens else ""
                 raise HandedOff
             elif event["event"] == "precision":
                 event.pop("event")
@@ -292,6 +320,8 @@ class Chat:
                 rebuilding = True
                 emit("stage", label="已按内存调整精度，重建上下文", precision=event)
             elif event["event"] == "done":
+                task.reused_tokens += event.get("reusedTokens", 0)
+                event["reusedTokens"] = task.reused_tokens
                 tail = event.pop("tail")
                 if tail:
                     task.first = task.first or time.monotonic()

@@ -51,7 +51,7 @@ final class Bridge {
         if Bundle.main.object(forInfoDictionaryKey: "MicaRunEdition") as? String == "preview" {
             let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                       appropriateFor: nil, create: true)
-            let isolated = support.appendingPathComponent("MicaRun Preview", isDirectory: true)
+            let isolated = support.appendingPathComponent("MicaRun Preview 0.15", isDirectory: true)
             dataDirectory = isolated
             process.arguments?.append(contentsOf: ["--data", isolated.path])
         }

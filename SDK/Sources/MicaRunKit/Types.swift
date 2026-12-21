@@ -1,0 +1,122 @@
+import Foundation
+
+public struct ChatMessage: Sendable, Equatable {
+    public enum Role: String, Sendable { case system, user, assistant }
+    public let role: Role
+    public let content: String
+    public init(_ role: Role, _ text: String) { self.role = role; content = text }
+    var json: [String: String] { ["role": role.rawValue, "content": content] }
+}
+
+public enum Precision: Sendable, Equatable {
+    case auto, source, bits(Int)
+    var json: Any {
+        switch self {
+        case .auto: return "auto"
+        case .source: return "source"
+        case .bits(let bits): return bits
+        }
+    }
+}
+
+public struct ChatOptions: Sendable {
+    public var model: String
+    public var precision: Precision
+    public var maxTokens: Int
+    public var temperature: Double
+    public var background: Bool
+    public init(model: String = "auto", precision: Precision = .auto, maxTokens: Int = 256,
+                temperature: Double = 0.4, background: Bool = false) {
+        self.model = model
+        self.precision = precision
+        self.maxTokens = maxTokens
+        self.temperature = temperature
+        self.background = background
+    }
+
+    func arguments(_ messages: [ChatMessage]) -> [String: Any] {
+        ["model": model, "precision": precision.json, "maxTokens": maxTokens,
+         "temperature": temperature, "messages": messages.map(\.json)]
+    }
+}
+
+public struct SpeechOptions: Sendable {
+    public var model: String
+    public var voice: String
+    public var rate: Int
+    public var instructions: String
+    public init(model: String = "macos-speech", voice: String = "auto", rate: Int = 190,
+                instructions: String = "") {
+        self.model = model
+        self.voice = voice
+        self.rate = rate
+        self.instructions = instructions
+    }
+}
+
+public struct LocalModel: Decodable, Sendable, Identifiable {
+    public let id, title, kind: String
+    public let bits: [Int]
+    public let context: Int
+    public let bundled: Bool
+    public let estimatedBytes: Int
+}
+
+public struct ClientUsage: Decodable, Sendable {
+    public let name: String
+    public let active, queued, reserved: Int
+}
+
+public struct RuntimeState: Decodable, Sendable {
+    public let workers, tasks, idle, cap, bits: Int
+    public let warm, pressure: String
+    public let footprint, available, active: Int?
+    public let clients: [ClientUsage]?
+}
+
+public struct RuntimeInfo: Decodable, Sendable {
+    public let version: String
+    public let capabilities: [String]
+    public let models: [LocalModel]
+    public let state: RuntimeState
+    public let `protocol`: Int
+}
+
+public struct Estimate: Decodable, Sendable {
+    public let action, model, reason: String
+    public let bytes, bits, level: Int
+}
+
+public struct Invitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    // Do not log or save the capability. One successful connection consumes it.
+    let path, token: String
+    public let name: String
+    public var description: String { "MicaRun invitation for \(name) (private)" }
+    public var debugDescription: String { description }
+}
+
+public enum Scope: String, Sendable { case chat, tts, observe }
+
+public struct Packet: Decodable, Sendable {
+    public enum Kind: String, Decodable, Sendable {
+        case queued, started, stage, delta, audio, done, failed, cancelled, ready, state
+    }
+    public let event: Kind
+    public let id, kind, model, label, text, voice, message, finish, choice: String?
+    public let waitMs, visibleMs, elapsedMs, tokens, promptTokens, bits, precisionLevel: Int?
+    public let activeBytes, peakBytes, cachedTokens, reusedTokens, resumed, cursor: Int?
+    public let cold, deferred, keptWorker, accepted: Bool?
+    public let tps, duration: Double?
+    /// Little-endian mono signed 16-bit PCM. Offset is expressed in frames.
+    public let pcm: Data?
+    public let rate, offset: Int?
+    public let state: RuntimeState?
+    public let plan: Estimate?
+    public let invitation: Invitation?
+}
+
+public struct MicaError: LocalizedError, Sendable {
+    public let message: String
+    public var errorDescription: String? { message }
+    public init(_ message: String) { self.message = message }
+}

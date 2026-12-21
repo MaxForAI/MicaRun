@@ -506,9 +506,25 @@ function settingsView(){
   $("interfaceLanguage").onchange=e=>post("language",{choice:e.target.value});
   preferences();
 }
+let externalApps=null;
+function showObservers(){
+  if(!$("observers"))return;
+  const connected=externalApps?.length;
+  const tool='<div class="row model-actions">'+(connected?button("disconnect",L("断开查看"),"","flat"):"")+
+    button("observe",L("查看已授权应用"),"refresh")+'</div>';
+  const hint=externalApps&&!connected?L("请先在使用 MicaRunKit 的应用里允许查看状态。"):
+    L("仅查看已授权的资源用量。断开连接后，其他应用的任务会继续。");
+  const rows=(externalApps||[]).map(item=>{
+    const active=item.model?esc(modelLabel(item.model,item.bits)||item.model):L("按需加载");
+    return field(esc(item.name)+" <small>MicaRunKit "+esc(item.version)+"</small>",
+      active+" · "+esc(L("{0} 个任务 · {1} 个进程",item.active,item.workers)),esc(mb(item.footprint)));
+  }).join("");
+  setMarkup($("observers"),field(L("其他应用的运行状态"),hint,tool)+rows);
+}
 function queue(){
   panel(detailBar(L("内存与进程"),L("显示本应用管理的推理进程。整机可用量会随其他应用变化。"))+
-  ("<div id=\"savedWork\"></div><div id=\"statistics\"></div><h3 class=\"sectionTitle\">"+L("本次任务")+"</h3><div id=\"joblist\" class=\"box controls\"></div>"));
+  ("<div id=\"savedWork\"></div><div id=\"statistics\"></div><h3 class=\"sectionTitle\">"+L("本次任务")+"</h3><div id=\"joblist\" class=\"box controls\"></div><div class=\"box controls\" id=\"observers\"></div>"));
+  showObservers();
   updateQueue();
 }
 function updateQueue(){
@@ -516,6 +532,7 @@ function updateQueue(){
   const r=state.receipt;
   const precision=state.precision;
   const showChange=e=>{
+    if(e.event==="handoff"&&e.cachedTokens&&!e.cursor)return L("暂存 {0} 个输入 token",e.cachedTokens);
     if(e.event==="handoff")return (L("后台对话已让行 · 保留")+" ")+e.cursor+(" "+L("个 token，复用已加载的权重"));
     if(e.event==="reload")return `${L("对话精度")} ${e.beforeBits} → ${e.afterBits} ${L("位 · 保留")} ${e.cursor} ${L("个 token")}`;
     if(e.event==="precision"){
@@ -581,6 +598,7 @@ function updateTimer(){
 }
 setInterval(updateTimer,400);
 const actions={
+  observe:()=>post("observe"),disconnect:()=>post("disconnect"),
   new:newChat,send:sendChat,pause,
   confirm:()=>{$("dialog").close();holding=false;cancelTurn();post("pause");},
   close:()=>$("dialog").close(),
@@ -616,6 +634,7 @@ document.addEventListener("click",e=>{
 });
 function receive(e){
   const type=e.event;
+  if(type==="externalState"){externalApps=e.items;showObservers();return;}
   if(["notes","noteOpened","noteHits","noteSelection"].includes(type))return receiveNotes(e);
   if(type==="language")return receiveLanguage(e);
   if(type==="recovery"){savedWork=e.items;showRecovery();return;}

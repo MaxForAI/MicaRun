@@ -3,6 +3,38 @@ import AppKit
 import WebKit
 
 extension UICheck {
+    func checkKit() async throws {
+        try await pickLanguage("zh-Hans")
+        let kit = try MicaRuntime(data: output.appendingPathComponent("external"), client:"ExampleApp")
+        defer { kit.close() }
+        _ = try await kit.ready()
+        try await visit("queue")
+        try await perform("document.querySelector('[data-action=observe]').click()")
+        try await expect("externalApps?.length===0")
+        let share = try await StatusShare.open(kit, directory:output.appendingPathComponent("links"))
+        defer { share.end() }
+        try await perform("document.querySelector('[data-action=observe]').click()")
+        try await expect("externalApps?.length===1 && $('observers').innerText.includes('ExampleApp')")
+        _ = try await kit.warm()
+        try await expect("externalApps[0]?.workers===1 && externalApps[0]?.bits===4")
+        try await perform("$('observers').scrollIntoView({block:'center'})")
+        try await captureApp("authorized")
+        try await perform("document.querySelector('[data-action=disconnect]').click()")
+        try await expect("externalApps.length===0")
+        let result = try await kit.chat([ChatMessage(.user,"只回答你好。")], options:.init(maxTokens:28, temperature:0))
+        var done = false
+        for try await event in result where event.event == .done {
+            done = event.cold == false && !(event.text ?? "").isEmpty
+        }
+        guard done else { throw CocoaError(.coderInvalidValue) }
+        _ = try await kit.releaseIdle()
+        try await visit("chat")
+        try await expect("!profile.current && ready",tries:240)
+        try await perform("setDraft('你好，用中文打声招呼。');$('send').click()")
+        try await expect("chat.history.length===2 && !activeChat() && chat.history[1].task.status==='done'",tries:240)
+        try await captureApp("chat")
+    }
+
     func pickLanguage(_ id:String) async throws {
         try await visit("settings")
         try await perform("""

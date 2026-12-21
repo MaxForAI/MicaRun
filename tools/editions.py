@@ -1,7 +1,7 @@
 """Bundle identities for the release, offline and independent local preview."""
 import sparkle
 
-PREVIEW_ID = "app.micarun.preview"
+PREVIEW_ID = "app.micarun.preview.v015"
 PREVIEW_NAME = "MicaRun Preview"
 
 

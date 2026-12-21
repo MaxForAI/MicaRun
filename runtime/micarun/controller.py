@@ -8,6 +8,7 @@ import uuid
 
 from .catalog import Cancelled, valid
 from .elastic import policy, RESTORE_DELAY
+from .handoff import MAX_BYTES
 from .capabilities import supports_layers
 from .calibration import identity
 from .engines import Advance, IntegrityError, RunError, Yielded
@@ -236,6 +237,39 @@ class Controller:
             job.adaptive = mode == "auto" and job.args["adaptive"]
             job.fixed_tail = mode == "6"
 
+    def _client_policy(self, job, precision):
+        """Trusted host policy. Never infer priority or ownership from HTTP fields."""
+        if job.kind != "chat":
+            return
+        job.on_demand.clear()
+        job.variants = self.bank.available() if self.bank else {}
+        job.manual_copies = ({k for k, v in self.bank.versions.items() if v.get("manualCopy")}
+                             if self.bank else set())
+        job.precision_modes.clear()
+        job.adaptive = precision == "auto" and self.adaptive
+        if precision == "auto":
+            return
+        if precision == "source":
+            job.precision_modes = {k: "source" for k in self.installed}
+            return
+        name = job.args["model"]
+        if (type(precision) is not int or name not in self.installed
+                or self.engines.models[name]["kind"] != "chat"
+                or (precision != self.engines.models[name]["bits"]
+                    and (name, precision) not in job.variants)):
+            raise RunError("指定精度需要选择已安装的模型和本地精度副本。")
+        job.precision_modes[name] = str(precision)
+
+    def forecast(self, kind, args, *, precision="auto"):
+        # Never evict, warm, calibrate, or mutate an existing task during a quote.
+        job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
+        with self.condition:
+            self._configure(job)
+            self._client_policy(job, precision)
+            job.deep = self.deep
+            _, footprints, available, pressure = self._read()
+            return self._plan(job, available, pressure, footprints, time.monotonic())
+
     def reserve_restart(self, ticket, store):
         """Close admission only if no work would be interrupted by a relaunch."""
         with self.condition:
@@ -252,10 +286,11 @@ class Controller:
                 self.restart_ticket = None
 
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
-               journal=None):
+               journal=None, client="", prepare=False, precision="auto"):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
+        job.client, job.preparing = client, prepare
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
         if kind=="chat" and sink is not None and args.get("embedding") is True:
@@ -266,15 +301,25 @@ class Controller:
         if (kind == "tts" and job.args["model"] == SYSTEM and job.args["voice"] == "auto"
                 and getattr(self, "voices", None) is not None):
             job.args["voice"] = self.voices.automatic_system_voice(job.args["text"])
-        if kind=="tts" and sink is None and job.args["stream"] and args.get("direct") is True:
+        if kind=="tts" and (sink is None or client) and job.args["stream"] and args.get("direct") is True:
             job.args["direct"] = True
         job.interactive = sink is None and kind in ("chat","tts","asr") and args.get("voiceTurn") is True
+        if client:
+            job.interactive = not job.background
         with self.condition:
             if self.restart_ticket:
                 raise RunError("正在重启更新，请稍后重试。")
             if self.quality and kind == "chat" and job.args["model"] == "auto":
                 self.quality.check_current()
             self._configure(job)
+            if client:
+                self._client_policy(job, precision)
+            if prepare:
+                if not client or kind != "chat" or not self.idle or self.busy or self.queue:
+                    raise RunError("暂不预热，已为当前任务保留资源。")
+                _, _, _, pressure = self._read()
+                if pressure != "normal":
+                    raise RunError("当前内存不足，已跳过预热。")
             if probe_bits is not None:
                 if kind != "chat" or job.args["model"] == "auto" or sink is None:
                     raise RunError("请选择本机已有的对话模型。")
@@ -555,15 +600,17 @@ class Controller:
                 elif job.kept_worker:
                     job.stage = f"为前台任务让行，保留 {job.cursor} 个 token"
                 event_type="handoff" if job.kept_worker else "yield"
-                self.history.append(dict(kind=job.kind, event=event_type, cursor=job.cursor))
+                self.history.append(dict(kind=job.kind, event=event_type, cursor=job.cursor,
+                                         cachedTokens=job.saved_tokens))
                 self.queue.append(job)
-                self._send(job,"stage", label=job.stage, deferred=True, cursor=job.cursor)
+                self._send(job,"stage", label=job.stage, deferred=True, cursor=job.cursor,
+                           cachedTokens=job.saved_tokens, keptWorker=job.kept_worker)
                 self.condition.notify_all()
                 return
             if status=="failed" and job.record and job.cursor and job.kind!="quantize":
                 job.record.retry_later()
             job.discard()
-            if status=="done" and job.kind=="chat" and self.timings and not job.args.get("embedding"):
+            if status=="done" and job.kind=="chat" and self.timings and not job.preparing and not job.args.get("embedding"):
                 self.timings.record(job,result)
             self._send(job, status, **result)
             self.condition.notify_all()
@@ -649,17 +696,23 @@ class Controller:
         if other.kind == "chat" and not other.next_bits and pressure == "normal":
             engine = self.engines.chat
             incoming = task.args["model"]
-            # Restarting a cold prefill can double its latency. Wait until
-            # there is a committed token and the worker can acknowledge it.
-            if (not other.cursor and incoming in ("auto", other.args["model"])
+            # Interrupt only after the worker announces chunk boundaries.
+            # Startup, integrity checks and calibration do not have a checkpoint.
+            if (not other.cursor and not other.prefilling and incoming in ("auto", other.args["model"])
                     and now-other.started < 5):
                 return
             choice = self._plan(task, available, pressure, footprints, now, releasing=other)
             if choice.action in ("reject", "wait"):
                 return
-            keep = bool(self.idle and other.cursor and available is not None and engine.pid
+            keep = bool(self.idle and (other.cursor or other.prefilling) and available is not None and engine.pid
                         and choice.action == "run" and choice.model == other.args["model"] == engine.model
                         and choice.bits == other.bits == getattr(engine, "bits", 0))
+            if keep:
+                committed = sum(max(job.charge, footprints.get(k) or 0)
+                                for k, job in self.busy.items() if job is not other)
+                headroom = min(available - 1024*MIB - self._asr_budget(),
+                               self.cap - committed - choice.amount - self._asr_budget())
+                other.cache_limit = max(0, min(MAX_BYTES, headroom // 2))
         other.interrupted = keep
         other.yield_requested.set()
         other.stage = "正在为语音对话保存进度" if task.interactive else "正在为前台任务保存进度"
@@ -681,6 +734,9 @@ class Controller:
                         availableAfter=available, elapsedMs=round((time.monotonic()-now)*1000))
                 self.condition.notify_all()
         idle = "chat" not in self.busy and (engine.model or engine.pid)
+        if idle and getattr(engine, "saved_key", "") and not any(
+                job.resume_key == engine.saved_key for job in self.queue):
+            engine.drop_checkpoint()
         if idle and (self.paused or self.suspended or not engine.pid or pressure in ("warning", "critical")
                      or now-engine.last >= self.idle):
             if not self.paused:
@@ -766,6 +822,10 @@ class Controller:
                 continue
             self._preempt(task, self.busy.get(task.kind), available, pressure, footprints, now)
             speech = task.checkpoint if task.kind == "tts" and task.resumed else None
+            if task.preparing and (pressure != "normal" or self.busy or len(self.queue) > 1):
+                self.queue.remove(task)
+                self._send(task, "failed", message="当前资源不可用，已跳过预热。")
+                continue
             if task.background and pressure in ("warning","critical"):
                 if speech is not None:
                     speech.may_resume(now, False)
@@ -795,6 +855,12 @@ class Controller:
                     # scheduler still reserves its full cost against the app cap.
                     room += min(voice.charge, footprints.get("tts") or 0)
             decision = self._plan(task, room, pressure, footprints, now)
+            if task.preparing and (pressure != "normal" or decision.action != "run"):
+                # A speculative hint never evicts the active model or waits on pressure.
+                self.queue.remove(task)
+                task.discard()
+                self._send(task, "failed", message="当前资源不可用，已跳过预热。")
+                continue
             if speech is not None:
                 ready = speech.may_resume(now, decision.action == "run")
                 if not ready and decision.action == "run":
@@ -855,6 +921,8 @@ class Controller:
             task.choice = decision.reason
             task.interrupted=False
             task.kept_worker=False
+            task.prefilling=False
+            task.saved_tokens = task.cache_limit = 0
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
             if task.record:

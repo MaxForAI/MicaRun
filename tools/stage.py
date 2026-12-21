@@ -42,12 +42,13 @@ def weights(model):
     return default
 
 
-def notices(dest, site, catalog):
+def notices(dest, site, catalog, *, kit=False):
     shutil.copytree(ROOT / "licenses", dest)
     for name in ["LICENSE", "requirements.lock"]:
         copy(ROOT / name, dest / Path(name).name)
     copy(catalog, dest / "catalog.json")
-    copy(sparkle.SDK / "LICENSE", dest / "Sparkle.txt")
+    if not kit:
+        copy(sparkle.SDK / "LICENSE", dest / "Sparkle.txt")
     entries = []
     for pkg in importlib.metadata.distributions(path=[str(site)]):
         meta = pkg.metadata
@@ -64,11 +65,72 @@ def notices(dest, site, catalog):
         mit.replace("Copyright (c) 2022 OpenAI", "Copyright (c) 2013-2022 Niels Lohmann"))
 
 
+def assemble(resources, registry, *, kit=False, offline=False, with_video=False):
+    """Ship the same verified engine, interpreter and starter model in both products."""
+    engine = resources / "engine"
+    cache = BUILD / "swift-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
+    shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
+    if kit:
+        (engine / "launch.py").unlink()
+    copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
+    copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
+    if not kit:
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
+    run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+        "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "-o", engine/"bin/voice-worker")
+    shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
+    for model in registry.values():
+        video = with_video and model["id"]=="fastmetal-1-3b-qad"
+        if not model["bundled"] and not video and (not offline or model.get("optional")):
+            continue
+        src = weights(model)
+        model["bundled"] = True
+        dst = engine / "models" / model["id"]
+        for f in model["files"]:
+            source, target_file = src / f["name"], dst / f["name"]
+            if source.is_symlink() or not source.is_file():
+                raise ValueError("Missing verified weight " + str(source))
+            target_file.parent.mkdir(exist_ok=True, parents=True)
+            # APFS copy-on-write clones preserve independent file identities.
+            if subprocess.run(["/bin/cp","-c",source,target_file],
+                              stderr=subprocess.DEVNULL).returncode==0:
+                target_file.chmod(0o644)
+            else:
+                copy(source, target_file)
+        if not valid(model, dst):
+            raise ValueError("Re-fetch invalid model " + model["id"])
+    catalog = engine / "catalog.json"
+    catalog.write_text(json.dumps(list(registry.values()), indent=2)+"\n")
+    notices(resources / "ThirdParty", engine / "python/lib/python3.13/site-packages", catalog, kit=kit)
+
+
+def export_kit(registry):
+    """A developer can copy these two resource directories into any native app."""
+    target = ROOT / "dist/MicaRunKit"
+    target.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        kit = Path(temp) / "MicaRunKit"
+        assemble(kit, registry, kit=True)
+        (kit / "version.txt").write_text(VERSION + "\n")
+        if target.is_symlink() or target.exists() and not (target / "engine/embedded.py").is_file():
+            raise ValueError("Unexpected output folder")
+        if target.exists():
+            target.rename(Path(temp) / "previous")
+        kit.rename(target)
+    print(target)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qa", action="store_true", help="Compile the local UI check harness")
     parser.add_argument("--snapshot", action="store_true", help="Keep the live preview intact, write a versioned build")
     variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--kit", action="store_true", help="Export native SDK resources without the console")
     variant.add_argument("--preview",action="store_true",help="Separate local preview, no update feed")
     variant.add_argument("--full",action="store_true",help="Full product with one small LLM")
     variant.add_argument("--offline",action="store_true",help="Preload three local text variants")
@@ -90,6 +152,9 @@ def main():
                     print("Downloading",model["id"],flush=True)
                     fetch_files(model,path,lambda n,t:print(f"\r{n}/{t}",end="",flush=True),threading.Event())
                 print("Verified",model["id"])
+        return
+    if args.kit:
+        export_kit(registry)
         return
     sparkle.prepare()
     target = BUILD / "desktop-check" if args.qa else ROOT / "dist"
@@ -115,12 +180,12 @@ def main():
         executable = app / "Contents/MacOS/MicaRun"
         executable.parent.mkdir(parents=True)
         resources = app / "Contents/Resources"
-        engine = resources / "engine"
         extras = ["-D", "UI_CHECKS", "tools/UICheck.swift", "tools/WorkspaceCheck.swift","tools/InputCheck.swift","tools/LayoutCheck.swift","tools/LocaleCheck.swift","tools/NotesCheck.swift"] if args.qa else ["-O"]
         run("swiftc", "-swift-version", "5", "-module-cache-path", cache, "-target",
             "arm64-apple-macosx14.0", "-F", sparkle.SDK, "-framework", "Sparkle",
             "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
-            *sorted((ROOT / "app").glob("*.swift")), *extras, "-o", executable)
+            *sorted((ROOT / "app").glob("*.swift")),
+            *sorted((ROOT / "SDK/Sources/MicaRunKit").glob("*.swift")), *extras, "-o", executable)
         info = plistlib.loads((ROOT / "app/Info.plist").read_bytes())
         assert info["CFBundleShortVersionString"] == VERSION
         info = product_info(info, "preview" if args.preview else "offline" if args.offline else "full")
@@ -137,39 +202,7 @@ def main():
             shutil.copytree(translations, resources / translations.name)
         ignore = shutil.ignore_patterns("*.pyc", "__pycache__", ".DS_Store")
         shutil.copytree(ROOT / "app/web", resources / "web", ignore=ignore)
-        shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
-        copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
-        copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
-        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
-            "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
-        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
-            "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
-        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
-            "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "-o", engine/"bin/voice-worker")
-        shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
-        for model in registry.values():
-            video = args.with_video and model["id"]=="fastmetal-1-3b-qad"
-            if not model["bundled"] and not video and (not args.offline or model.get("optional")):
-                continue
-            src = weights(model)
-            model["bundled"] = True
-            dst = engine / "models" / model["id"]
-            for f in model["files"]:
-                source, target_file = src / f["name"], dst / f["name"]
-                if source.is_symlink() or not source.is_file():
-                    raise ValueError("Missing verified weight " + str(source))
-                target_file.parent.mkdir(exist_ok=True, parents=True)
-                # APFS copy-on-write clones preserve independent file identities.
-                if subprocess.run(["/bin/cp","-c",source,target_file],
-                                  stderr=subprocess.DEVNULL).returncode==0:
-                    target_file.chmod(0o644)
-                else:
-                    copy(source, target_file)
-            if not valid(model, dst):
-                raise ValueError("Re-fetch invalid model " + model["id"])
-        catalog = engine / "catalog.json"
-        catalog.write_text(json.dumps(list(registry.values()), indent=2)+"\n")
-        notices(resources / "ThirdParty", engine / "python/lib/python3.13/site-packages", catalog)
+        assemble(resources, registry, offline=args.offline, with_video=args.with_video)
         # Keep the development copy intact until the replacement is assembled and verified.
         run("xattr", "-cr", app)
         run("codesign", "--force", "--sign", "-", app)

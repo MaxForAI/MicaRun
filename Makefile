@@ -5,7 +5,27 @@ ifeq ($(FULL),1)
 UI_FLAGS := --full
 UI_VARIANT := full/
 endif
+.PHONY: runtime-kit sdk-test sdk-build kit-ui-test
+runtime-kit:
+	$(PYTHON) -B tools/stage.py --kit
+
+sdk-build:
+	swift build --package-path SDK -c release
+
+sdk-test:
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -D CLT_CHECKS -parse-as-library SDK/Sources/MicaRunKit/*.swift SDK/Tests/MicaRunKitTests/ProtocolTests.swift -o .build/kit-checks
+	.build/kit-checks
+
 .NOTPARALLEL:
+
+kit-ui-test:
+	$(PYTHON) -B tools/stage.py --qa --preview
+	@set -e; out=$$(mktemp -d "$$PWD/.build/kit-ui.XXXXXXXX"); \
+	 echo "Screenshots: $$out"; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_KIT=1 ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
+	 grep -qx PASS "$$out/result.txt"
+
 .PHONY: build deps whisper models runtime app check test smoke api-test recovery ui-test dmg check-image
 .PHONY: routing-test speech-test speech-stream-test speech-latency vox-decoder-test fish-decoder-test playback-test
 .PHONY: elastic-test video-model generation-test offline-five ui-video ui-nine precision-test precision-kernel

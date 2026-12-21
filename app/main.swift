@@ -7,6 +7,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private var web: WKWebView!
     let chrome = WindowChrome()
     private let bridge = Bridge()
+    private let connections = Connections()
     #if UI_CHECKS
     private let updates = AppUpdates(defaults:UserDefaults(suiteName:"app.micarun.uitest.updates")!, fetch:{
         guard ProcessInfo.processInfo.environment["MICARUN_TEST_GITHUB"] == "1" else {
@@ -35,6 +36,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 attributes: [.posixPermissions: 0o700])
         } catch { NSApp.presentError(error); NSApp.terminate(nil); return }
         setupMenu()
+        connections.deliver = { [weak self] in self?.deliver($0) }
         media = Media(cache: cache)
         updates.deliver = { [weak self] in self?.deliver($0) }
         updates.sendToEngine = { [weak self] in self?.bridge.send($0) }
@@ -178,6 +180,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             setupMenu()
             chrome.sidebar.interfaceLanguage = AppLanguage.active
             deliver(AppLanguage.payload)
+        case "observe": connections.refresh()
+        case "disconnect": connections.close()
         case "window": chrome.update(msg)
         case "checkUpdate": updates.check()
         case "setAutomaticUpdates":
@@ -372,6 +376,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
         updates.close()
+        connections.close()
         pressure?.cancel()
         media?.stopPlaying()
         media?.stopRecording(discard: true)

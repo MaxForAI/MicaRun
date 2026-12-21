@@ -5,8 +5,8 @@
 <h1 align="center">MicaRun</h1>
 
 <p align="center">
-  <strong>在 Mac 上离线对话、转写会议、查文档。</strong><br>
-  Local chat, meetings, speech and video on Apple Silicon.
+  <strong>为 Mac 应用提供本地推理、模型调度和内存管理。</strong><br>
+  Local inference for Apple Silicon apps, with an optional desktop console.
 </p>
 
 <p align="center">
@@ -15,7 +15,11 @@
   <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.14.0/MicaRun-0.14.0-full-arm64.dmg.sha256">SHA-256</a> ·
   <a href="docs/api.md">本地 API</a>
 </p>
-<p align="center">Apple Silicon · macOS 14+ · 262.5 MB · Developer ID 签名 · Apple 公证</p>
+<p align="center">公开稳定版 v0.14.0 · Apple Silicon · macOS 14+ · 262.5 MB · Developer ID 签名 · Apple 公证</p>
+
+> **v0.15.0 本地开发版**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
+>
+> 把运行时和一个小模型放进应用资源即可离线对话。不依赖已安装的 MicaRun、Python、常驻 HTTP 服务或管理密钥。流式生成、语音、按需预热、授权观察、打断和空闲释放共用同一调度器。此分支尚未发布，上方下载链接对应 v0.14.0。
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·

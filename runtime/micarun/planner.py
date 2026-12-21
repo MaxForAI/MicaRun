@@ -1,6 +1,7 @@
 """Pure scheduling policy, independent of Metal, HTTP and the GUI."""
 from dataclasses import dataclass, field
 import re
+import secrets
 import threading
 import time
 
@@ -177,6 +178,15 @@ class Task:
     record: object = None
     progress: dict = field(default_factory=dict)
 
+    client: str = ""
+    preparing: bool = False
+    # Opaque per-invocation identity, never the caller's public request ID.
+    resume_key: str = field(default_factory=lambda: secrets.token_hex(16), repr=False)
+    prefilling: bool = False
+    cache_limit: int = 0
+    saved_tokens: int = 0
+    reused_tokens: int = 0
+
     def discard(self):
         if self.checkpoint is not None:
             try:
@@ -205,6 +215,8 @@ class Task:
                 "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent,
                 "canBackground": self.sink is None and not self.interactive and not self.background,
                 "nextBits": self.next_bits,"recoverable":bool(self.record and not self.record.warned)}
+        if self.client:
+            info.update(client=self.client, preparing=self.preparing)
         if self.kind == "tts":
             info.update(lightweight=self.args.get("lightweight",False),
                         audioSeconds=getattr(self.checkpoint,"seconds",0))

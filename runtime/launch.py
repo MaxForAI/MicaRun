@@ -12,23 +12,14 @@ sys.path.insert(0, str(ROOT))
 from micarun import VERSION
 from micarun.api_server import API, DEFAULT_PORT
 from micarun.api_jobs import ApiJobs, Problem
-from micarun.catalog import read_catalog
-from micarun.capabilities import inspect_installed
-from micarun.imported import discover as local_models
-from micarun.controller import Controller
-from micarun.engines import Engines, RunError
-from micarun.machine import Mac
+from micarun.host import config, create, library
+from micarun.engines import RunError
 from micarun.store import Store
-from micarun.precision import PrecisionBank
-from micarun.p14 import descriptor
 from micarun.profile import Profile
 from micarun.notebook import Notebook
 from micarun.quality import Quality
-from micarun.voices import Voices
-from micarun.selection import Timings
 from micarun.recovery import Recovery
-from micarun.routing import SYSTEM_MODELS, DEFAULTS, updated_routes
-from micarun.planner import IDLE, PRESETS
+from micarun.routing import SYSTEM_MODELS, DEFAULTS
 
 lock = threading.Lock()
 
@@ -39,33 +30,6 @@ def emit(item):
             print(json.dumps(item, ensure_ascii=False, allow_nan=False), flush=True)
     except BrokenPipeError:
         pass
-
-
-def config(data, registry):
-    """Recover valid preferences independently, even if an imported model was removed."""
-    path = data / "settings.json"
-    try:
-        if path.is_symlink() or path.stat().st_size > 1024 * 1024:
-            return {}
-        settings = json.loads(path.read_text())
-    except (ValueError, OSError, RecursionError):
-        return {}
-    if not isinstance(settings, dict):
-        return {}
-    cleaned = {k: settings[k] for k in ("adaptive", "deep", "adjustPinned", "followPrecision",
-                                       "conserve", "keepTasks") if type(settings.get(k)) is bool}
-    if type(settings.get("idle")) is int and settings["idle"] in IDLE:
-        cleaned["idle"] = settings["idle"]
-    if isinstance(settings.get("preference"), str) and settings["preference"] in PRESETS:
-        cleaned["preference"] = settings["preference"]
-    routes = {}
-    if isinstance(settings.get("routes"), dict):
-        for slot, name in settings["routes"].items():
-            try:
-                routes = updated_routes(registry, routes, {slot:name})
-            except ValueError:
-                continue
-    return dict(cleaned, routes=routes)
 
 
 def save(data, settings):
@@ -82,22 +46,13 @@ def main():
     parser.add_argument("--temp", type=Path)
     args = parser.parse_args()
     data = args.data.resolve()
-    data.mkdir(mode=0o700, parents=True, exist_ok=True)
-    registry = read_catalog(ROOT / "catalog.json")
-    bank = descriptor()
-    registry[bank["id"]] = bank
-    local_models(data,registry)
-    paths = {i: ((ROOT if row["bundled"] else data) / "models" / i) for i, row in registry.items()}
-    inspect_installed(registry,paths)
-    with tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
-        engines = Engines(ROOT, Path(tmp), registry, paths)
-        engines.bank = PrecisionBank(data, registry)
-        control = Controller(Mac(), engines, emit, settings=config(data, registry))
+    with library(data), tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
+        control, bank = create(ROOT, data, Path(tmp), emit)
+        engines = control.engines
+        registry = engines.models
         control.recovery=Recovery(data,registry,emit,args.temp)
         store = Store(control)
         control.quality = Quality(control, data)
-        control.timings = Timings(data,control.machine,registry)
-        control.voices = Voices(data, ROOT/"bin/voice-worker")
         control.api_jobs=ApiJobs(control,data,emit)
         control.notebook=Notebook(data,engines.temp,emit)
         api = API(control)
@@ -239,4 +194,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RunError as exc:
+        emit({"event": "error", "message": str(exc)})
+        sys.exit(2)

@@ -1,0 +1,214 @@
+import Foundation
+
+/// Owns a headless runtime or a scoped, revocable connection to a local owner.
+/// Call close() on app exit. Closing a guest never shuts down its host.
+@MainActor public final class MicaRuntime {
+    public enum Idle: Int, Sendable { case immediate = 0, short = 30, standard = 120, fiveMinutes = 300, fifteenMinutes = 900 }
+    public enum Preference: String, Sendable { case balanced, quality, speed, compact }
+    public typealias Stream = AsyncThrowingStream<Packet, Error>
+
+    private let transport: Transport
+    private var pending = [String: Stream.Continuation]()
+    private var startup = [UUID: CheckedContinuation<RuntimeInfo, Error>]()
+    private var failure: Error?
+    public private(set) var info: RuntimeInfo?
+    public private(set) var state: RuntimeState?
+    public var onState: ((RuntimeState) -> Void)?
+    public var onDisconnect: ((Error) -> Void)?
+    public var isClosed: Bool { failure != nil }
+
+    public convenience init(engine: URL? = nil, data: URL, client: String, idle: Idle = .short,
+                            preference: Preference = .balanced, capMiB: Int? = nil) throws {
+        guard let root = engine ?? Bundle.main.resourceURL?.appendingPathComponent("engine") else {
+            throw MicaError("找不到应用内的运行组件。")
+        }
+        try self.init(transport: Transport(engine: root, data: data, client: client,
+                                           idle: idle.rawValue, preference: preference.rawValue, capMiB: capMiB))
+    }
+
+    public convenience init(invitation: Invitation) throws {
+        try self.init(transport: Transport(invitation: invitation))
+    }
+
+    private init(transport: Transport) {
+        self.transport = transport
+        // FIFO dispatch preserves the relative order of deltas, audio and completion.
+        transport.read { [weak self] frame in
+            let parsed = frame.flatMap { data -> Result<(Packet, RuntimeInfo?), Error> in
+                Result {
+                    let decoder = JSONDecoder()
+                    let p = try decoder.decode(Packet.self, from: data)
+                    let info = p.event == .ready ? try decoder.decode(RuntimeInfo.self, from: data) : nil
+                    return (p, info)
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isClosed else { return }
+                switch parsed {
+                case .success(let (p, info)): receive(p, handshake: info)
+                case .failure(let error): disconnect(error)
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 40) { [weak self] in
+            if self?.info == nil { self?.disconnect(MicaError("本地运行组件启动超时。")) }
+        }
+    }
+
+    deinit { transport.finish() }
+
+    public func ready() async throws -> RuntimeInfo {
+        if let failure { throw failure }
+        if let info { return info }
+        let key = UUID()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { startup[key] = $0 }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.startup.removeValue(forKey: key)?.resume(throwing: CancellationError())
+            }
+        }
+    }
+
+    public func close() { disconnect(CancellationError(), notify: false) }
+
+    private func disconnect(_ error: Error, notify: Bool = true) {
+        guard failure == nil else { return }
+        failure = error
+        transport.finish()
+        for waiter in startup.values { waiter.resume(throwing: error) }
+        startup.removeAll()
+        for stream in pending.values { stream.finish(throwing: error) }
+        pending.removeAll()
+        if notify { onDisconnect?(error) }
+    }
+
+    private func receive(_ p: Packet, handshake: RuntimeInfo?) {
+        if let hello = handshake {
+            guard info == nil, hello.protocol == 1 else {
+                disconnect(MicaError("运行组件与客户端的协议版本不一致。"))
+                return
+            }
+            info = hello
+            for waiter in startup.values { waiter.resume(returning: hello) }
+            startup.removeAll()
+        }
+        if let current = p.state {
+            state = current
+            onState?(current)
+        }
+        guard let id = p.id else {
+            if p.event == .failed { disconnect(MicaError(p.message ?? "运行组件无法启动。")) }
+            return
+        }
+        guard let sink = pending[id] else { return } // packets from an interrupted turn
+        switch p.event {
+        case .failed:
+            pending.removeValue(forKey: id)
+            sink.finish(throwing: MicaError(p.message ?? "本地推理失败。"))
+        case .cancelled:
+            pending.removeValue(forKey: id)
+            sink.finish(throwing: CancellationError())
+        default:
+            if case .dropped = sink.yield(p) {
+                cancel(id, error: MicaError("应用读取过慢，已停止本轮输出。"))
+            } else if p.event == .done {
+                pending.removeValue(forKey: id)
+                sink.finish()
+            }
+        }
+    }
+
+    private func send(_ object: [String: Any]) throws {
+        if let failure { throw failure }
+        guard JSONSerialization.isValidJSONObject(object) else { throw MicaError("请求参数无效。") }
+        var data = try JSONSerialization.data(withJSONObject: object)
+        data.append(10)
+        guard data.count <= 524288 else { throw MicaError("请求内容过长。") }
+        transport.send(data)
+    }
+
+    private func cancel(_ id: String, error: Error = CancellationError()) {
+        guard let sink = pending.removeValue(forKey: id) else { return }
+        sink.finish(throwing: error)
+        try? send(["id": UUID().uuidString, "op": "cancel", "target": id])
+    }
+
+    /// Start a request. Cancelling the Swift task consuming the stream signals the worker.
+    private func request(_ op: String, _ fields: [String: Any]) async throws -> Stream {
+        _ = try await ready()
+        try Task.checkCancellation()
+        let id = UUID().uuidString
+        var msg = fields
+        msg["id"] = id
+        msg["op"] = op
+        let (stream, sink) = Stream.makeStream(bufferingPolicy: .bufferingOldest(512))
+        sink.onTermination = { [weak self] cause in
+            if case .cancelled = cause {
+                Task { @MainActor in self?.cancel(id) }
+            }
+        }
+        pending[id] = sink
+        do { try send(msg) } catch {
+            pending.removeValue(forKey: id)
+            sink.finish(throwing: error)
+            throw error
+        }
+        return stream
+    }
+
+    private func result(_ op: String, _ fields: [String: Any] = [:]) async throws -> Packet {
+        for try await packet in try await request(op, fields) where packet.event == .done { return packet }
+        try Task.checkCancellation()
+        throw MicaError("没有收到完整结果。")
+    }
+
+    public func chat(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Stream {
+        try await request("chat", ["args": options.arguments(messages), "background": options.background])
+    }
+
+    public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Estimate {
+        guard let plan = try await result("plan", ["kind": "chat", "args": options.arguments(messages)]).plan
+        else { throw MicaError("无法预估本次请求。") }
+        return plan
+    }
+
+    public func warm(model: String = "auto", precision: Precision = .auto) async throws -> Packet {
+        try await result("warm", ["args": ["model": model, "precision": precision.json]])
+    }
+
+    public func transcribe(_ file: URL, language: String = "auto", model: String = "whisper-base",
+                           background: Bool = false) async throws -> Packet {
+        guard file.isFileURL else { throw MicaError("只接受本机音频文件。") }
+        return try await result("asr", ["args": ["model": model, "language": language, "path": file.path],
+                                        "background": background])
+    }
+
+    public func speak(_ text: String, options: SpeechOptions = .init()) async throws -> Stream {
+        let args: [String: Any] = ["model": options.model, "text": text, "voice": options.voice,
+                                   "rate": options.rate, "instructions": options.instructions]
+        return try await request("tts", ["args": args])
+    }
+
+    public func status() async throws -> RuntimeState {
+        guard let value = try await result("status").state else { throw MicaError("无法读取运行状态。") }
+        return value
+    }
+
+    @discardableResult public func releaseIdle() async throws -> RuntimeState {
+        guard let value = try await result("release").state else { throw MicaError("无法读取释放结果。") }
+        return value
+    }
+
+    public func invite(name: String, scopes: [Scope], seconds: Int = 300) async throws -> Invitation {
+        guard let grant = try await result("invite", ["name": name, "scopes": scopes.map(\.rawValue),
+                                                       "ttl": seconds]).invitation
+        else { throw MicaError("无法生成本机连接邀请。") }
+        return grant
+    }
+
+    @discardableResult public func revoke(_ name: String) async throws -> Bool {
+        try await result("revoke", ["name": name]).accepted == true
+    }
+}

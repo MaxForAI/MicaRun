@@ -31,10 +31,12 @@ from micarun.language import final_segment
 from micarun.chat_format import ChatFormat, load_chat_tokenizer
 from micarun.elastic import switch
 from micarun.calibration import configure
+from micarun.handoff import Checkpoint, PrefillInterrupted
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
-instruction = ("", 0, False)
+instruction = ("", 0, False, 0)
+checkpoint = Checkpoint()
 
 
 def read_requests():
@@ -42,7 +44,11 @@ def read_requests():
     try:
         for line in sys.stdin:
             msg = json.loads(line)
-            instruction = (msg["id"], msg["target"], msg.get("handoff") is True)
+            if "drop" in msg:
+                requests.put(msg)
+                continue
+            instruction = (msg["id"], msg["target"], msg.get("handoff") is True,
+                           msg.get("allowance", 0))
             if "messages" in msg:
                 requests.put(msg)
     finally:
@@ -53,6 +59,7 @@ def complete(model, tokenizer, adapter, task, context):
     import mlx.core as mx
     from mlx_lm.generate import generate_step, generation_stream, wired_limit
     from mlx_lm.sample_utils import make_sampler
+    from mlx_lm.models.cache import make_prompt_cache
 
     turn = ChatFormat(tokenizer, task["messages"])
     prompt = turn.prompt
@@ -73,30 +80,46 @@ def complete(model, tokenizer, adapter, task, context):
             _ = detok.last_segment
 
     def target():
-        rid, level, _ = instruction
+        rid, level, _, _ = instruction
         return level if adapter is not None and rid == task["id"] else 0
 
     def asked_to_yield():
-        rid, _, handoff = instruction
+        rid, _, handoff, _ = instruction
         return handoff and rid == task["id"]
 
+    def progress(count, total):
+        checkpoint.expire()
+        if count < total and asked_to_yield():
+            raise PrefillInterrupted
+
     changes = 0
+    reused = 0
+    key = task.get("resumeKey")
     stopped = False
     handed_off = False
+    if key and task.get("interruptible"):
+        emit("prefill")
     with wired_limit(model, [generation_stream]):
         while len(committed) < limit:
             level = target()
             if adapter is not None and adapter.level != level:
+                checkpoint.clear()
                 stats = switch(adapter, level)
                 changes += 1
                 emit("precision", at=len(committed), **stats)
-            # Rebuild KV (and recurrent state) from the exact committed IDs.
-            # Closing the iterator also discards MLX-LM's one-token lookahead.
+            # No cache is shared with the incoming job. Only the interrupted
+            # invocation can take back its own, exactly matching prefix.
+            ids = prompt + committed
+            cache, offset = checkpoint.take(key, ids, level)
+            if cache is None:
+                cache = make_prompt_cache(model)
+            reused += offset
             active_sampler = sampler
             if task.get("grammar") and turn.stop and not turn.header:
                 from micarun.guided import GuidedSampler
                 active_sampler = GuidedSampler(sampler, tokenizer, task["grammar"], turn.stop, committed)
-            stream = generate_step(mx.array(prompt + committed), model,
+            stream = generate_step(mx.array(ids[offset:]), model, prompt_cache=cache,
+                                   prompt_progress_callback=progress,
                                    max_tokens=limit-len(committed), sampler=active_sampler,
                                    prefill_step_size=256)
             try:
@@ -115,20 +138,24 @@ def complete(model, tokenizer, adapter, task, context):
                     if segment:
                         first = first or time.monotonic()
                     emit("piece", token=token, text=segment)
+                    checkpoint.expire()
                     if len(committed) < limit and asked_to_yield():
                         handed_off = True
                         break
                     if len(committed) == limit or (target() != level and changes < 6):
                         break
+            except PrefillInterrupted:
+                handed_off = True
             finally:
                 stream.close()
                 mx.synchronize(generation_stream)
             if stopped or handed_off:
                 break
+            del cache, stream
     if handed_off:
         # No future token may reach the parent after this acknowledgement.
-        # Keep just the model and discard this request's generator and KV.
-        emit("yielded", id=task["id"], cursor=len(committed))
+        saved = checkpoint.save(key, prompt + committed, level, cache, instruction[3])
+        emit("yielded", id=task["id"], cursor=len(committed), cachedTokens=saved)
         return
     if not turn.visible:
         emit("error", message="模型在输出上限内没有生成最终答复。请提高输出上限或简化问题。")
@@ -140,7 +167,7 @@ def complete(model, tokenizer, adapter, task, context):
     emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),
          finish="stop" if stopped else "length", seconds=round(elapsed, 3),
-         precisionLevel=adapter.level if adapter else 0, changes=changes,
+         precisionLevel=adapter.level if adapter else 0, changes=changes, reusedTokens=reused,
          firstMs=round((first-started)*1000) if first else None,
          peakBytes=mx.get_peak_memory(), activeBytes=mx.get_active_memory())
 
@@ -163,10 +190,19 @@ def main():
          initial=adapter.apply(adapter.level) if adapter and adapter.level else None)
     threading.Thread(target=read_requests, daemon=True).start()
     while True:
-        task = requests.get()
+        try:
+            task = requests.get(timeout=1 if checkpoint.owner else None)
+        except queue.Empty:
+            checkpoint.expire()
+            continue
         if task is None:
             return
+        if "drop" in task:
+            if task["drop"] == checkpoint.owner:
+                checkpoint.clear()
+            continue
         if task.get("embedding"):
+            checkpoint.clear()
             from micarun.embeddings import embed
             if adapter is not None and adapter.level:
                 emit("precision",**switch(adapter,0))
@@ -177,6 +213,7 @@ def main():
             if calibration is None or calibration["status"]=="deferred":
                 def tick(n,total):
                     emit("calibrating", index=n, total=total)
+                checkpoint.clear()
                 adapter,calibration = configure(model,tokenizer,folder,request,tick)
                 mx.clear_cache()
             emit("calibration", report=calibration)
