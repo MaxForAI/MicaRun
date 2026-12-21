@@ -169,6 +169,14 @@ import MicaRunKit
                 if cmd == "remove" { try await kit.removeModel(model, approved:true) }
                 else { try await kit.discardPartial(model, approved:true) }
                 print("OK", model)
+            case "batch":
+                guard ["source","auto"].contains(precisionArg), cacheMode != "ssd" else {
+                    throw MicaError("批量模式使用源模型，不写入 SSD。")
+                }
+                let inputs = args.dropFirst().map { [ChatMessage(.user,$0)] }
+                let rows = try await kit.batchChat(inputs, model:model)
+                let encoded = try JSONEncoder().encode(rows)
+                print(String(decoding:encoded,as:UTF8.self))
             case "ask":
                 let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, precision:precision, cache:cache))
                 for try await packet in chat where packet.event == .delta {
@@ -204,6 +212,7 @@ import MicaRunKit
       --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
       --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
       cache | clear-cache --approve | ask TEXT [--cache memory|ssd|off]
+      --model ID batch "TEXT 1" "TEXT 2" ["TEXT 3" "TEXT 4"]
       --model ID precision | ask TEXT [--precision auto|source|saved|BITS]
       --model ID --precision BITS quantize | select-precision | remove-copy --approve
       version | status | ask TEXT | check | measure | benchmark | voices

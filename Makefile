@@ -23,6 +23,14 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
+.PHONY: kit-batch-test vision-retry-test
+kit-batch-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_batch.py --output .build/logs/kit-batch.json
+
+vision-retry-test:
+	$(PYTHON) -B -u tools/vision_fallback.py
+
 .PHONY: kit-boundary-test
 kit-boundary-test:
 	mkdir -p .build/logs

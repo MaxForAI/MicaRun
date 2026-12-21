@@ -17,7 +17,7 @@
 </p>
 <p align="center">v0.16.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-> **[v0.16.0 更新与实测](docs/v0.16.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
+> **当前源码为 v0.17.0 本地预览，尚未发布。** 上方下载链接指向 [v0.16.0 正式版](docs/v0.16.0.md)。[预览版接入说明](docs/runtime-kit.md)包含共享重连、精确分词、可选 SSD 对话缓存、本地量化和批量推理。[Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
 >
 > 应用可自带 MicaRunKit，离线完成首轮对话。多个获授权的本机应用可以共用一个模型进程和一份内存预算。SDK 可推荐模型、复用已下载的权重、续传下载、接收文字与语音流，并恢复明确保存的作业。桌面控制台按需使用。上方提供桌面完整版。[从源码构建](#构建与验证)可导出文字、系统语音和完整语音三种开发包。
 

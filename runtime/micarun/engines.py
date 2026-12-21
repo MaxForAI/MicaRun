@@ -284,6 +284,8 @@ class Chat:
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, cold=cold, **timing)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        if task.batch:
+            request["batch"] = task.batch
         if (task.prefix_config.get("budget") and not task.resumed and not task.maintenance
                 and not task.probing and not task.args.get("embedding") and not task.target):
             stamp = model_key(model, task.bits)
@@ -315,9 +317,9 @@ class Chat:
         while True:
             event = self._read(task, started + 300, streaming=True)
             if event["event"] == "rejected" and event.get("reason") in (
-                    "context_length", "template", "no_visible_output"):
+                    "context_length", "template", "no_visible_output", "batch_layout"):
                 self.last = time.monotonic()
-                self.charge = task.charge
+                self.charge = task.charge - task.batch_reserve
                 raise RequestRejected(event)
             if event["event"] == "maintenanceDone" and task.maintenance:
                 return {}  # keep the user's original idle deadline
@@ -357,7 +359,7 @@ class Chat:
                 if not self.handoff_at or event.get("id")!=task.id or event.get("cursor")!=len(task.prefix):
                     raise RunError("后台生成进度不一致。")
                 self.last = time.monotonic()
-                self.charge = task.charge
+                self.charge = task.charge - task.batch_reserve
                 task.kept_worker = True
                 task.saved_tokens = event.get("cachedTokens", 0)
                 if task.saved_tokens:
@@ -372,6 +374,15 @@ class Chat:
                 task.transitions.append(event)
                 rebuilding = True
                 emit("stage", label="已按内存调整精度，重建上下文", precision=event)
+            elif event["event"] == "batchDone" and task.batch:
+                if [r["index"] for r in event["batchResults"]] != list(range(len(task.batch))):
+                    raise RunError("批量结果数量或顺序异常。")
+                self.last = time.monotonic()
+                self.charge = task.charge-task.batch_reserve
+                self.active_bytes = event["activeBytes"]
+                event.pop("event")
+                return dict(event,model=self.model,bits=self.bits,cold=cold,resumed=task.resumed,
+                            elapsedMs=round((self.last-task.work_started)*1000),**timing)
             elif event["event"] == "done":
                 task.reused_tokens += event.get("reusedTokens", 0)
                 event["reusedTokens"] = task.reused_tokens

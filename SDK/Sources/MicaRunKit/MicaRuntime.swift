@@ -217,6 +217,19 @@ import Foundation
                           firstTextTimeout: options.firstTextTimeout)
     }
 
+    /// Exclusive to the initiating application. Greedy batching can change
+    /// the answer relative to running each item independently. The whole
+    /// batch yields to interactive work. Results retain the input order.
+    public func batchChat(_ inputs: [[ChatMessage]], model: String, maxTokens: Int = 128) async throws -> [BatchReply] {
+        try await require("batchChat")
+        guard (2...4).contains(inputs.count), (1...256).contains(maxTokens), model != "auto"
+        else { throw MicaError("请指定模型并提交 2 至 4 组短对话。",code:.invalidRequest) }
+        let args: [String:Any] = ["inputs":inputs.map { $0.map(\.json) },"model":model,"maxTokens":maxTokens]
+        guard let rows = try await result("batchChat",["args":args]).batchResults,
+              rows.map(\.index) == Array(inputs.indices) else { throw MicaError("批量对话返回不完整。") }
+        return rows
+    }
+
     public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init(),
                          exact: Bool = true) async throws -> Estimate {
         guard let plan = try await result("plan", ["kind": "chat", "args": options.arguments(messages),

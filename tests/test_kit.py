@@ -173,6 +173,17 @@ class ClientTests(unittest.TestCase):
         self.assertFalse(self.c.queue[0].adaptive)
         self.assertEqual(self.c.queue[0].precision_modes[DEFAULT_MODEL],"4")
 
+    def test_batch_owner_only_validates_every_row_before_queue(self):
+        args = dict(model=DEFAULT_MODEL,inputs=[PROMPT["messages"]]*2)
+        self.guest.handle(dict(op="batchChat",id="guest",args=args))
+        self.assertEqual("forbidden",self.other[-1]["code"])
+        for index,bad in enumerate((dict(args,model="auto"),dict(args,maxTokens=257),
+                                    dict(args,inputs=[PROMPT["messages"],[]]),
+                                    dict(args,inputs=args["inputs"]*3),dict(args,cache="ssd"))):
+            self.owner.handle(dict(op="batchChat",id="bad"+str(index),args=bad))
+            self.assertEqual("invalidRequest",self.events[-1]["code"])
+        self.assertFalse(self.c.queue)
+
     def test_preparation_advice_skips_busy_or_constrained_service(self):
         self.c.machine.reading = "warning"
         self.owner.handle(dict(op="prepareChat",id="pressure"))

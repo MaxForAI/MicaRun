@@ -4,7 +4,7 @@
 
 ## 先跑通一轮
 
-在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。这个命令行工具只操作自己专用的资料库。
+在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
 
 ```sh
 ./micactl version
@@ -14,7 +14,7 @@
 ./micactl check
 ```
 
-`status` 在空资料库应显示 `0 workers`。`ask` 首次加载内置的 Gemma 3 270M IT 4 位，流式返回文字。它适合验证设备、问候和短指令，复杂任务建议按设备条件选用其他模型。`check` 验证预热、共享、撤销、释放，以及运行包可用的音频能力。`micactl` 每次启动一个新宿主，热复用需在同一会话中测试。可加 `--data "/绝对路径/专用目录"` 指定资料位置，默认在当前用户的 `Library/Application Support/MicaRunKit CLI`。
+`status` 在空资料库应显示 `0 workers`。`ask` 首次加载内置的 Gemma 3 270M IT 4 位，流式返回文字。它适合验证设备、问候和短指令，复杂任务建议按设备条件选用其他模型。`check` 验证预热、共享、撤销、释放，以及运行包可用的音频能力。单独执行 `ask` 会启动新宿主。需要热复用时先用 `serve` 启动服务，在另一终端用 `--connect` 接入。可加 `--data "/绝对路径/专用目录"` 指定资料位置，默认在当前用户的 `Library/Application Support/MicaRunKit CLI`。
 
 | 运行包 | 可用能力 | 需要另行选择的模型 |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 | MicaRunKit-Speech | 文字包全套能力、macOS 系统语音、Whisper 转写 | 转写权重 |
 | MicaRunKit | 语音包全套能力和神经语音引擎 | 转写及 Fish、VoxCPM2 等语音权重 |
 
-三个包只预装一个小型对话模型。视频、量化副本创建、桌面工作区和 HTTP API 继续由可选桌面产品提供。不同模型有各自的许可和硬件需求。目录可见、已经安装和当前能运行是三个独立状态。
+三个包只预装一个小型对话模型。每个包都能在授权后创建兼容的本地量化副本，并可显式开启对应组件的本机 HTTP 接口。视频、桌面工作区和 HTTP 持久作业随桌面产品提供。不同模型有各自的许可和硬件需求。目录可见、已经安装和当前能运行是三个独立状态。
 
 ## 接入自己的应用
 
@@ -77,10 +77,13 @@ func ask() async throws {
 先调用 `precisionInfo(for:)`。它从已安装权重的检查结果返回源位数、可生成位数、空间估算、已有副本以及需手动选择的副本。缺少兼容格式时 `targets` 为空。它不会凭模型名称承诺支持。以下示例假定已安装相应模型，并已征得用户对本机空间消耗和质量变化的确认。
 
 ```swift
-let info = try await runtime.precisionInfo(for: model)
-if info.targets.contains(4), !info.copies.contains(4), approvedByUser {
-    for try await packet in try await runtime.quantize(model, bits: 4, approved: true) {
-        if let percent = packet.percent { print(percent) }
+@MainActor
+func makeCopy(_ runtime: MicaRuntime, model: String, approvedByUser: Bool) async throws {
+    let info = try await runtime.precisionInfo(for: model)
+    if info.targets.contains(4), !info.copies.contains(4), approvedByUser {
+        for try await packet in try await runtime.quantize(model, bits: 4, approved: true) {
+            if let percent = packet.percent { print(percent) }
+        }
     }
 }
 ```
@@ -158,11 +161,20 @@ func share(engine: URL, data: URL) async throws {
 启动终端可输入 `status`、`release` 或 `stop`。正常停止会关闭接口并删除凭据文件。异常断电后可能留有失效文件，程序不会覆盖它。桌面端开启本机 API 后也可使用 `micactl --api-port 11439 ask '你好'`，把当前密钥放入该进程的 `MICARUN_API_KEY` 环境变量，端口按实际值填写。连接失败直接报错，不会另开一份权重。
 
 ```swift
-let endpoint = try await runtime.startLocalAPI()  // port 0 让系统分配端口
-let peer = try await endpoint.connect(client: "editor", scopes: [.chat])
-let snapshot = try await peer.status()
-peer.close()
-try await runtime.stopLocalAPI()
+@MainActor
+func shareLocalAPI(_ runtime: MicaRuntime) async throws {
+    let endpoint = try await runtime.startLocalAPI()
+    do {
+        let peer = try await endpoint.connect(client: "editor", scopes: [.chat])
+        defer { peer.close() }
+        let snapshot = try await peer.status()
+        print(snapshot.workers)
+    } catch {
+        try? await runtime.stopLocalAPI()
+        throw error
+    }
+    try await runtime.stopLocalAPI()
+}
 ```
 
 通过受信通道传递凭据。HTTP 继续使用 Bearer 验证和 `/v1/chat/completions`。通过 `GET /v1/runtime` 读取汇总状态和预算，通过 `GET /v1/openapi.json` 查看此组件实际提供的路径。`POST /v1/runtime/invitations` 仅签发短期、单次、本机推理邀请，权限仅限组件支持的 chat、asr 或 tts，最长 300 秒。通过此入口连接的应用无法取得管理权、其他应用名称、作业或私有文件。启动方可以调用 `rotateLocalKey()`，换钥、关闭接口和启动方退出会撤销由该接口发出的邀请及连接。普通 SDK 直连邀请保持原生命周期。仅启动方可以释放闲置模型。SDK 的 HTTP 接口只提供对应组件的实时推理，桌面端另外提供视频和持久 HTTP 作业。
@@ -195,6 +207,23 @@ func saveWork(_ host: MicaRuntime, approved: Bool) async throws -> String {
 `Conversation.start` 按句分发文字和音频。`ChatOptions(firstTextTimeout:)`、`SpeechOptions(firstAudioTimeout:)` 和 `totalTimeout` 单位均为秒。前两者从各自提交时计时，包含排队与加载。整轮限时也覆盖可选转写、等待首句和音频合成。`speechUnavailable` 允许文本继续。应用按轮次 UUID 隔离回调，打断时先清空自己的播放队列，再调用 `interrupt()`。只需静音时调用 `silence()` 保留文本。`segment` 表示合成完成，设备是否播完由应用确认。SDK 不访问麦克风或扬声器。
 
 命名的标准系统声音在首包前卡住时，若首音限时至少 3 秒，运行时可在 1.6 秒后退出辅助进程并用同名声音重试文件合成。不会延长设置的等待上限，也不会在已交付部分音频后重播。正常切换前后台文本时，预算充足就复用系统语音辅助进程。保留它会改变可执行性、模型或精度时，先回收再评估。系统压力和空闲策略仍有效。
+
+## 批量短对话
+
+v0.17 的启动应用可主动将 2 至 4 个独立问题交给同一模型，一次收取按原顺序返回的数组。适合离线摘要和分类。使用已安装的源精度、贪心解码和独立上下文，不复用对话缓存。批量计算的浮点运算顺序不同，即使温度为 0，输出也可能与逐条运行不同。普通对话始终单独运行，不会自动拼合多位用户的输入。
+
+```swift
+@MainActor
+func answerTogether(_ runtime: MicaRuntime) async throws {
+    let rows = try await runtime.batchChat([
+        [ChatMessage(.user, "用一个词概括清晨的天气。")],
+        [ChatMessage(.user, "Name one spring flower.")]
+    ], model: "gemma3-270m-dwq", maxTokens: 32)
+    for row in rows { print(row.index, row.text) }
+}
+```
+
+命令行可以用 `./micactl --model gemma3-270m-dwq batch "早安" "Good morning"`。每组最多输出 256 个 token，输入与输出合计最多 1024 个 token，实际还受模型上限约束。任一组超限则整批拒绝。不支持的 KV 布局请改用单条对话。批量请求按背景优先级计入内存预算，允许前台插队，恢复时重算整批并只返回一次。取消、断开或退出不会留下可恢复的批量作业。
 
 ## 提前准备
 

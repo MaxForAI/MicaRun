@@ -270,6 +270,15 @@ def main():
             if task["drop"] == checkpoint.owner:
                 checkpoint.clear()
             continue
+        if task.get("batch"):
+            from micarun.batching import generate
+            if adapter is not None and adapter.level:
+                emit("rejected", reason="batch_layout", message="请先释放正在动态降档的模型。")
+                continue
+            prefix_bank.saved = None
+            generate(model,tokenizer,task,int(sys.argv[2]),emit,
+                     lambda: instruction[2] and instruction[0]==task["id"])
+            continue
         if task.get("embedding"):
             checkpoint.clear()
             from micarun.embeddings import embed

@@ -35,7 +35,7 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
                     "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
-                    "diskReadMs", "diskWriteMs", "diskSaved", "percent", "diagnostics"))
+                    "diskReadMs", "diskWriteMs", "diskSaved", "percent", "diagnostics", "batchResults"))
 
 
 def check_id(value):
@@ -129,6 +129,7 @@ class Session:
             features.append("prefixCache")
             if "manage" in self.scopes:
                 features.append("prepareChat")
+                features.append("batchChat")
             if "manage" in self.scopes and getattr(self.control, "prefix_disk", None):
                 features.append("ssdCache")
         if "asr" in self.scopes:
@@ -328,7 +329,7 @@ class Session:
             self.send(dict(event="done", id=key, **self.hub.manage(op, msg)))
             return
         preparing = op in ("warm", "prepareChat", "prepareSpeech")
-        kind = ("tts" if op == "prepareSpeech" else "chat" if preparing
+        kind = ("tts" if op == "prepareSpeech" else "chat" if preparing or op == "batchChat"
                 else msg.get("kind") if op == "plan" else op)
         if op != "quantize" and (kind not in PARAMS or kind not in self.scopes):
             raise RequestError("forbidden", "不支持此操作或未授予权限。")
@@ -337,6 +338,14 @@ class Session:
             raise RunError("任务参数错误。")
         args = conversion if op == "quantize" else {k: raw[k] for k in PARAMS[kind] if k in raw}
         precision = raw.get("precision", "auto")
+        batch = None
+        if op == "batchChat":
+            if "manage" not in self.scopes:
+                raise RequestError("forbidden","仅启动应用可以提交批量对话。")
+            from .batching import prepare
+            args, inputs, reserve = prepare(c,raw)
+            batch = (inputs,reserve)
+            precision = "source"
         cache = None
         if op == "chat":
             mode = raw.get("cache", "memory")
@@ -413,7 +422,7 @@ class Session:
             if op in ("prepareChat","prepareSpeech") and event["event"] == "done":
                 data.update(result="prepared", accepted=True)
             if event["event"] == "failed":
-                data["code"] = {"context_length":"contextLength", "template":"invalidRequest",
+                data["code"] = {"context_length":"contextLength", "template":"invalidRequest","batch_layout":"unsupported",
                                 "admission":"unavailable", "queue_timeout":"timeout",
                                 "integrity":"integrity", "budget_exhausted":"unavailable"}.get(
                                     event.get("reason"), "busy" if preparing else "runtime")
@@ -422,9 +431,9 @@ class Session:
             self.send(dict(data, id=key))
 
         try:
-            c.submit(internal, kind, args, background=preparing or msg.get("background") is True,
+            c.submit(internal, kind, args, background=preparing or batch is not None or msg.get("background") is True,
                      sink=sink, client=self.label, prepare=preparing, precision=precision,
-                     prefix_cache=cache)
+                     prefix_cache=cache, batch=batch)
             if op == "prepareChat":
                 c.last_hint = time.monotonic()
             elif op == "prepareSpeech":

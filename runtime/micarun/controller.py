@@ -369,11 +369,15 @@ class Controller:
                 self.restart_ticket = None
 
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
-               journal=None, client="", prepare=False, precision="auto", prefix_cache=None):
+               journal=None, client="", prepare=False, precision="auto", prefix_cache=None, batch=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         job.client, job.preparing = client, prepare
+        if batch is not None:
+            if kind != "chat" or not client or sink is None or prepare or precision != "source" or persist:
+                raise RunError("当前调用不能批量推理。")
+            job.batch, job.batch_reserve = batch
         if kind == "chat" and not prepare and not restore and not journal:
             if sink is None:
                 prefix_cache = ("desktop", "ssd" if self.ssd_cache else "memory")
@@ -464,7 +468,7 @@ class Controller:
             for job in self.busy.values():
                 if job.id == task_id:
                     job.stage = "正在停止"
-                    if (job.kind == "chat" and job.client and self.idle and not job.background
+                    if (job.kind == "chat" and job.client and self.idle and (not job.background or job.batch)
                             and (job.cursor or job.prefilling) and not job.preparing
                             and not job.yield_requested.is_set() and not job.cancel.is_set()
                             and not self.suspended and not self.paused and not self.stopping):
@@ -735,7 +739,8 @@ class Controller:
             if status=="failed" and job.record and job.cursor and job.kind!="quantize":
                 job.record.retry_later()
             job.discard()
-            if status=="done" and job.kind=="chat" and self.timings and not job.preparing and not job.args.get("embedding"):
+            if (status=="done" and job.kind=="chat" and self.timings and not job.preparing
+                    and not job.batch and not job.args.get("embedding")):
                 self.timings.record(job,result)
             self._send(job, status, **result)
             self.condition.notify_all()
@@ -841,7 +846,7 @@ class Controller:
             keep = bool(self.idle and (other.cursor or other.prefilling) and available is not None and engine.pid
                         and choice.action == "run" and choice.model == other.args["model"] == engine.model
                         and choice.bits == other.bits == getattr(engine, "bits", 0))
-            if keep:
+            if keep and not other.batch:
                 committed = sum(max(job.charge, footprints.get(k) or 0)
                                 for k, job in self.busy.items() if job is not other)
                 committed += self._idle_speech_bytes(footprints)

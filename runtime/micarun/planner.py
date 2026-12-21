@@ -180,6 +180,8 @@ class Task:
     record: object = None
     progress: dict = field(default_factory=dict)
     metrics: dict = field(default_factory=dict, repr=False)
+    batch: list = field(default_factory=list, repr=False)
+    batch_reserve: int = 0
 
     client: str = ""
     preparing: bool = False
@@ -315,6 +317,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         return Decision("wait", "通道正忙")
     if pressure == "critical":
         return Decision("wait", "内存压力过高")
+    if job.batch and (pressure != "normal" or available is None):
+        return Decision("wait","等待系统内存恢复")
     resident = {k: max(footprints.get(k, 0), j.charge) for k, j in busy.items()}
     if warm and "chat" not in busy:
         resident["chat"] = max(footprints.get("chat", 0), warm_charge or chat_charge(models, warm, warm_level))
@@ -451,6 +455,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
                 yield bits,0,chat_charge(models,key,0),reuse
             for tier in range(level,last+1):
                 cost=chat_charge(models,key,tier) if native else variant_cost(job,row,bits)
+                cost += job.batch_reserve
+                if job.batch and reuse and warm_level:
+                    reuse = False
                 yield bits,tier,cost,reuse
     options=[]
     for model in choices:

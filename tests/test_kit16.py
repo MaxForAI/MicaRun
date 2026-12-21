@@ -106,6 +106,21 @@ class KitService(unittest.TestCase):
         self.assertIsNone(lib.evaluation)
         self.assertNotIn("assessment",self.events[-1])
 
+    def test_batch_charges_each_sequence_and_rejects_unmeasured_layout(self):
+        config = self.engine.paths[DEFAULT_MODEL]/"config.json"
+        config.parent.mkdir(parents=True,exist_ok=True)
+        args = dict(model=DEFAULT_MODEL,inputs=[PROMPT["messages"]]*4)
+        config.write_text('{"linear_num_key_heads":8}')
+        self.assertEqual(self.owner_call("batchChat",**{"args":args})["code"],"unsupported")
+        config.write_text('{"num_key_value_heads":4,"num_hidden_layers":16,"head_dim":128}')
+        with self.c.condition:
+            self.owner.handle(dict(op="batchChat",id="accepted",args=args))
+            job = self.c.queue[-1]
+            self.assertEqual(job.batch_reserve,4*192*MIB)
+            self.assertTrue(job.background)
+            self.assertFalse(job.adaptive or job.prefix_config)
+            self.assertEqual("source",job.precision_modes[DEFAULT_MODEL])
+
     def test_late_library_replies_never_reach_a_rejoining_client(self):
         lib = self.hub.library
         with self.c.condition:

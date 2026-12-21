@@ -147,7 +147,13 @@ public struct RuntimeDiagnostics: Codable, Sendable {
     public let retryReason: String?
 }
 
+public struct BatchReply: Codable, Sendable {
+    public let index, tokens, promptTokens: Int
+    public let text, finish: String
+}
+
 public struct Packet: Decodable, Sendable {
+    public let batchResults: [BatchReply]?
     public enum Kind: String, Decodable, Sendable {
         case queued, started, stage, delta, audio, done, failed, cancelled, ready, state
     }
