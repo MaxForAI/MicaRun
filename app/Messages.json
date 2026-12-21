@@ -1,7 +1,8 @@
 {
   "SSD 对话缓存": ["SSD chat cache","SSD 会話キャッシュ","SSD 대화 캐시"],
   "卸载模型后可复用长对话的开头。缓存可能包含敏感信息，未单独加密。上限 512 MiB，24 小时后失效。关闭后不再写入新对话。": ["Reuse the start of a long chat after unloading. Cache files can contain sensitive data and have no separate encryption. Up to 512 MiB, expires after 24 hours. Turn off to stop caching new chats.","モデル解放後も長い会話の冒頭を再利用できます。機密情報を含む可能性があり、個別の暗号化は行いません。上限 512 MiB、有効期間 24 時間。オフにすると新しい会話は保存されません。","모델을 해제한 뒤에도 긴 대화의 앞부분을 재사용합니다. 민감한 정보가 포함될 수 있으며 별도로 암호화되지 않습니다. 최대 512 MiB, 24시간 후 만료됩니다. 끄면 새 대화를 캐시하지 않습니다."],
-  "退出后清除对话原文和临时媒体。开启的 SSD 缓存、未完成的任务和已保存的作业可单独清理。": ["Chat text and temporary media are cleared on quit. You can separately clear SSD cache, unfinished tasks and saved jobs.","終了時に会話の原文と一時メディアを消去します。SSD キャッシュ、未完了のタスク、保存済みのジョブは個別に消去できます。","종료하면 대화 원문과 임시 미디어가 삭제됩니다. SSD 캐시, 미완료 작업과 저장한 작업은 따로 지울 수 있습니다."],
+  "退出应用时": ["When you quit","アプリ終了時","앱 종료 시"],
+  "清除普通对话和临时媒体。SSD 缓存、保留的未完成任务和已保存的作业可单独清理。": ["Regular chats and temporary media are cleared. You can separately clear the SSD cache, retained tasks and saved jobs.","通常の会話と一時メディアを消去します。SSD キャッシュ、保留中のタスク、保存済みのジョブは個別に消去できます。","일반 대화와 임시 미디어를 삭제합니다. SSD 캐시, 보관 중인 미완료 작업과 저장한 작업은 따로 지울 수 있습니다."],
   "仅在本机处理 · 已启用 SSD 对话缓存": ["Local only · SSD chat cache on","ローカル処理のみ · SSD 会話キャッシュ有効","기기 내 처리 · SSD 대화 캐시 켜짐"],
   "本机缓存": ["Local cache","ローカルキャッシュ","로컬 캐시"],
   "清空缓存": ["Clear cache","キャッシュを消去","캐시 비우기"],

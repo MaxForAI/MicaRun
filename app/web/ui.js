@@ -502,13 +502,14 @@ function settingsView(){
     field(L("默认推理精度"),L("单独设置优先。Auto 可按内存调整精度。优先省内存时可能使用 3 位副本，回答质量会下降。"),opt("adaptive",state.adaptive===false?"off":state.deep?"deep":"on",[["on",L("Auto · 均衡")],["deep",L("Auto · 优先省内存")],["off",L("原始精度")]]))+
     field(L("单独设置精度"),L("在模型库中选择固定精度，或为 Auto 生成轻量副本。"),button("openModels",L("模型库"),"models"))+
     field(L("内存预算"),state.asrReserve?(L("为前台语音识别预留")+" ")+mb(state.asrReserve)+L("，随转写模型调整。"):L("按当前任务和系统可用内存分配。"),'<b>'+memorySize(state.cap)+'</b>')+
-    ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
+    ("</div><h3 class=\"sectionTitle\">"+L("数据与隐私")+"</h3><div class=\"box controls\">")+
     field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
       '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
     field(L("SSD 对话缓存"),L("卸载模型后可复用长对话的开头。缓存可能包含敏感信息，未单独加密。上限 512 MiB，24 小时后失效。关闭后不再写入新对话。"),
       '<input aria-label="'+esc(L("SSD 对话缓存"))+'" id="ssdCache" type="checkbox" '+(state.ssdCache?"checked":"")+'>')+
     field(L("本机缓存"),'<span id="cacheUsage">—</span>',button("clearCache",L("清空缓存")))+
-    field(L("数据与隐私"),L("退出后清除对话原文和临时媒体。开启的 SSD 缓存、未完成的任务和已保存的作业可单独清理。"),"")+
+    field(L("退出应用时"),L("清除普通对话和临时媒体。SSD 缓存、保留的未完成任务和已保存的作业可单独清理。"),"")+
+    ("</div><h3 class=\"sectionTitle\">"+L("关于")+"</h3><div class=\"box controls\">")+
     field("MicaRun "+esc(version),(software.edition==="preview"?L("本地预览版"):models.filter(m=>!m.localOnly&&!m.optional).every(m=>m.bundled)?L("多模型离线版"):L("轻量版"))+" · Apple Silicon · Apache 2.0",button("licenses",L("第三方声明"),"folder"))+'</div>');
   $("keepTasks").onchange=e=>post("settings",{keepTasks:e.target.checked});
   $("ssdCache").onchange=e=>post("settings",{ssdCache:e.target.checked});

@@ -22,7 +22,12 @@ sdk-test:
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -D CLT_CHECKS -parse-as-library SDK/Sources/MicaRunKit/*.swift SDK/Tests/MicaRunKitTests/ProtocolTests.swift -o .build/kit-checks
 	.build/kit-checks
 
-.PHONY: kit-shared-test
+.PHONY: kit-shared-test kit-race-test
+kit-race-test:
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitSharedRace.swift -o .build/kit-shared-race
+	.build/kit-shared-race "$$PWD/dist/MicaRunKit-Text/engine"
+
 .PHONY: kit-batch-test vision-retry-test
 kit-batch-test: sdk-build
 	mkdir -p .build/logs

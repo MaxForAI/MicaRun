@@ -33,6 +33,7 @@ def verify(old, packages, source, root):
     assert list(unrelated.iterdir()) == [sentinel]
     with launch(old, data) as (_, _, hello):
         assert hello["version"].startswith(("0.15.","0.16."))
+        reference_profile = "legacy" if hello["version"].startswith("0.15.") else "full"
     (data/"models").mkdir(exist_ok=True)
     for model in (CHAT, AUDIO):
         src = source/model
@@ -43,7 +44,7 @@ def verify(old, packages, source, root):
     initial = snapshot(data)
     rows = []
     reference = None
-    for name, engine in (("legacy", old), ("full", current),
+    for name, engine in ((reference_profile, old), ("full", current),
                          ("text", packages/"MicaRunKit-Text/engine"),
                          ("speech", packages/"MicaRunKit-Speech/engine"),
                          ("full", current)):

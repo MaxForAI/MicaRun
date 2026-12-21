@@ -15,6 +15,12 @@ from .kit_library import ModelLibrary
 from .session import Session, check_id, lines
 
 
+def lease_seconds(grant):
+    # Sleep must not extend an invitation. Conversely, moving the Mac's
+    # wall clock back cannot give an already running connection extra time.
+    return min(grant["expires"]-time.monotonic(), grant.get("expiresWall",float("inf"))-time.time())
+
+
 class Writer:
     """A slow client cannot block the admission lock or fill RAM indefinitely."""
     def __init__(self, stream, lost):
@@ -107,7 +113,7 @@ class Hub:
             self.library.update(snap)
         if snap.get("event") == "state":
             for name, grant in list(self.claims.items()):
-                if time.monotonic() >= grant["expires"]:
+                if lease_seconds(grant) <= 0:
                     self.revoke(name)
                 elif grant.get("session"):
                     grant["session"].update(snap)
@@ -126,7 +132,8 @@ class Hub:
         if self.listener is None:
             self._start()
         key = secrets.token_urlsafe(32)
-        grant = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl, issuer=issuer)
+        grant = dict(key=key, scopes=set(scopes), expires=time.monotonic()+ttl,
+                     expiresWall=time.time()+ttl, issuer=issuer)
         # Expiry must not depend on telemetry ticks, traffic or a client polling.
         self.claims[name] = grant
         timer = threading.Timer(ttl, self._expire, args=(name, grant))
@@ -205,7 +212,7 @@ class Hub:
 
     def _computing(self):
         return any(g.get("session") and not g["session"].closed and g["scopes"] - {"observe"}
-                   and g["expires"] > time.monotonic() for g in self.claims.values())
+                   and lease_seconds(g) > 0 for g in self.claims.values())
 
     def detach(self):
         """End only the initiating lease in explicit shared mode.
@@ -217,14 +224,13 @@ class Hub:
             if not self.shared:
                 return
             while True:
-                now = time.monotonic()
                 for name, grant in list(self.claims.items()):
-                    if grant["expires"] <= now:
+                    if lease_seconds(grant) <= 0:
                         self.revoke(name)
                 if self.owner.closed and not self._computing():
                     return
-                deadline = min((g["expires"] for g in self.claims.values()), default=None)
-                self.control.condition.wait(timeout=max(0, deadline - time.monotonic()) if deadline else None)
+                left = min((lease_seconds(g) for g in self.claims.values()), default=None)
+                self.control.condition.wait(timeout=max(0,left) if left is not None else None)
 
     def close(self):
         with self.control.condition:
@@ -292,7 +298,7 @@ class Hub:
                         scopes = self.public | {"manage"} if self.join.key else self.public - {"jobs"}
                         grant = None
                     elif (self.owner.closed or not grant or not grant.get("key") or not isinstance(token, str) or
-                            time.monotonic() >= grant["expires"] or
+                            lease_seconds(grant) <= 0 or
                             not secrets.compare_digest(grant["key"], token)):
                         return
                     else:
@@ -309,7 +315,7 @@ class Hub:
                     session.ready(rejoined=grant is None)
                 for msg in stream:
                     with self.control.condition:
-                        if (grant and time.monotonic() >= grant["expires"]) or not session.handle(msg):
+                        if (grant and lease_seconds(grant) <= 0) or not session.handle(msg):
                             break
         except (StopIteration, OSError, TypeError, ValueError, RunError):
             pass

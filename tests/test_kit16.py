@@ -16,7 +16,7 @@ from micarun.planner import Task
 from micarun.kit_audio import Upload, MAX_PCM, CHUNK
 from micarun.kit_config import RequestError, manifest, load
 from micarun.machine import MIB
-from micarun.peers import Hub
+from micarun.peers import Hub, lease_seconds
 from micarun.session import Session
 
 
@@ -132,6 +132,13 @@ class KitService(unittest.TestCase):
             lib.update(dict(event="store",name=DEFAULT_MODEL,result="cancelled",message="old transfer"))
             self.assertEqual(self.replies,[])
             self.assertFalse(lib.retired)
+
+    def test_sleep_and_wall_clock_rollback_never_extend_an_invitation(self):
+        grant = dict(expires=150,expiresWall=1050)
+        for mono,wall,remaining in ((115,1015,35),(116,1250,-200),(165,940,-15)):
+            with patch("micarun.peers.time.monotonic",return_value=mono), patch(
+                    "micarun.peers.time.time",return_value=wall):
+                self.assertEqual(remaining,lease_seconds(grant))
 
     def test_expired_lease_callback_cannot_remove_a_new_invitation(self):
         new = dict(key="new", scopes={"chat"}, expires=1e12)
