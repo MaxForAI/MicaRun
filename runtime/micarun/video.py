@@ -45,6 +45,8 @@ def run_video(engines, task, emit, work):
                     raise RunError("视频时间信息无效。")
                 emit(kind, **event)
                 emit("stage", label="本地画面识别")
+            elif kind == "analysisRetry" and event.get("index") == task.cursor and task.cursor < total:
+                emit("stage", label="本地画面识别", retryReason="visionUnavailable")
             elif kind == "frame":
                 if event["index"] != task.cursor or event["total"] != total or task.cursor >= total:
                     raise RunError("视频进度不连续，任务已停止。")

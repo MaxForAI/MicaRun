@@ -35,12 +35,12 @@ private func preview(_ image: CGImage) throws -> String {
     return data.base64EncodedString()
 }
 
-private func configure(_ request: VNRequest) {
+private func configure(_ request: VNRequest, preferCPU: Bool) {
     request.preferBackgroundProcessing = true
     if let available = try? request.supportedComputeStageDevices[.main] {
         // Keep Metal available for the text engine whenever Vision allows.
         for device in available {
-            if case .neuralEngine = device {
+            if case .neuralEngine = device, !preferCPU {
                 request.setComputeDevice(device, for:.main)
                 return
             }
@@ -54,10 +54,12 @@ private func configure(_ request: VNRequest) {
     }
 }
 
+private enum AnalysisError: Error { case unavailable }
+
 private final class Analyzer {
     private let ocr = VNRecognizeTextRequest()
     private let classifier = VNClassifyImageRequest()
-    init(model: String) throws {
+    init(model: String, preferCPU: Bool = false) throws {
         let revision = model == "apple-vision-v2" ? VNRecognizeTextRequestRevision2 : VNRecognizeTextRequestRevision3
         guard VNRecognizeTextRequest.supportedRevisions.contains(revision) else {
             throw Failure("这台 Mac 不支持所选的文字识别版本。")
@@ -67,15 +69,15 @@ private final class Analyzer {
         ocr.recognitionLanguages = ["zh-Hans", "en-US"]
         ocr.usesLanguageCorrection = true
         ocr.minimumTextHeight = 0.018
-        configure(ocr)
-        configure(classifier)
+        configure(ocr, preferCPU: preferCPU)
+        configure(classifier, preferCPU: preferCPU)
     }
 
     func analyze(_ image:CGImage, index:Int, time:Double, total:Int) throws {
         try autoreleasepool {
             let handler = VNImageRequestHandler(cgImage:image, orientation:.up, options:[:])
             do { try handler.perform([ocr,classifier]) }
-            catch { throw Failure("系统画面分析不可用，请检查 macOS 对图像分类与文字识别的支持。") }
+            catch { throw AnalysisError.unavailable }
             let lines = (ocr.results ?? []).prefix(40).compactMap {
                 $0.topCandidates(1).first?.string
             }.joined(separator:"\n")
@@ -134,13 +136,35 @@ private func process() async throws {
     generator.maximumSize = CGSize(width:1280,height:960)
     generator.requestedTimeToleranceBefore = CMTime(seconds:0.1, preferredTimescale:600)
     generator.requestedTimeToleranceAfter = CMTime(seconds:0.15, preferredTimescale:600)
-    let analyzer = try Analyzer(model:args[6])
+    var analyzer = try Analyzer(model:args[6])
+    var usedRetry = false
     for index in start..<total {
         let at = CMTime(seconds:Double(index)*interval, preferredTimescale:600)
         let result = try await generator.image(at:at)
         let timestamp = result.actualTime.seconds
         guard timestamp.isFinite else { throw Failure("视频时间信息缺失。") }
-        try analyzer.analyze(result.image, index:index, time:max(0,timestamp), total:total)
+        // Retry only a failed Vision request, before emitting the frame.
+        // Never repeat a delivered frame or mask an encoder/pipe failure.
+        while true {
+            do {
+                #if VISION_CHECKS
+                let fault = ProcessInfo.processInfo.environment["MICARUN_TEST_VISION_FAULT"]
+                if index == start && (fault == "always" || (fault == "once" && !usedRetry)) {
+                    throw AnalysisError.unavailable
+                }
+                #endif
+                try analyzer.analyze(result.image, index:index, time:max(0,timestamp), total:total)
+                break
+            } catch AnalysisError.unavailable {
+                guard !usedRetry else {
+                    throw Failure("系统画面分析不可用，请检查 macOS 对图像分类与文字识别的支持。")
+                }
+                usedRetry = true
+                try emit(["event":"analysisRetry","index":index])
+                try await Task.sleep(nanoseconds:180_000_000)
+                analyzer = try Analyzer(model:args[6], preferCPU:true)
+            }
+        }
     }
     var status = hasAudio ? "skipped" : "silent"
     if hasAudio && args[4] != "-" {

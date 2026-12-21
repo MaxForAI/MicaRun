@@ -28,7 +28,7 @@ def observe(task, event, data):
             metrics.setdefault("cold", source["cold"])
         elif type(source.get("warm")) is bool:
             metrics.setdefault("cold", not source["warm"])
-        if source.get("retryReason") in ("firstPacketTimeout", "workerUnavailable"):
+        if source.get("retryReason") in ("firstPacketTimeout", "workerUnavailable", "visionUnavailable"):
             metrics["retryReason"] = source["retryReason"]
             metrics["retries"] = metrics.get("retries", 0)+1
     if event in ("done", "failed", "cancelled"):
