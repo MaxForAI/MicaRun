@@ -19,7 +19,7 @@ INVITE = RUNTIME+"/invitations"
 CHAT = "/v1/chat/completions"
 
 
-def http(endpoint, route, body=None, *, expected=200):
+def http(endpoint, route, body=None, *, expected=200, timing=False):
     client = HTTPConnection("127.0.0.1", endpoint["port"], timeout=40)
     try:
         content = json.dumps(body).encode() if body is not None else None
@@ -28,6 +28,10 @@ def http(endpoint, route, body=None, *, expected=200):
         r = client.getresponse()
         data = r.read()
         assert r.status == expected and r.getheader("Cache-Control") == "no-store", (route, r.status)
+        if timing:
+            info = json.loads(r.getheader("X-MicaRun-Timing"))
+            assert info["outcome"] == "done" and info["totalMs"] >= info["firstTextMs"]
+            assert "queueMs" in info and "model" not in info and "text" not in info
         if r.getheader("Content-Type","").startswith("text/event-stream"):
             rows = [p[6:] for p in data.splitlines() if p.startswith(b"data: ")]
             assert rows[-1] == b"[DONE]"
@@ -60,6 +64,7 @@ def cross(ep, exe, *, file=None, text=False):
         http(ep, "/v1/audio/voices", expected=404)
     body = {"messages":[{"role":"user","content":"你好。"}],"stream":True,"max_tokens":32,"temperature":0}
     assert http(ep, CHAT, body)
+    assert http(ep, CHAT, dict(body,stream=False),timing=True)["choices"]
     running = http(ep, RUNTIME)
     assert running["workers"] == 1 and running["warm"] and running["cap"] == initial["cap"]
     assert running["warm"] in [m["id"] for m in models["data"]]
@@ -69,7 +74,7 @@ def cross(ep, exe, *, file=None, text=False):
     assert http(ep, RUNTIME)["workers"] == 1
     for scope in ["manage", "jobs", "observe"]:
         http(ep, INVITE, dict(name="denied",scopes=[scope]), expected=403)
-    return {k:running[k] for k in ("profile", "warm", "bits", "cap", "workers")}
+    return dict({k:running[k] for k in ("profile", "warm", "bits", "cap", "workers")}, timingHeader=True)
 
 
 def sdk(engine, exe, path, text):
@@ -144,7 +149,12 @@ def standalone(engine, exe, path, text):
 def desktop(engine, exe, home):
     home.mkdir()
     b = Bridge(engine/"python/bin/python3.13", engine, home)
+    def usage(clear=False):
+        b.send("clearCache" if clear else "cacheStatus")
+        return b.wait(lambda e:e["event"]=="cacheUsage" and e["cleared"] == clear)
+    text = "今天下雨。"*256+"请用一句话描述天气。"
     try:
+        assert b.state()["ssdCache"] is False and not usage()["bytes"]
         b.send("api", enabled=True, port=0)
         ep = b.wait(lambda e:e["event"]=="api" and "key" in e)
         state = cross(ep, exe)
@@ -152,10 +162,40 @@ def desktop(engine, exe, home):
         assert len(snap["workers"]) == 1 and snap["cap"] == state["cap"]
         b.submit("turn", **prompt("Hello",16))
         assert not b.done("turn")["cold"]
+        b.send("settings", ssdCache=True)
+        b.state(ssdCache=True)
+        b.submit("first", **prompt(text,16))
+        saved = b.done("first")
+        assert saved["diskSaved"] and saved["cacheSource"]=="none"
+        assert usage()["count"]==1
+        # An API guest cannot take the desktop's RAM/SSD snapshot.
+        sock, guest = attach(http(ep, INVITE, dict(name="cachePeer",scopes=["chat"])))
+        try:
+            guest.wait(None,"ready")
+            match = guest.call("different","chat",args=prompt(text,16))
+            assert match["cacheSource"]=="none" and not match["diskSaved"]
+        finally:
+            close(sock)
         b.send("api", enabled=False)
         b.wait(lambda e:e["event"]=="api" and not e["enabled"])
         check_closed(ep["port"])
-        return dict(state, warmDesktop=True, closed=True)
+    finally:
+        b.close()
+    b = Bridge(engine/"python/bin/python3.13", engine, home)
+    try:
+        assert b.state()["ssdCache"] is True and usage()["count"]==1
+        b.submit("restored", **prompt(text,16))
+        restored = b.done("restored")
+        assert restored["cold"] and restored["cacheSource"]=="ssd"
+        assert saved["text"]==restored["text"]
+        b.send("settings", ssdCache=False)
+        b.state(ssdCache=False)
+        assert usage(clear=True)["bytes"]==0
+        b.submit("cleared", **prompt(text,16))
+        assert b.done("cleared")["cacheSource"]=="none"
+        assert usage()["bytes"]==0
+        return dict(state, warmDesktop=True, closed=True, cacheIsolated=True, cacheCleared=True,
+                    retainedSetting=True, prefixAfterRestart=restored["prefixTokens"])
     finally:
         b.close()
 

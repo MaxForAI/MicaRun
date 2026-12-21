@@ -1,4 +1,4 @@
-"""Verify v0.15 -> v0.16 and component changes in a throwaway SDK library."""
+"""Verify prior SDK -> current SDK and component changes in a throwaway library."""
 import argparse
 import json
 from pathlib import Path
@@ -32,7 +32,7 @@ def verify(old, packages, source, root):
     protected(current, unrelated)
     assert list(unrelated.iterdir()) == [sentinel]
     with launch(old, data) as (_, _, hello):
-        assert hello["version"].startswith("0.15.")
+        assert hello["version"].startswith(("0.15.","0.16."))
     (data/"models").mkdir(exist_ok=True)
     for model in (CHAT, AUDIO):
         src = source/model

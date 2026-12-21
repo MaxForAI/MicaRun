@@ -50,6 +50,25 @@ extension UICheck {
         try await perform("setDraft('你好，用中文打声招呼。');$('send').click()")
         try await expect("chat.history.length===2 && !activeChat() && chat.history[1].task.status==='done'",tries:240)
         try await captureApp("chat")
+        try await visit("settings")
+        try await expect("!state.ssdCache && !$('ssdCache').checked && $('cacheUsage').innerText.includes('SSD')")
+        try await perform("$('ssdCache').click()")
+        try await expect("state.ssdCache && $('ssdCache').checked")
+        try await visit("chat")
+        try await expect("document.querySelector('.privacy').innerText.includes('SSD')")
+        try await perform("newChat();setDraft('今天下雨。'.repeat(140)+'用一句话描述天气。');$('send').click()")
+        try await expect("chat.history.length===2 && !activeChat() && chat.history[1].task.status==='done'",tries:240)
+        for lang in ["zh-Hans","en","ja","ko"] {
+            try await pickLanguage(lang)
+            try await expect("$('ssdCache').checked && $('cacheUsage').innerText.includes('SSD') && $('cacheUsage').innerText.includes('1')")
+            try await perform("$('ssdCache').scrollIntoView({block:'center'})")
+            try await captureApp("cache-"+lang)
+        }
+        try await perform("$('ssdCache').click()")
+        try await expect("!state.ssdCache && !$('ssdCache').checked && $('cacheUsage').innerText.includes('SSD')")
+        try await perform("document.querySelector('[data-action=clearCache]').click()")
+        try await expect("$('cacheUsage').innerText===L('SSD 已用 {0} · {1} 条缓存',mb(0),0)")
+        print("PASS isolated desktop cache setting, four locales, clearing and default privacy")
     }
 
     func pickLanguage(_ id:String) async throws {
