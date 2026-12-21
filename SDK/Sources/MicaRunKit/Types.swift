@@ -90,6 +90,8 @@ public struct RuntimeInfo: Decodable, Sendable {
     public let `protocol`: Int
     public let profile: String?
     public let shared: Bool?
+    /// True when connected to the previous service while another app was using it.
+    public let rejoined: Bool?
     public let features: [String]?
 
     /// Capability is scoped to this client. Features are additive within v1.

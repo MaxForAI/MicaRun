@@ -1,6 +1,15 @@
 import Foundation
 import Darwin
 
+/// Generate once and store in the host app's own Keychain. Reuse on every
+/// shared launch to recover management rights while a guest stays connected.
+public struct OwnerKey: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    let value: String
+    public init() { value = JobKey().value }
+    public var description: String { "MicaRun owner key (private)" }
+    public var debugDescription: String { description }
+}
+
 // A single private child or a single-use authorized Unix socket, never a TCP server.
 final class Transport: @unchecked Sendable {
     private let reader, writer: FileHandle
@@ -9,7 +18,8 @@ final class Transport: @unchecked Sendable {
     private let writes = DispatchQueue(label: "app.micarun.kit.write", qos: .userInitiated)
     private var ended = false // touched on writes only
 
-    init(engine: URL, data: URL, client: String, idle: Int, preference: String, capMiB: Int?, shared: Bool) throws {
+    init(engine: URL, data: URL, client: String, idle: Int, preference: String, capMiB: Int?, shared: Bool,
+         ownerKey: OwnerKey? = nil) throws {
         self.shared = shared
         guard engine.isFileURL, data.isFileURL else {
             throw MicaError("请指定本机运行组件和资料目录。", code: .invalidRequest)
@@ -32,6 +42,12 @@ final class Transport: @unchecked Sendable {
         child.arguments = ["-I", "-B", "-u", entry.path, "--data", data.path, "--name", client,
                            "--idle", String(idle), "--preference", preference]
         if shared { child.arguments?.append("--shared") }
+        if let key = ownerKey {
+            guard shared, key.value.utf8.count == 64, key.value.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else {
+                throw MicaError("请在共享模式使用有效的恢复密钥。", code: .invalidRequest)
+            }
+            child.arguments?.append("--owner-key")
+        }
         if let capMiB { child.arguments?.append(contentsOf: ["--cap-mib", String(capMiB)]) }
         child.standardInput = input
         child.standardOutput = output
@@ -43,6 +59,7 @@ final class Transport: @unchecked Sendable {
         ]
         _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
         try child.run()
+        if let key = ownerKey { try writer.write(contentsOf: Data((key.value + "\n").utf8)) }
     }
 
     init(invitation: Invitation) throws {

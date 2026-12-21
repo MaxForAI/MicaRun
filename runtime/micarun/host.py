@@ -18,6 +18,10 @@ from .selection import Timings
 from .voices import Voices
 
 
+class LibraryBusy(RunError):
+    pass
+
+
 @contextmanager
 def library(data):
     """Exclusive per-directory lease. Aliases resolve to the same inode.
@@ -31,7 +35,7 @@ def library(data):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RunError("资料库已由另一个运行实例使用，请选择独立的资料目录。") from None
+            raise LibraryBusy("资料库已由另一个运行实例使用，请选择独立的资料目录。") from None
         yield
     finally:
         os.close(fd)

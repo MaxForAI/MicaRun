@@ -1,5 +1,6 @@
 """On-demand, local-only MicaRunKit service. No GUI or TCP listener."""
 import argparse
+from contextlib import ExitStack
 import os
 import select
 import signal
@@ -7,13 +8,15 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from micarun.engines import RunError
-from micarun.host import create, library
+from micarun.host import create, library, LibraryBusy
 from micarun.kit_config import load
 from micarun.peers import Hub, Writer
+from micarun.rejoin import read_key, relay, Rendezvous
 from micarun.planner import IDLE, PRESETS
 from micarun.session import MAX_LINE, check_id, decode_line
 
@@ -45,6 +48,7 @@ def main():
     parser.add_argument("--preference", choices=PRESETS, default="balanced")
     parser.add_argument("--cap-mib", type=int)
     parser.add_argument("--shared", action="store_true")
+    parser.add_argument("--owner-key", action="store_true")
     args = parser.parse_args()
     if args.shared:
         # A terminal exit must not revoke unrelated, already connected clients.
@@ -68,7 +72,29 @@ def main():
         if args.cap_mib is not None and not 256 <= args.cap_mib <= 1024 * 1024:
             raise RunError("无效的资源上限。")
         settings = dict(idle=args.idle, preference=args.preference, keepTasks=False)
-        with library(data), tempfile.TemporaryDirectory(prefix="MicaRunKit-") as temp:
+        if args.owner_key and not args.shared:
+            raise RunError("只有共享模式需要恢复密钥。")
+        key = read_key(0) if args.owner_key else None
+        join = Rendezvous(data, profile, args, key) if args.shared else None
+        with ExitStack() as stack:
+            for attempt in range(9):
+                try:
+                    stack.enter_context(library(data))
+                    break
+                except LibraryBusy:
+                    if not join:
+                        raise
+                    try:
+                        peer = join.connect()
+                    except (OSError, KeyError, ValueError, TypeError, RecursionError):
+                        peer = None
+                    if peer:
+                        relay(peer)
+                        return 0
+                    if attempt == 8:
+                        raise
+                    time.sleep(0.05)
+            temp = stack.enter_context(tempfile.TemporaryDirectory(prefix="MicaRunKit-"))
             marker = data / ".micarunkit"
             if marker.is_symlink() or (not marker.exists() and any(data.iterdir())):
                 raise RunError("该资料库未由 MicaRunKit 创建。为保护已有数据，请另选空目录。")
@@ -76,13 +102,15 @@ def main():
                 marker.write_text("MicaRunKit-1\n")
             if not marker.is_file() or marker.stat().st_size > 64 or marker.read_text() != "MicaRunKit-1\n":
                 raise RunError("无法验证运行组件资料目录。")
+            if join:
+                join.remove()
             c, _ = create(ROOT, data, Path(temp), event, settings=settings)
             try:
                 if args.cap_mib:
                     c.cap = min(c.cap, args.cap_mib * 1024**2)
                 with c.condition:
                     c.empty_interval = 3.0
-                    hub = Hub(c, name, writer, shared=args.shared, profile=profile, data=data)
+                    hub = Hub(c, name, writer, shared=args.shared, profile=profile, data=data, join=join)
                     hub.owner.ready()
                 # Discover additional installed voices off the startup path.
                 # Only public macOS voices are accepted by the native helper.

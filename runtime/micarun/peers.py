@@ -75,9 +75,10 @@ class Hub:
     scopes and lifetime. A guest cannot create grants, release peers, import
     files, use saved voices, or address another session's tasks.
     """
-    def __init__(self, control, name, send, *, shared=False, profile="full", data=None):
+    def __init__(self, control, name, send, *, shared=False, profile="full", data=None, join=None):
         self.control = control
         self.shared = shared
+        self.join = join
         self.data = data
         self.workspaces = {}
         self.profile = profile
@@ -155,34 +156,45 @@ class Hub:
         return bool(grant)
 
     def retire(self):
-        """Make owner departure and closure to new arrivals atomic."""
+        """Discard old invitations before opening a fresh one-owner rendezvous."""
         with self.control.condition:
             self.owner.close()
             self._stop()
             for name, grant in list(self.claims.items()):
                 if not grant.get("session"):
                     self._revoke(name)
+            if self.shared and self.join and self._computing():
+                try:
+                    self._start()
+                    if not self.join.publish(self.path):
+                        self._stop()
+                except OSError:
+                    # Failure to offer re-entry must not interrupt existing work.
+                    self._stop()
+            self.control.condition.notify_all()
+
+    def _computing(self):
+        return any(g.get("session") and not g["session"].closed and g["scopes"] - {"observe"}
+                   and g["expires"] > time.monotonic() for g in self.claims.values())
 
     def detach(self):
         """End only the initiating lease in explicit shared mode.
 
-        No new client can enter after the initiator exits. A live compute grant
-        can finish work AND start more work until expiry. Observers, unused
-        invites and half-open sockets must never keep a service alive.
+        Only the original initiator can rejoin. Observers, unused invites
+        and half-open sockets must never keep a service alive.
         """
         with self.control.condition:
-            self.retire()
             if not self.shared:
                 return
-            while self.claims:
+            while True:
                 now = time.monotonic()
                 for name, grant in list(self.claims.items()):
                     if grant["expires"] <= now:
                         self.revoke(name)
-                if not any(g["scopes"] - {"observe"} for g in self.claims.values()):
+                if self.owner.closed and not self._computing():
                     return
-                deadline = min(g["expires"] for g in self.claims.values())
-                self.control.condition.wait(timeout=max(0, deadline - time.monotonic()))
+                deadline = min((g["expires"] for g in self.claims.values()), default=None)
+                self.control.condition.wait(timeout=max(0, deadline - time.monotonic()) if deadline else None)
 
     def close(self):
         with self.control.condition:
@@ -207,6 +219,11 @@ class Hub:
             raise
 
     def _stop(self):
+        if self.join and self.join.challenge:
+            try:
+                self.join.remove()
+            except OSError:
+                pass
         if self.listener is not None:
             self.listener.close()
             self.listener = None
@@ -221,11 +238,11 @@ class Hub:
             except OSError:
                 return
             if self.limit.acquire(False):
-                threading.Thread(target=self._serve, args=(peer,), daemon=True).start()
+                threading.Thread(target=self._serve, args=(peer, listener), daemon=True).start()
             else:
                 peer.close()
 
-    def _serve(self, sock):
+    def _serve(self, sock, listener):
         writer = session = None
         try:
             with sock, sock.makefile("rb") as fin, sock.makefile("wb") as fout:
@@ -234,25 +251,41 @@ class Hub:
                 auth = next(stream)
                 name, token = check_id(auth.get("name")), auth.get("token")
                 with self.control.condition:
+                    if listener is not self.listener:
+                        return
                     grant = self.claims.get(name)
-                    if (self.owner.closed or not grant or not grant.get("key") or not isinstance(token, str) or
+                    if auth.get("op") == "rejoin":
+                        if not (self.owner.closed and self._computing() and self.join and
+                                self.join.accept(name, token)):
+                            return
+                        scopes = self.public | {"manage"} if self.join.key else self.public - {"jobs"}
+                        grant = None
+                    elif (self.owner.closed or not grant or not grant.get("key") or not isinstance(token, str) or
                             time.monotonic() >= grant["expires"] or
                             not secrets.compare_digest(grant["key"], token)):
                         return
+                    else:
+                        scopes = grant["scopes"]
                     sock.settimeout(None)
                     writer = Writer(fout, lambda: disconnect(sock))
-                    session = Session(self.control, name, writer, grant["scopes"], self)
-                    grant.update(session=session, sock=sock, key=None)
-                    session.ready()
+                    session = Session(self.control, name, writer, scopes, self)
+                    if grant:
+                        grant.update(session=session, sock=sock, key=None)
+                    else:
+                        self.owner = session
+                        self.control.condition.notify_all()
+                    session.ready(rejoined=grant is None)
                 for msg in stream:
                     with self.control.condition:
-                        if time.monotonic() >= grant["expires"] or not session.handle(msg):
+                        if (grant and time.monotonic() >= grant["expires"]) or not session.handle(msg):
                             break
         except (StopIteration, OSError, TypeError, ValueError, RunError):
             pass
         finally:
             with self.control.condition:
-                if session and self.claims.get(name, {}).get("session") is session:
+                if session is self.owner:
+                    self.retire()
+                elif session and self.claims.get(name, {}).get("session") is session:
                     self.revoke(name)
             if writer:
                 writer.close()

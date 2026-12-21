@@ -30,13 +30,13 @@ import Foundation
 
     public convenience init(engine: URL? = nil, data: URL, client: String, idle: Idle = .short,
                             preference: Preference = .balanced, capMiB: Int? = nil,
-                            sharing: Sharing = .privateProcess) throws {
+                            sharing: Sharing = .privateProcess, ownerKey: OwnerKey? = nil) throws {
         guard let root = engine ?? Bundle.main.resourceURL?.appendingPathComponent("engine") else {
             throw MicaError("找不到应用内的运行组件。")
         }
         try self.init(transport: Transport(engine: root, data: data, client: client,
                                            idle: idle.rawValue, preference: preference.rawValue, capMiB: capMiB,
-                                           shared: sharing == .whileConnected))
+                                           shared: sharing == .whileConnected, ownerKey: ownerKey))
     }
 
     public convenience init(invitation: Invitation) throws {

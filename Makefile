@@ -27,6 +27,7 @@ kit-shared-test:
 	mkdir -p .build/swift-cache .build/logs
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitLeaseCheck.swift -o .build/kit-lease-check
 	$(PYTHON) -B -u tools/kit_shared.py --output .build/logs/leases.json
+	$(PYTHON) -B -u tools/kit_rejoin.py --output .build/logs/rejoin.json
 
 .PHONY: kit-audio-test
 kit-audio-test:

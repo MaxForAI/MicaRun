@@ -133,12 +133,12 @@ class Session:
                 features.extend(sorted(OPERATIONS))
         return features
 
-    def ready(self):
+    def ready(self, *, rejoined=False):
         with self.control.condition:
             self.send(dict(event="ready", version=VERSION, protocol=PROTOCOL,
                            capabilities=sorted(self.scopes), models=self.inventory(),
                            profile=self.hub.profile if self.hub else "full",
-                           shared=bool(self.hub and self.hub.shared),
+                           shared=bool(self.hub and self.hub.shared), rejoined=rejoined,
                            features=self.features(),
                            state=self.state(self.control.snapshot())))
 
