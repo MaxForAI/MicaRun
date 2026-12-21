@@ -75,6 +75,34 @@ def attach(invite):
     return sock, Connection(sock.makefile("rb"), sock.makefile("wb"))
 
 
+def native_stream(c, original, pcm):
+    """Confirm the warm native helper, contiguous samples, cancellation and recovery."""
+    state = c.call("synthState", "status")["state"]
+    assert state["workers"] > int(bool(state["warm"])), state
+    tick = c.send("again", "tts", args=dict(text=original))
+    first, _ = c.wait("again", "audio")
+    c.wait("again")
+    blocks = c.packets("again", "audio")
+    rebuilt = bytearray()
+    for b in blocks:
+        assert b["offset"]*2 == len(rebuilt) and b["rate"] == 24000
+        rebuilt.extend(base64.b64decode(b["pcm"], validate=True))
+    assert len(blocks)>1 and rebuilt==pcm
+    c.send("longSpeech", "tts", args=dict(text=(original+" ")*18))
+    c.wait("longSpeech", "audio")
+    cancel = c.send("cutVoice", "cancel", target="longSpeech")
+    assert c.wait("cutVoice")[1]["accepted"]
+    stopped, _ = c.wait("longSpeech", "cancelled")
+    assert not c.packets("longSpeech", "done")
+    c.send("cleanSpeech", "tts", args=dict(text="你好。"))
+    _, part = c.wait("cleanSpeech", "audio")
+    assert part["offset"] == 0 and part["rate"] == 24000
+    c.wait("cleanSpeech")
+    assert not any(t>stopped and e.get("id")=="longSpeech" for t,e in c.events)
+    return dict(firstWarmMs=round((first-tick)*1000), cleanAfterCancel=True,
+                cancelAckMs=round((stopped-cancel)*1000), packets=len(blocks), samePCM=True)
+
+
 def smoke(engine, tmp, options):
     data = tmp/"data"
     data.mkdir()
@@ -86,12 +114,18 @@ def smoke(engine, tmp, options):
             assert src.is_dir() and not src.is_symlink()
             subprocess.run(["/bin/cp", "-cR", str(src), str(dst / src.name)], check=True)
     init = time.monotonic()
-    with subprocess.Popen(engine_cmd(engine, data), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+    command = engine_cmd(engine, data)
+    if options.cap_mib is not None:
+        command += ["--cap-mib", str(options.cap_mib)]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         c = Connection(process.stdout, process.stdin)
         try:
             stamp, ready = c.wait(None,"ready")
             assert ready["protocol"] == 1 and ready["state"]["workers"] == 0
             report = dict(version=ready["version"], startupMs=round(1000*(stamp-init)), samples=[])
+            report["budgetBytes"] = ready["state"]["cap"]
+            if options.cap_mib:
+                assert 0 < report["budgetBytes"] <= options.cap_mib*1024**2
             print("PASS cold controller",report["startupMs"],[m["id"] for m in ready["models"]],flush=True)
             second = subprocess.run(engine_cmd(engine,data), capture_output=True, timeout=12, input=b"")
             assert second.returncode and json.loads(second.stdout)["event"] == "failed"
@@ -101,6 +135,7 @@ def smoke(engine, tmp, options):
             args = prompt("你好！用一句中文介绍自己。", model=options.model)
             plan = c.call("p", "plan", kind="chat", args=args)["plan"]
             assert plan["action"] == "run" and plan["bytes"] and plan["model"]
+            report["plannedBytes"] = plan["bytes"]
             assert c.call("empty","status")["state"]["workers"] == 0
             c.send("wrong","chat",args=dict(args,model=plan["model"],precision=31))
             c.wait("wrong", "failed")
@@ -135,22 +170,27 @@ def smoke(engine, tmp, options):
             request = prompt(("春天来了，树上长出了新叶子。" * options.repeat)
                              + "\n请用中文写一首关于春天的长诗，多写一些。",144,plan["model"])
             ref = peer.call("reference","chat",args=request)
-            peer.send("same","chat",args=request,background=True)
+            submitted = peer.send("same","chat",args=request,background=True)
             peer.wait("same","stage",predicate=lambda e:e.get("label")=="生成中")
+            if options.during_decode:
+                peer.wait("same", "delta")
             time.sleep(options.delay)
             assert not c.call("cannot","cancel",target="same")["accepted"]
             sent = c.send("same","chat",args=prompt("用两个字打招呼。",16,plan["model"]))
             first, _ = c.wait("same","delta")
             _, reply = c.wait("same")
-            _, bg = peer.wait("same")
+            resumed_at, bg = peer.wait("same")
             handoffs = [e for e in peer.packets("same","stage") if e.get("deferred")]
             assert handoffs and handoffs[0]["keptWorker"] and not reply["cold"], (handoffs, reply)
             assert bg["text"] == ref["text"] == "".join(e["text"] for e in peer.packets("same","delta"))
             assert reply["text"] == "".join(e["text"] for e in c.packets("same","delta"))
             report["handoff"] = dict(foregroundMs=round((first-sent)*1000),cursor=handoffs[0]["cursor"],
                 promptTokens=bg["promptTokens"],saved=handoffs[0]["cachedTokens"],
+                totalMs=round(1000*(resumed_at-submitted)),
                 reused=bg["reusedTokens"],sameText=True, resumed=bg["resumed"])
             print("PASS isolated IDs and resumed output",report["handoff"],flush=True)
+            if options.during_decode:
+                assert handoffs[0]["cursor"] > 0
             if options.require_cache:
                 assert bg["reusedTokens"] > 0
             peer.send("old","chat",args=request)
@@ -161,9 +201,20 @@ def smoke(engine, tmp, options):
             assert not Path(ticket["path"]).exists()
             c.send("old","chat",args=request)
             c.wait("old","delta")
-            assert c.call("stop","cancel",target="old")["accepted"]
-            c.wait("old","cancelled")
+            asked_stop = c.send("stop", "cancel", target="old")
+            assert c.wait("stop")[1]["accepted"]
+            ack, _ = c.wait("old","cancelled")
             assert not c.packets("old","done")
+            fresh = c.send("new", "chat", args=prompt("你好。", 16, plan["model"]))
+            visible, _ = c.wait("new", "delta")
+            _, next_turn = c.wait("new")
+            assert not any(t>ack and p.get("id")=="old" for t,p in c.events)
+            assert next_turn["text"] == "".join(p["text"] for p in c.packets("new","delta"))
+            report["interrupted"] = dict(ackMs=round((ack-asked_stop)*1000),
+                                         nextMs=round((visible-fresh)*1000), cold=next_turn["cold"])
+            print("PASS cancelled turn and next turn", report["interrupted"], flush=True)
+            if options.require_warm_stop:
+                assert not next_turn["cold"]
             original = "Good morning. Today is a wonderful day."
             start = c.send("speak","tts",args=dict(text=original))
             first, _ = c.wait("speak","audio")
@@ -175,7 +226,13 @@ def smoke(engine, tmp, options):
                 raw.extend(base64.b64decode(event["pcm"],validate=True))
             assert len(raw)>4800
             report["speech"]=dict(firstMs=round((first-start)*1000),sampleRate=24000,seconds=len(raw)/48000)
+            for stamp, event in c.events:
+                if event.get("id")=="speak" and event["event"] in ("queued","started","stage","done"):
+                    report["speech"].setdefault(event["event"]+"Ms", round((stamp-start)*1000))
             print("PASS cancellation, revocation, PCM", report["speech"], flush=True)
+            if options.native:
+                report["native"] = native_stream(c, original, raw)
+                print("PASS native speech, interruption and reuse", report["native"], flush=True)
             if any(m["kind"]=="asr" for m in ready["models"]):
                 file = tmp/"test.wav"
                 with wave.open(str(file),"wb") as w:
@@ -214,7 +271,11 @@ if __name__=="__main__":
     p.add_argument("--pack",action="append",type=Path)
     p.add_argument("--model",default="auto")
     p.add_argument("--idle", action="store_true")
+    p.add_argument("--native", action="store_true", help="Require the native macOS PCM stream")
     p.add_argument("--require-cache", action="store_true")
+    p.add_argument("--require-warm-stop", action="store_true")
+    p.add_argument("--cap-mib", type=int, help="Apply a smaller per-host scheduling budget")
+    p.add_argument("--during-decode", action="store_true", help="Intervene after a visible token")
     p.add_argument("--repeat",type=int,default=140)
     p.add_argument("--delay",type=float,default=.09)
     p.add_argument("--output",type=Path)

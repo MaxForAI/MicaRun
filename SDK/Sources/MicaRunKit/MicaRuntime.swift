@@ -9,6 +9,7 @@ import Foundation
 
     private let transport: Transport
     private var pending = [String: Stream.Continuation]()
+    private var waitingForAudio = Set<String>()
     private var startup = [UUID: CheckedContinuation<RuntimeInfo, Error>]()
     private var failure: Error?
     public private(set) var info: RuntimeInfo?
@@ -81,6 +82,7 @@ import Foundation
         startup.removeAll()
         for stream in pending.values { stream.finish(throwing: error) }
         pending.removeAll()
+        waitingForAudio.removeAll()
         if notify { onDisconnect?(error) }
     }
 
@@ -103,6 +105,9 @@ import Foundation
             return
         }
         guard let sink = pending[id] else { return } // packets from an interrupted turn
+        if p.event == .audio || p.event == .failed || p.event == .cancelled || p.event == .done {
+            waitingForAudio.remove(id)
+        }
         switch p.event {
         case .failed:
             pending.removeValue(forKey: id)
@@ -130,13 +135,14 @@ import Foundation
     }
 
     private func cancel(_ id: String, error: Error = CancellationError()) {
+        waitingForAudio.remove(id)
         guard let sink = pending.removeValue(forKey: id) else { return }
         sink.finish(throwing: error)
         try? send(["id": UUID().uuidString, "op": "cancel", "target": id])
     }
 
     /// Start a request. Cancelling the Swift task consuming the stream signals the worker.
-    private func request(_ op: String, _ fields: [String: Any]) async throws -> Stream {
+    private func request(_ op: String, _ fields: [String: Any], firstAudioTimeout: TimeInterval? = nil) async throws -> Stream {
         _ = try await ready()
         try Task.checkCancellation()
         let id = UUID().uuidString
@@ -154,6 +160,13 @@ import Foundation
             pending.removeValue(forKey: id)
             sink.finish(throwing: error)
             throw error
+        }
+        if let limit = firstAudioTimeout {
+            waitingForAudio.insert(id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
+                guard let self, waitingForAudio.remove(id) != nil else { return }
+                cancel(id, error: MicaError("等待语音超时，已取消本段朗读。"))
+            }
         }
         return stream
     }
@@ -186,9 +199,14 @@ import Foundation
     }
 
     public func speak(_ text: String, options: SpeechOptions = .init()) async throws -> Stream {
-        let args: [String: Any] = ["model": options.model, "text": text, "voice": options.voice,
+        var args: [String: Any] = ["model": options.model, "text": text, "voice": options.voice,
                                    "rate": options.rate, "instructions": options.instructions]
-        return try await request("tts", ["args": args])
+        if let timeout = options.firstAudioTimeout, !(timeout > 0 && timeout <= 3600) {
+            throw MicaError("语音等待时间应大于 0 且不超过 3600 秒。")
+        }
+        // Leave room for a same-voice retry inside the caller's existing deadline.
+        if let timeout = options.firstAudioTimeout, timeout >= 3 { args["retrySlowVoice"] = true }
+        return try await request("tts", ["args": args], firstAudioTimeout: options.firstAudioTimeout)
     }
 
     public func status() async throws -> RuntimeState {

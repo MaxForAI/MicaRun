@@ -154,7 +154,10 @@ def complete(model, tokenizer, adapter, task, context):
             del cache, stream
     if handed_off:
         # No future token may reach the parent after this acknowledgement.
-        saved = checkpoint.save(key, prompt + committed, level, cache, instruction[3])
+        # A foreground cancellation must not replace a paused background
+        # request's checkpoint. Only an actual resumable job gets a budget.
+        allowance = instruction[3]
+        saved = checkpoint.save(key, prompt + committed, level, cache, allowance) if allowance else 0
         emit("yielded", id=task["id"], cursor=len(committed), cachedTokens=saved)
         return
     if not turn.visible:

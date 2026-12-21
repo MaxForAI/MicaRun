@@ -165,7 +165,7 @@ class Session:
             if "manage" not in self.scopes and (args.get("model", SYSTEM) != SYSTEM or
                                                 args.get("voice", "auto") not in VOICES):
                 raise RunError("该连接只能使用标准系统声音。")
-            args.update(stream=True, direct=True)
+            args.update(stream=True, direct=True, retrySlowVoice=raw.get("retrySlowVoice") is True)
         if op == "warm":
             args.update(messages=[dict(role="user", content="…")], maxTokens=1)
         if op == "plan":

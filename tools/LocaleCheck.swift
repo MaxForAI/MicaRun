@@ -3,6 +3,23 @@ import AppKit
 import WebKit
 
 extension UICheck {
+    /// A separate integration harness starts the owner app and writes a one-time
+    /// read-only invite to the isolated links folder. Do not launch the owner here.
+    func checkExternalOwner() async throws {
+        guard let expected = ProcessInfo.processInfo.environment["MICARUN_CHECK_OWNER"],
+              !expected.isEmpty else { throw CocoaError(.coderInvalidValue) }
+        try await pickLanguage("zh-Hans")
+        try await visit("queue")
+        try await expect("externalApps == null")
+        try await perform("document.querySelector('[data-action=observe]').click()")
+        try await expect("externalApps?.length===1 && externalApps[0].workers>0 && externalApps[0].bits>0",tries:140)
+        let value = try await js("return externalApps[0].name")
+        guard value == expected else { throw CocoaError(.coderInvalidValue) }
+        try await perform("$('observers').scrollIntoView({block:'center'})")
+        try await captureApp("external")
+        // Deliberately exit with an active status connection.
+    }
+
     func checkKit() async throws {
         try await pickLanguage("zh-Hans")
         let kit = try MicaRuntime(data: output.appendingPathComponent("external"), client:"ExampleApp")

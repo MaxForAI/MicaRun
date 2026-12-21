@@ -91,6 +91,11 @@ def system_speech(engine,task,emit,work,system):
     if task.checkpoint is None:
         task.checkpoint=VoiceCheckpoint(engine.temp,task)
     cp=task.checkpoint
+    if task.client and args.get("direct") and task.sink is not None and not task.record:
+        from .system_voice import stream
+        result = stream(engine,task,emit,voice,parts)
+        if result is not None:
+            return result
     rate=24000
     for index in range(task.cursor,len(parts)):
         emit("stage",label=f"合成语音 · 第 {index+1} / {len(parts)} 段")

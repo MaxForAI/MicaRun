@@ -82,7 +82,7 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False)
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
     run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
-        "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "-o", engine/"bin/voice-worker")
+        "-target", "arm64-apple-macosx14.0", "native/VoiceWorker.swift", "native/VoiceStream.swift", "-o", engine/"bin/voice-worker")
     shutil.copytree(BUILD / "portable", engine / "python", ignore=ignore)
     for model in registry.values():
         video = with_video and model["id"]=="fastmetal-1-3b-qad"

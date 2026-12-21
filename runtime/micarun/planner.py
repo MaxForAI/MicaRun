@@ -170,6 +170,7 @@ class Task:
     probing: bool = False
     interactive: bool = False
     interrupted: bool = False
+    stop_at_boundary: bool = False
     kept_worker: bool = False
     planes: bool = False
     swap_bytes: int = 0

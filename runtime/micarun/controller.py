@@ -303,6 +303,8 @@ class Controller:
             job.args["voice"] = self.voices.automatic_system_voice(job.args["text"])
         if kind=="tts" and (sink is None or client) and job.args["stream"] and args.get("direct") is True:
             job.args["direct"] = True
+            if client and job.args["model"] == SYSTEM and args.get("retrySlowVoice") is True:
+                job.args["retrySlowVoice"] = True
         job.interactive = sink is None and kind in ("chat","tts","asr") and args.get("voiceTurn") is True
         if client:
             job.interactive = not job.background
@@ -372,7 +374,17 @@ class Controller:
             for job in self.busy.values():
                 if job.id == task_id:
                     job.stage = "正在停止"
-                    job.cancel.set()
+                    if (job.kind == "chat" and job.client and self.idle and not job.background
+                            and (job.cursor or job.prefilling) and not job.preparing
+                            and not job.yield_requested.is_set() and not job.cancel.is_set()
+                            and not self.suspended and not self.paused and not self.stopping):
+                        # Stop sending immediately. Allow an active SDK decoder one
+                        # short boundary acknowledgement, retaining weights only.
+                        job.stop_at_boundary = job.interrupted = True
+                        job.cache_limit = 0
+                        job.yield_requested.set()
+                    elif not job.stop_at_boundary:
+                        job.cancel.set()
                     self.condition.notify_all()
                     return True
         return False
@@ -517,7 +529,8 @@ class Controller:
                     if event in ("stage","delta"):
                         job.record.flush(job,force=bool(info.get("saved") or info.get("committed") or
                                                        job.kind=="video" or event=="delta" and job.cursor==1))
-                self._send(job, event, **info)
+                if not job.stop_at_boundary:
+                    self._send(job, event, **info)
 
         status, result = "done", {}
         try:
@@ -548,7 +561,7 @@ class Controller:
                 traceback.print_exc()
             status, result = "failed", {"message": "执行失败，请检查本地资源后重试。"}
         with self.condition:
-            if job.cancel.is_set():
+            if job.cancel.is_set() or job.stop_at_boundary:
                 if job.kind in ("tts","video","generate") and "path" in result:
                     try:
                         extension = {"tts":".wav","video":".m4a","generate":".mp4"}[job.kind]
@@ -659,7 +672,13 @@ class Controller:
             self._send(job,"stage",label=job.stage)
         return True
 
-    def _plan(self, task, available, pressure, footprints, now, *, releasing=None):
+    def _idle_speech_bytes(self, footprints):
+        voice = getattr(self.engines, "voice", None)
+        if voice and voice.model == SYSTEM and "tts" not in self.busy and voice.pid:
+            return max(voice.charge, footprints.get("tts") or 0)
+        return 0
+
+    def _plan(self, task, available, pressure, footprints, now, *, releasing=None, keep_voice=False):
         """Preview a handoff with exactly the same policy as final admission.
 
         The background lane goes away, but its weights and measured footprint
@@ -669,6 +688,8 @@ class Controller:
         busy = self.busy
         if releasing:
             busy = {k: v for k, v in busy.items() if v is not releasing}
+        if keep_voice:
+            busy = dict(busy, tts=self.engines.voice)
         return plan(task, models=self.engines.models, installed=self.installed,
                     asr_reserve=self._asr_budget(),
                     preference="compact" if self.conserve else self.preference,
@@ -710,6 +731,7 @@ class Controller:
             if keep:
                 committed = sum(max(job.charge, footprints.get(k) or 0)
                                 for k, job in self.busy.items() if job is not other)
+                committed += self._idle_speech_bytes(footprints)
                 headroom = min(available - 1024*MIB - self._asr_budget(),
                                self.cap - committed - choice.amount - self._asr_budget())
                 other.cache_limit = max(0, min(MAX_BYTES, headroom // 2))
@@ -782,6 +804,7 @@ class Controller:
             elif kind == "chat" and engine.model:
                 other = sum(max(j.charge,footprints.get(k) or 0)
                             for k,j in self.busy.items() if k != "chat")
+                other += self._idle_speech_bytes(footprints)
                 cap_room = self.cap - other - max(job.charge,footprints.get("chat") or 0)
                 free = min(available,cap_room) if available is not None else None
                 current = (getattr(engine, "precision", None) or {}).get("level", 0)
@@ -844,17 +867,20 @@ class Controller:
                 task.stage = "等待前台任务"
                 continue
             room = available
-            if voice and voice.model and "tts" not in self.busy:
-                if task.kind!="tts" or task.args["model"]!=voice.model:
-                    # Other models get priority over optional reuse. Re-sample
-                    # after the process exits, before making another reservation.
+            cached = voice and voice.model and "tts" not in self.busy
+            reuse = cached and task.kind == "tts" and task.args["model"] == voice.model
+            if reuse and room is not None:
+                # The resident pages are already excluded from physical availability.
+                room += min(voice.charge, footprints.get("tts") or 0)
+            decision = self._plan(task, room, pressure, footprints, now)
+            if cached and not reuse:
+                # Only retain the small system helper if reserving its full cost
+                # leaves the admission, model and precision exactly unchanged.
+                if not (voice.model == SYSTEM and task.client and task.kind in ("chat", "asr")
+                        and decision.action == "run" and pressure == "normal" and room is not None
+                        and decision == self._plan(task, room, pressure, footprints, now, keep_voice=True)):
                     voice.unload()
                     return
-                if room is not None:
-                    # This same worker already occupies physical memory. The
-                    # scheduler still reserves its full cost against the app cap.
-                    room += min(voice.charge, footprints.get("tts") or 0)
-            decision = self._plan(task, room, pressure, footprints, now)
             if task.preparing and (pressure != "normal" or decision.action != "run"):
                 # A speculative hint never evicts the active model or waits on pressure.
                 self.queue.remove(task)

@@ -38,17 +38,27 @@ public enum TurnEvent: Sendable {
 @MainActor public final class Conversation {
     private let runtime: MicaRuntime
     private var work: Task<Void, Never>?
+    private var speechWork: Task<Void, Never>?
+    private var silenced: UUID?
     public private(set) var current: UUID?
 
     public init(_ runtime: MicaRuntime) { self.runtime = runtime }
 
+    /// Stop synthesis while allowing text generation to finish.
+    public func silence() {
+        silenced = current
+        speechWork?.cancel()
+        speechWork = nil
+    }
+
     public func interrupt() {
         current = nil
+        silence()
         work?.cancel()
         work = nil
     }
 
-    deinit { work?.cancel() }
+    deinit { work?.cancel(); speechWork?.cancel() }
 
     /// For voice input, supply prior messages and an audio file. The returned transcript
     /// is appended as the user turn. For text, include the final user message in messages.
@@ -60,6 +70,11 @@ public enum TurnEvent: Sendable {
         let id = UUID()
         current = id
         work = Task { @MainActor [weak self, runtime] in
+            // An accessory app can be occluded while the user awaits a reply.
+            // Limit the activity to foreground work. Do not inhibit display or system sleep.
+            let activity = chat.background ? nil : ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Responding to a local conversation")
+            defer { if let activity { ProcessInfo.processInfo.endActivity(activity) } }
             let notify: @MainActor (TurnEvent) -> Void = { [weak self] event in
                 guard self?.current == id, !Task.isCancelled else { return }
                 receive(id, event)
@@ -73,9 +88,12 @@ public enum TurnEvent: Sendable {
                     notify(.transcript(text))
                     context.append(ChatMessage(.user, text))
                 }
+                // Mute can arrive while waiting for ASR, before the reader exists.
+                try Task.checkCancellation()
+                let shouldSpeak = self?.current == id && self?.silenced != id && speech != nil
                 let (segments, queue) = AsyncStream<String>.makeStream()
                 let reader = Task { @MainActor in
-                    guard let speech else { return }
+                    guard shouldSpeak, let speech else { return }
                     do {
                         var index = 0
                         for await sentence in segments {
@@ -102,14 +120,19 @@ public enum TurnEvent: Sendable {
                         notify(.speechUnavailable(error.localizedDescription))
                     }
                 }
-                defer { queue.finish(); reader.cancel() }
+                if self?.current == id { self?.speechWork = reader }
+                defer {
+                    queue.finish()
+                    reader.cancel()
+                    if self?.current == id { self?.speechWork = nil }
+                }
                 try await withTaskCancellationHandler {
                     var splitter = Sentences()
                     let stream = try await runtime.chat(context, options: chat)
                     for try await packet in stream {
                         try Task.checkCancellation()
                         notify(.chat(packet))
-                        if speech != nil, packet.event == .delta, let delta = packet.text {
+                        if shouldSpeak, self?.silenced != id, packet.event == .delta, let delta = packet.text {
                             for line in splitter.push(delta) { queue.yield(line) }
                         }
                     }

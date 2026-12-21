@@ -34,10 +34,12 @@ import MicaRunKit
             case "transcribe":
                 let result = try await kit.transcribe(URL(fileURLWithPath: text))
                 print(result.text ?? "")
+            case "measure":
+                try await Timing.run(kit, model: model)
             case "check":
                 try await check(kit)
             default:
-                throw MicaError("micactl [--engine DIR] [--data DIR] [--model MODEL] status | ask TEXT | transcribe FILE | check")
+                throw MicaError("micactl [--engine DIR] [--data DIR] [--model MODEL] status | ask TEXT | transcribe FILE | check | measure")
             }
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
@@ -68,6 +70,14 @@ import MicaRunKit
         guard active.clients?.count == 2, try await kit.revoke(invite.name) else {
             throw MicaError("Revocation failed")
         }
+        // A cold voice cannot be ready within a millisecond. No late audio
+        // from this cancelled request may be delivered to the next consumer.
+        do {
+            let absent = try await kit.speak("测试超时。", options: .init(firstAudioTimeout: 0.001))
+            for try await p in absent where p.event == .audio { throw MicaError("Unexpected audio") }
+            throw MicaError("A missing first packet did not time out")
+        } catch let error as MicaError where error.message.contains("超时") {}
+        print("PASS first audio deadline and cancellation")
         var frames = 0
         for try await p in try await kit.speak("本地语音测试。") where p.event == .audio {
             guard p.offset == frames, let data = p.pcm, p.rate == 24000 else { throw MicaError("PCM gap") }

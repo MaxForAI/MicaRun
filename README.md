@@ -17,7 +17,7 @@
 </p>
 <p align="center">公开稳定版 v0.14.0 · Apple Silicon · macOS 14+ · 262.5 MB · Developer ID 签名 · Apple 公证</p>
 
-> **v0.15.0 本地开发版**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
+> **[v0.15.0 本地开发版](docs/v0.15.0.md)**　[用 MicaRunKit 接入应用](docs/runtime-kit.md) · [Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
 >
 > 把运行时和一个小模型放进应用资源即可离线对话。不依赖已安装的 MicaRun、Python、常驻 HTTP 服务或管理密钥。流式生成、语音、按需预热、授权观察、打断和空闲释放共用同一调度器。此分支尚未发布，上方下载链接对应 v0.14.0。
 

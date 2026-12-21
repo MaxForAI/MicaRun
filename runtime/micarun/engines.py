@@ -87,8 +87,8 @@ def remaining(cancel, deadline):
         raise RunError("本地任务超时，请缩短输入后重试。")
 
 
-def messages(proc, task):
-    deadline = time.monotonic()+1800
+def messages(proc, task, *, timeout=1800, first_timeout=None):
+    deadline = time.monotonic() + (timeout if first_timeout is None else first_timeout)
     buffer = b""
     while True:
         remaining(task.cancel,deadline)
@@ -108,8 +108,11 @@ def messages(proc, task):
             continue
         line, buffer = buffer.split(b"\n",1)
         item = json.loads(line)
+        if first_timeout is not None:
+            first_timeout = None
+            deadline = time.monotonic() + timeout
         if task.kind == "tts" and item.get("event") == "saved":
-            deadline = time.monotonic()+1800
+            deadline = time.monotonic()+timeout
         yield item
 
 
@@ -176,7 +179,8 @@ class Chat:
                 # Only a compatible foreground request retains weights. For
                 # pressure, pause and a stalled prefill, use the exit path.
                 if (not streaming or not task.interrupted or task.next_bits or
-                        (self.handoff_at and time.monotonic()-self.handoff_at>1.2)):
+                        (self.handoff_at and time.monotonic()-self.handoff_at>
+                         (.35 if task.stop_at_boundary else 1.2))):
                     raise Yielded
                 if not self.handoff_at:
                     packet = (json.dumps({"id":task.id,"target":task.sent_target,"handoff":True,
@@ -195,7 +199,7 @@ class Chat:
                     task.sent_target = level
             if b"\n" in self.buffer:
                 break
-            if not select.select([self.p.stdout], [], [], .025 if streaming and task.background else .12)[0]:
+            if not select.select([self.p.stdout], [], [], .025 if streaming and (task.background or task.client) else .12)[0]:
                 continue
             data = os.read(self.p.stdout.fileno(), 65536)
             if not data or len(self.buffer) > 512 * 1024:
@@ -256,7 +260,7 @@ class Chat:
         if self.saved_key == task.resume_key:
             self.saved_key = ""
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
-                       resumeKey=task.resume_key, interruptible=task.background,
+                       resumeKey=task.resume_key, interruptible=task.background or bool(task.client),
                        calibration=task.calibration)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
@@ -310,7 +314,10 @@ class Chat:
                 self.charge = task.charge
                 task.kept_worker = True
                 task.saved_tokens = event.get("cachedTokens", 0)
-                self.saved_key = task.resume_key if task.saved_tokens else ""
+                if task.saved_tokens:
+                    self.saved_key = task.resume_key
+                elif task.cache_limit:
+                    self.saved_key = ""
                 raise HandedOff
             elif event["event"] == "precision":
                 event.pop("event")

@@ -6,6 +6,12 @@ import AVFoundation
 struct VoiceWorker {
     static func main() throws {
         let args = CommandLine.arguments
+        if args.count == 2 && args[1] == "--stream" {
+            let stream = VoiceStream()
+            stream.read()
+            withExtendedLifetime(stream) { RunLoop.main.run() }
+            return
+        }
         if args.count == 2 && args[1] == "--list" {
             let voices = AVSpeechSynthesisVoice.speechVoices().filter { voice in
                 !voice.voiceTraits.contains(.isPersonalVoice) && !voice.identifier.isEmpty

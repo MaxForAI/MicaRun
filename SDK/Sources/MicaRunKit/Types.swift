@@ -45,12 +45,15 @@ public struct SpeechOptions: Sendable {
     public var voice: String
     public var rate: Int
     public var instructions: String
+    /// Seconds from submission to the first packet, including queue time. Nil allows a slow cold start.
+    public var firstAudioTimeout: TimeInterval?
     public init(model: String = "macos-speech", voice: String = "auto", rate: Int = 190,
-                instructions: String = "") {
+                instructions: String = "", firstAudioTimeout: TimeInterval? = nil) {
         self.model = model
         self.voice = voice
         self.rate = rate
         self.instructions = instructions
+        self.firstAudioTimeout = firstAudioTimeout
     }
 }
 

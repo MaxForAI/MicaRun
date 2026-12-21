@@ -14,7 +14,7 @@ import wave
 
 from .catalog import Cancelled, expected_files, valid
 from .engines import messages, IntegrityError, RunError, TaskInterrupt, pcm_duration, signature, stop_child
-from .routing import FISH, VOX, KOKORO, QWEN_TTS
+from .routing import FISH, VOX, KOKORO, QWEN_TTS, SYSTEM
 
 
 def split_text(text):
@@ -110,6 +110,9 @@ class VoiceCheckpoint:
             raw = src.read(2*(samples-self.delivered))
         if len(raw) != 2*(samples-self.delivered):
             raise RunError("语音流片段不完整。")
+        self.publish_block(task, emit, raw, rate)
+
+    def publish_block(self, task, emit, raw, rate):
         if not raw:
             return
         if task.cursor and not self.delivered:
@@ -117,7 +120,7 @@ class VoiceCheckpoint:
         self.timing.setdefault("firstAudioMs", ms(task.created))
         self.offset = audio_packets(emit, raw, rate, self.offset)
         self.seconds = round(self.offset/rate, 3)
-        self.delivered = samples
+        self.delivered += len(raw)//2
         self.digest.update(raw)
 
     def commit(self):
@@ -170,6 +173,8 @@ class VoiceProcess:
         engine = self.engines
         command = [str(engine.chat.python), "-I", "-B", "-u", str(engine.root/"speech.py"),
                    str(os.getpid()), model]
+        if model == SYSTEM:
+            command = [str(engine.root/"bin/voice-worker"), "--stream"]
         self.proc = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
             env=dict(os.environ, HF_HOME=str(engine.temp/"speech-cache")),

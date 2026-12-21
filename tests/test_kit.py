@@ -100,6 +100,15 @@ class ClientTests(unittest.TestCase):
         self.addCleanup(self.owner.close)
         self.addCleanup(self.guest.close)
 
+    def test_optional_slow_voice_retry_only_accepts_explicit_true(self):
+        for i,value in enumerate((True,False,1,"yes")):
+            self.owner.handle(dict(op="tts", id=f"say{i}",args=dict(text="早安",retrySlowVoice=value)))
+            task = self.c.queue[-1]
+            self.assertTrue(task.args["direct"])
+            self.assertEqual(task.args.get("retrySlowVoice",False), value is True)
+        self.owner.handle(dict(op="tts",id="plain",args=dict(text="Test")))
+        self.assertNotIn("retrySlowVoice",self.c.queue[-1].args)
+
     def test_unprivileged_fields_removed(self):
         raw = dict(PROMPT, embedding=True, voiceTurn=True, contract={"bad":True}, persist=True,
                    client="injected", resumeKey="user-supplied", precision="source")
@@ -189,6 +198,33 @@ class ClientTests(unittest.TestCase):
         self.c._preempt(fg,job,8000*MIB,"normal",{},now)
         self.assertTrue(job.interrupted)
         self.assertEqual(job.cache_limit, MAX_BYTES)
+
+    def test_cancel_sdk_turn_stops_at_active_boundary_without_new_cache(self):
+        self.owner.handle(dict(op="chat", id="turn", args=PROMPT))
+        job = self.c.queue.pop()
+        job.cursor = 1
+        self.c.busy["chat"] = job
+        try:
+            self.assertTrue(self.c.cancel(job.id))
+            self.assertTrue(job.stop_at_boundary and job.interrupted and job.yield_requested.is_set())
+            self.assertFalse(job.cancel.is_set())
+            self.assertEqual(job.cache_limit, 0)
+        finally:
+            self.c.busy.clear()
+
+    def test_no_soft_stop_for_loading_background_or_immediate_release(self):
+        for index, (started, background, idle) in enumerate([(False, False, 30), (True, True, 30), (True, False, 0)]):
+            self.c.idle = idle
+            self.owner.handle(dict(op="chat",id=str(index),args=PROMPT,background=background))
+            job = self.c.queue.pop()
+            job.cursor = int(started)
+            self.c.busy["chat"] = job
+            try:
+                self.assertTrue(self.c.cancel(job.id))
+                self.assertTrue(job.cancel.is_set())
+                self.assertFalse(job.stop_at_boundary)
+            finally:
+                self.c.busy.clear()
 
     def test_no_default_listener(self):
         hub = Hub(self.c, "owner", self.events.append)
