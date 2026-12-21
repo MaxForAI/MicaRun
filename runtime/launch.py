@@ -13,6 +13,7 @@ from micarun import VERSION
 from micarun.api_server import API, DEFAULT_PORT
 from micarun.api_jobs import ApiJobs, Problem
 from micarun.host import config, create, library
+from micarun.peers import Hub
 from micarun.engines import RunError
 from micarun.store import Store
 from micarun.profile import Profile
@@ -47,7 +48,13 @@ def main():
     args = parser.parse_args()
     data = args.data.resolve()
     with library(data), tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
-        control, bank = create(ROOT, data, Path(tmp), emit)
+        hub = None
+        def dispatch(item):
+            emit(item)
+            if hub and item.get("event") == "state":
+                hub.update(item)
+        control, bank = create(ROOT, data, Path(tmp), dispatch)
+        hub = Hub(control, "desktop", lambda _:None)
         engines = control.engines
         registry = engines.models
         control.recovery=Recovery(data,registry,emit,args.temp)
@@ -55,7 +62,7 @@ def main():
         control.quality = Quality(control, data)
         control.api_jobs=ApiJobs(control,data,emit)
         control.notebook=Notebook(data,engines.temp,emit)
-        api = API(control)
+        api = API(control, hub)
         profile = Profile(control,data)
         try:
             emit({"event": "ready", "version": VERSION, "first":profile.first,
@@ -192,6 +199,7 @@ def main():
         finally:
             control.suspend()
             api.close()
+            hub.close()
             store.stop(closing=True)
             control.close()
 

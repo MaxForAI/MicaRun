@@ -19,6 +19,9 @@ import MicaRunKit
                 engine = adjacent
             } else { engine = URL(fileURLWithPath:"dist/MicaRunKit/engine") }
             let directory = take("--scan").map { URL(fileURLWithPath:$0) }
+            let connection = take("--connect"), output = take("--connection")
+            let listen = take("--port"), apiPort = take("--api-port")
+            let cacheMode = take("--cache") ?? "memory"
             let languageFlag = take("--language")
             let purpose = take("--purpose") ?? "all"
             let approved = args.last == "--approve"
@@ -33,13 +36,42 @@ import MicaRunKit
             if ["help","-h","--help"].contains(cmd) { print(usage); return }
             if cmd == "version" { print(MicaRuntime.version); return }
             let start = ProcessInfo.processInfo.systemUptime
-            let kit = try MicaRuntime(engine: engine, data: folder, client: "micactl")
+            guard let cache = PrefixCache(rawValue:cacheMode),
+                  connection == nil || apiPort == nil,
+                  cmd == "serve" ? (output != nil && apiPort == nil && connection == nil) : (output == nil && listen == nil),
+                  !["--connect","--connection","--api-port","--port","--cache"].contains(where:args.contains)
+            else { throw MicaError(usage, code:.invalidRequest) }
+            let kit: MicaRuntime
+            if connection != nil || apiPort != nil {
+                let endpoint: LocalEndpoint
+                if let connection {
+                    endpoint = try Service.read(connection)
+                } else {
+                    guard let port = apiPort.flatMap(Int.init), let key = ProcessInfo.processInfo.environment["MICARUN_API_KEY"]
+                    else { throw MicaError("请设置 MICARUN_API_KEY 并提供本机接口端口。") }
+                    endpoint = try LocalEndpoint(port:port, accessKey:key)
+                }
+                let scope: Scope = cmd == "transcribe" ? .asr : cmd == "voices" ? .tts : .chat
+                kit = try await endpoint.connect(client:"cli-"+UUID().uuidString, scopes:[scope])
+            } else {
+                kit = try MicaRuntime(engine: engine, data: folder, client: "micactl")
+            }
             defer { kit.close() }
             let info = try await kit.ready()
             let startup = Int(((ProcessInfo.processInfo.systemUptime-start)*1000).rounded())
             switch cmd {
+            case "serve":
+                guard let file = output, let port = Int(listen ?? "0") else { throw MicaError(usage) }
+                try await Service.serve(kit, file:file, port:port)
+            case "cache":
+                let usage = try await kit.cacheUsage()
+                print("\(usage.count) entries · \(usage.bytes)/\(usage.limit) bytes")
+            case "clear-cache":
+                guard approved else { throw MicaError("请确认清空缓存后加 --approve。") }
+                print("Remaining", try await kit.clearCache().bytes, "bytes")
             case "status":
                 print("MicaRun \(info.version) · \(info.profile ?? "legacy") · \(info.state.workers) workers · \(startup) ms")
+                print("Budget \(info.state.cap) bytes · warm \(info.state.warm) · \(info.state.bits)bit")
                 print("Capabilities", info.capabilities.joined(separator:", "), info.features?.joined(separator:", ") ?? "")
                 for m in info.models { print(m.kind, m.id, m.bits, m.title) }
             case "catalog":
@@ -107,7 +139,7 @@ import MicaRunKit
                 else { try await kit.discardPartial(model, approved:true) }
                 print("OK", model)
             case "ask":
-                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model: model))
+                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, cache:cache))
                 for try await packet in chat where packet.event == .delta {
                     FileHandle.standardOutput.write(Data((packet.text ?? "").utf8))
                 }
@@ -131,6 +163,10 @@ import MicaRunKit
 
     static let usage = """
     micactl [--engine DIR] [--data DIR] [--model ID] COMMAND
+      serve --connection NEW_PRIVATE_FILE [--port 0]   (stdin: release | status | stop)
+      --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
+      --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
+      cache | clear-cache --approve | ask TEXT [--cache memory|ssd|off]
       version | status | ask TEXT | check | measure | benchmark | voices
       catalog [--scan MODEL_PARENT] | transcribe FILE [--language LANG]
       recommend [chat|asr|tts] [--language zh|en|ja|ko] [--purpose all|writing|code|general|follow|instruction]

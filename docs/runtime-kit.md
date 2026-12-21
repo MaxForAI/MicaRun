@@ -126,6 +126,30 @@ func share(engine: URL, data: URL) async throws {
 - `.chat` 允许提交文本和预热，`.asr` 允许传入音频采样，`.tts` 允许用标准系统声音合成。`.observe` 允许查看模型、内存、客户端名称与任务计数。`.jobs` 还需要至少一种计算权限。管理操作只在启动连接开放。受邀连接不能用宿主文件路径或私有音色，也看不到其他连接的提示词、结果或任务编号。
 - 控制台观察可以单独调用 `StatusShare.open(runtime)` 并保留返回对象，在「运行状态」中打开已授权应用。票据默认 10 分钟，调用 `end()` 撤销。每次重新连接需新邀请。
 
+## 让命令行、Swift 和 HTTP 使用同一个调度器
+
+私有模式仍是默认值。只有主动打开本机 API 后才监听 127.0.0.1。运行下面的命令不需要打开图形界面。在两个终端使用同一个私有连接文件，示例假定运行目录为解压后的开发包目录。
+
+```sh
+# 第一个终端。目录应由当前用户控制，文件必须尚不存在。
+./micactl serve --connection "$HOME/.micarun-local.json"
+# 第二个终端
+./micactl --connect "$HOME/.micarun-local.json" status
+./micactl --connect "$HOME/.micarun-local.json" ask '请用一句话介绍本地推理。'
+```
+
+启动终端可输入 `status`、`release` 或 `stop`。正常停止会关闭接口并删除凭据文件。异常断电后可能留有失效文件，程序不会覆盖它。桌面端开启本机 API 后也可使用 `micactl --api-port 11439 ask '你好'`，把当前密钥放入该进程的 `MICARUN_API_KEY` 环境变量，端口按实际值填写。连接失败直接报错，不会另开一份权重。
+
+```swift
+let endpoint = try await runtime.startLocalAPI()  // port 0 让系统分配端口
+let peer = try await endpoint.connect(client: "editor", scopes: [.chat])
+let snapshot = try await peer.status()
+peer.close()
+try await runtime.stopLocalAPI()
+```
+
+通过受信通道传递凭据。HTTP 继续使用 Bearer 验证和 `/v1/chat/completions`。通过 `GET /v1/runtime` 读取汇总状态和预算，通过 `GET /v1/openapi.json` 查看此组件实际提供的路径。`POST /v1/runtime/invitations` 仅签发短期、单次、本机推理邀请，权限仅限组件支持的 chat、asr 或 tts，最长 300 秒。通过此入口连接的应用无法取得管理权、其他应用名称、作业或私有文件。启动方可以调用 `rotateLocalKey()`，换钥、关闭接口和启动方退出会撤销由该接口发出的邀请及连接。普通 SDK 直连邀请保持原生命周期。仅启动方可以释放闲置模型。SDK 的 HTTP 接口只提供对应组件的实时推理，桌面端另外提供视频和持久 HTTP 作业。
+
 ## 让行、取消与跨重启作业
 
 `ChatOptions(background: true)` 让长文在前台请求到达时让行。相同模型、位宽和精度层级下，预算允许时保留一份短期 KV 缓存，上限 192 MiB、30 秒。只有原调用及完全匹配的 token 前缀能取回缓存，`reusedTokens` 包含已复用的输入部分。缓存不落盘。丢失缓存后，同模型、同精度的贪心解码按原顺序重建已提交部分，重建时间随长度增长。随机采样、换精度或换运行环境可能改变后续文字。

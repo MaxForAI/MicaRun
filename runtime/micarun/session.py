@@ -76,6 +76,7 @@ class Session:
         self.upload = None
         self.recent = deque(maxlen=1024)
         self.closed = False
+        self.aggregate = False
         self.memory_scope = uuid.uuid4().hex
 
     def inventory(self):
@@ -101,7 +102,7 @@ class Session:
 
     def state(self, snap):
         own = set(self.jobs.values())
-        visible = "observe" in self.scopes
+        visible = "observe" in self.scopes or self.aggregate
         state = dict(workers=len(snap["workers"]), tasks=sum(t["id"] in own for t in snap["tasks"]),
                      idle=snap["idle"], pressure=snap["pressure"], warm=snap["warm"] if visible else "",
                      bits=snap["warmBits"] if visible else 0, cap=snap["cap"],
@@ -116,7 +117,8 @@ class Session:
                 state["calibration"] = ("checking" if task and task.maintenance else
                                         "pending" if report.get("reason") in ("idle","interrupted")
                                         else report.get("status"))
-            state["clients"] = self.hub.usage(snap) if self.hub else []
+            if "observe" in self.scopes:
+                state["clients"] = self.hub.usage(snap) if self.hub else []
         return state
 
     def features(self):
@@ -132,6 +134,7 @@ class Session:
             features.append("voices")
         if self.hub and "manage" in self.scopes:
             features.append("sharing")
+            features.append("localAPI")
             if "neuralVoice" in self.hub.components:
                 features.append("neuralVoice")
             if self.hub.library:
@@ -148,7 +151,7 @@ class Session:
                            state=self.state(self.control.snapshot())))
 
     def update(self, snap):
-        if not self.closed and "observe" in self.scopes:
+        if not self.closed and ("observe" in self.scopes or self.aggregate):
             self.send(dict(event="state", state=self.state(snap)))
 
     def close(self):
@@ -253,6 +256,11 @@ class Session:
             if "manage" not in self.scopes:
                 raise RequestError("forbidden", "当前连接无权管理缓存。")
             self.send(dict(event="done", id=key, cache=c.prefix_status(clear=op=="clearCache")))
+            return
+        if op in ("startAPI", "rotateAPI", "stopAPI"):
+            if not self.hub or "manage" not in self.scopes:
+                raise RequestError("forbidden", "仅启动应用可以管理本机接口。")
+            self.send(dict(event="done", id=key, **self.hub.endpoint(op, msg)))
             return
         if op in ("status", "release"):
             if op == "release":

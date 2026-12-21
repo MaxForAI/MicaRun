@@ -154,6 +154,7 @@ public struct Packet: Decodable, Sendable {
     public let state: RuntimeState?
     public let plan: Estimate?
     public let invitation: Invitation?
+    public let endpoint: LocalEndpoint?
     public let tasks: [RuntimeTask]?
     public let code, result: String?
     public let models: [LocalModel]?

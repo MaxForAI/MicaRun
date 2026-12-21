@@ -87,6 +87,7 @@ class Hub:
         self.owner = Session(control, name, send, self.public | {"manage"}, self)
         self.claims = {}
         self.library = ModelLibrary(self, data) if data else None
+        self.api = None
         self.listener = None
         self.path = None
         self.limit = threading.BoundedSemaphore(12)
@@ -112,7 +113,7 @@ class Hub:
                     grant["session"].update(snap)
             self.owner.update(snap)
 
-    def manage(self, op, msg):
+    def manage(self, op, msg, *, issuer=None):
         name = check_id(msg.get("name"))
         if op == "revoke":
             return dict(accepted=self.revoke(name))
@@ -125,7 +126,7 @@ class Hub:
         if self.listener is None:
             self._start()
         key = secrets.token_urlsafe(32)
-        grant = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl)
+        grant = dict(key=key, scopes=set(scopes), expires=time.monotonic() + ttl, issuer=issuer)
         # Expiry must not depend on telemetry ticks, traffic or a client polling.
         self.claims[name] = grant
         timer = threading.Timer(ttl, self._expire, args=(name, grant))
@@ -133,6 +134,34 @@ class Hub:
         timer.daemon = True
         timer.start()
         return dict(invitation=dict(path=str(self.path), name=name, token=key))
+
+    def revoke_issuer(self, issuer):
+        with self.control.condition:
+            for name, grant in list(self.claims.items()):
+                if grant.get("issuer") is issuer:
+                    self._revoke(name)
+
+    def endpoint(self, op, msg):
+        if op == "startAPI":
+            # Import and bind only on explicit opt-in by the owner.
+            if not self.api:
+                from .api_server import API
+                self.api = API(self.control, self)
+            port = msg.get("port", 0)
+            if self.api.server and port not in (0, self.api.server.port):
+                raise RequestError("busy", "请先关闭正在运行的本机接口。")
+            return dict(endpoint=self.api.switch(True, port))
+        if op == "rotateAPI" and self.api:
+            return dict(endpoint=self.api.rotate())
+        if op == "stopAPI":
+            self.stop_api()
+            return dict(accepted=True)
+        raise RequestError("unavailable", "本机接口尚未开启。")
+
+    def stop_api(self):
+        if self.api:
+            self.api.close()
+            self.api = None
 
     def _expire(self, name, issued):
         with self.control.condition:
@@ -158,6 +187,7 @@ class Hub:
     def retire(self):
         """Discard old invitations before opening a fresh one-owner rendezvous."""
         with self.control.condition:
+            self.stop_api()
             self.owner.close()
             self._stop()
             for name, grant in list(self.claims.items()):
@@ -198,6 +228,7 @@ class Hub:
 
     def close(self):
         with self.control.condition:
+            self.stop_api()
             self.owner.close()
             for name in list(self.claims):
                 self.revoke(name)
@@ -270,6 +301,7 @@ class Hub:
                     writer = Writer(fout, lambda: disconnect(sock))
                     session = Session(self.control, name, writer, scopes, self)
                     if grant:
+                        session.aggregate = grant.get("issuer") is not None
                         grant.update(session=session, sock=sock, key=None)
                     else:
                         self.owner = session

@@ -15,15 +15,17 @@ import time
 from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, JSON_LIMIT,
                          MODELS, READ_ONLY, SCHEMA, SPEECH, VOICE_LIST, voices_filter, UPLOADS, Problem, audio_request,
                          chat_request, generation_request, need, safe_data, speech_request,
-                         video_request)
+                         video_request, object_from)
 from .api_jobs import route as job_route, submission
 from . import responses, embeddings
 from .engines import RunError
 from .chat_contract import Output, ContractError
-from .routing import api_defaults, available_models
+from .routing import SYSTEM, api_defaults, available_models
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 11439
+RUNTIME = b"/v1/runtime"
+INVITATIONS = b"/v1/runtime/invitations"
 
 
 def encode(data):
@@ -45,12 +47,23 @@ class LocalServer(ThreadingTCPServer):
     request_queue_size = 8
     allow_reuse_address = True
 
-    def __init__(self, port, control):
+    def __init__(self, port, control, hub=None):
         # Only a user-initiated opt-in imports the optional protocol parser.
         import h11
         self.h11 = h11
         self.secret = new_key()
         self.control = control
+        self.hub = hub
+        self.kit = bool(hub and hub.data is not None)
+        self.endpoints = set(READ_ONLY) | set(ENDPOINTS) | {responses.PATH, embeddings.PATH}
+        if self.kit:
+            self.endpoints -= {ANALYSIS, GENERATE}
+            if "asr" not in hub.components:
+                self.endpoints.discard(ASR)
+            if "tts" not in hub.components:
+                self.endpoints -= {VOICE_LIST, SPEECH}
+        if hub:
+            self.endpoints.update((RUNTIME, INVITATIONS))
         self.closing = threading.Event()
         self.lock = threading.Lock()
         self.jobs = set()
@@ -91,6 +104,8 @@ class LocalServer(ThreadingTCPServer):
 
     def stop(self):
         self.closing.set()
+        if self.hub:
+            self.hub.revoke_issuer(self)
         self.shutdown()
         self.server_close()
         with self.lock:
@@ -105,8 +120,9 @@ class LocalServer(ThreadingTCPServer):
 
 
 class API:
-    def __init__(self, control):
+    def __init__(self, control, hub=None):
         self.control = control
+        self.hub = hub
         self.server = None
 
     def status(self, *, secret=False):
@@ -126,7 +142,7 @@ class API:
             self.close()
         elif not self.server:
             try:
-                self.server = LocalServer(port, self.control)
+                self.server = LocalServer(port, self.control, self.hub)
             except OSError as e:
                 raise RunError("无法开启接口，请检查端口是否被占用。") from e
             except ImportError as e:
@@ -139,7 +155,10 @@ class API:
     def rotate(self):
         if not self.server:
             raise RunError("请先开启本地 API。")
-        self.server.secret = new_key()
+        with self.control.condition:
+            self.server.secret = new_key()
+            if self.hub:
+                self.hub.revoke_issuer(self.server)
         return self.status(secret=True)
 
     def close(self):
@@ -163,14 +182,25 @@ class Handler(BaseRequestHandler):
             state = self.control.snapshot()
             self.available = available_models(self.control.engines.models, state["installed"])
             defaults = self.defaults = api_defaults(state["routes"])
+            if self.server.kit:
+                for kind in self.available:
+                    if kind not in self.server.hub.components:
+                        self.available[kind] = []
+                if "neuralVoice" not in self.server.hub.components:
+                    self.available["tts"] = [s for s in self.available["tts"] if s == SYSTEM]
             if self.job_route:
                 self.jobs(target,ctype,body,state)
+            elif target == RUNTIME:
+                self.runtime(state)
+            elif target == INVITATIONS:
+                self.invite(body)
             elif target == SCHEMA:
                 from .openapi import schema
                 shared = any(row["available"] for row in self.control.voices.public(state["installed"]))
                 entry=self.control.engines.models.get(embeddings.DEFAULT_MODEL)
                 automatic=bool(entry and embeddings.DEFAULT_MODEL in self.available["chat"] and embeddings.member(entry))
-                self.json(schema(self.available, defaults, self.server.port, shared=shared, embedding_auto=automatic))
+                doc = schema(self.available, defaults, self.server.port, shared=shared, embedding_auto=automatic)
+                self.json(self.runtime_schema(doc))
             elif target == MODELS:
                 self.list_models()
             elif target == VOICE_LIST:
@@ -200,6 +230,50 @@ class Handler(BaseRequestHandler):
             return
         except Exception:
             self.fail(Problem(500, "本机处理失败。"))
+
+    def runtime_schema(self, doc):
+        s = self.server
+        paths = doc["paths"]
+        if s.kit:
+            for path in list(paths):
+                if path.encode() not in s.endpoints:
+                    del paths[path]
+        if s.hub:
+            paths[RUNTIME.decode()] = {"get":{"operationId":"runtimeStatus",
+                "responses":{"200":{"description":"Aggregate scheduler and budget. No client names or prompts."}}}}
+            paths[INVITATIONS.decode()] = {"post":{"operationId":"connectRuntime",
+                "requestBody":{"required":True,"content":{"application/json":{"schema":{
+                    "type":"object","additionalProperties":False,"required":["name","scopes"],
+                    "properties":{"name":{"type":"string"},"ttl":{"type":"integer","minimum":1,"maximum":300},
+                    "scopes":{"type":"array","items":{"type":"string","enum":sorted(
+                        s.hub.public & {"chat","tts","asr"})},"minItems":1}}}}}},
+                "responses":{"200":{"description":"Single-use local MicaRunKit invitation."}}}}
+        return doc
+
+    def runtime(self, state):
+        from . import VERSION
+        hub = self.server.hub
+        self.json(dict(version=VERSION, profile=hub.profile, workers=len(state["workers"]),
+                       active=len(state["tasks"]), warm=state["warm"], bits=state["warmBits"],
+                       pressure=state["pressure"], cap=state["cap"], idle=state["idle"],
+                       scopes=sorted(hub.public & {"chat","tts","asr"})))
+
+    def invite(self, body):
+        s = self.server
+        packet = object_from(body, {"name", "scopes", "ttl"})
+        ttl, scopes = packet.get("ttl", 300), packet.get("scopes")
+        need(type(ttl) is int and 1 <= ttl <= 300 and isinstance(scopes, list) and
+             1 <= len(scopes) <= 3 and all(isinstance(k, str) and k in ("chat", "asr", "tts")
+                                             and k in s.hub.public for k in scopes),
+             "仅可申请已安装组件的短期推理权限。", 403)
+        with self.control.condition:
+            need(not s.closing.is_set() and secrets.compare_digest(s.secret, self.authorized),
+                 "请提供当前会话的访问密钥。", 401)
+            try:
+                result = s.hub.manage("invite", packet, issuer=s)
+            except RunError as error:
+                raise Problem(400, str(error)) from None
+        self.json(result["invitation"])
 
     def fail(self, exc):
         try:
@@ -233,18 +307,20 @@ class Handler(BaseRequestHandler):
                 hosts = [f"{host}:{self.server.port}".encode() for host in (HOST, "localhost")]
                 need(headers.get(b"host") in hosts and b"origin" not in headers and
                      b"sec-fetch-site" not in headers, "仅限本机非浏览器客户端。", 403)
-                token = b"Bearer " + self.server.secret.encode()
+                self.authorized = self.server.secret
+                token = b"Bearer " + self.authorized.encode()
                 need(secrets.compare_digest(headers.get(b"authorization", b""), token),
                      "请提供当前会话的访问密钥。", 401)
                 target, sep, self.query = req.target.partition(b"?")
                 need(not sep or target==VOICE_LIST,"接口不存在。",404)
-                self.job_route = job_route(target,req.method)
+                self.job_route = None if self.server.kit else job_route(target,req.method)
                 if self.job_route:
                     has_body,upload = self.job_route[:2]
                 else:
-                    need(target in READ_ONLY or target in ENDPOINTS or target in (responses.PATH,embeddings.PATH), "接口不存在。", 404)
-                    need(req.method == (b"GET" if target in READ_ONLY else b"POST"), "方法不支持。", 405)
-                    has_body,upload = target not in READ_ONLY,target in UPLOADS
+                    need(target in self.server.endpoints, "接口不存在。", 404)
+                    readonly = target in READ_ONLY or target == RUNTIME
+                    need(req.method == (b"GET" if readonly else b"POST"), "方法不支持。", 405)
+                    has_body,upload = not readonly,target in UPLOADS
                 need(b"transfer-encoding" not in headers and b"content-encoding" not in headers,
                      "需直接提交带 Content-Length 的请求。")
                 length = int(headers.get(b"content-length", b"0"))
@@ -329,7 +405,10 @@ class Handler(BaseRequestHandler):
         rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,
                      default=name == self.defaults[kind])
                 for kind, names in self.available.items() for name in names]
-        self.json(dict(object="list", data=rows, defaults=self.defaults))
+        defaults = self.defaults
+        if self.server.kit:
+            defaults = {k:v for k,v in defaults.items() if k in self.server.hub.components}
+        self.json(dict(object="list", data=rows, defaults=defaults))
 
     @contextmanager
     def events(self, kind, args):
@@ -344,8 +423,9 @@ class Handler(BaseRequestHandler):
             inbox.put(event)
 
         s = self.server
-        with s.lock:
+        with self.control.condition, s.lock:
             need(not s.closing.is_set(), "接口已关闭。", 503)
+            need(secrets.compare_digest(s.secret, self.authorized), "会话密钥已变更。", 401)
             try:
                 self.control.submit(self.task_id, kind, args, sink=enqueue)
             except RunError as exc:

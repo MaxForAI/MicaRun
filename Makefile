@@ -23,7 +23,11 @@ sdk-test:
 	.build/kit-checks
 
 .PHONY: kit-shared-test
-.PHONY: kit-prefix-test
+.PHONY: kit-prefix-test kit-endpoint-test
+kit-endpoint-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_endpoint.py --output .build/logs/endpoint.json
+
 kit-prefix-test:
 	mkdir -p .build/logs
 	$(PYTHON) -B -u tools/kit_prefix.py --output .build/logs/prefix.json

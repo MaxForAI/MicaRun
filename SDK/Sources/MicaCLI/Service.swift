@@ -1,0 +1,86 @@
+import Darwin
+import Foundation
+import MicaRunKit
+
+/// A caller-picked file is the only on-disk copy made by serve. Never
+/// overwrite a pre-existing path or unlink someone else's replacement.
+private final class LeaseFile {
+    private let url: URL
+    private let fd: Int32
+
+    init(_ url: URL, endpoint: LocalEndpoint) throws {
+        self.url = url
+        let data = try JSONEncoder().encode(endpoint)
+        fd = open(url.path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw MicaError("连接文件已存在或目录不可写，请选择一个新文件。") }
+        do {
+            try FileHandle(fileDescriptor:fd, closeOnDealloc:false).write(contentsOf:data)
+        } catch {
+            remove()
+            Darwin.close(fd)
+            throw error
+        }
+    }
+
+    func remove() {
+        var original = stat(), current = stat()
+        if fstat(fd, &original) == 0 && lstat(url.path, &current) == 0 &&
+            original.st_ino == current.st_ino && original.st_dev == current.st_dev {
+            unlink(url.path)
+        }
+    }
+    deinit { Darwin.close(fd) }
+}
+
+enum Service {
+    static func read(_ path: String) throws -> LocalEndpoint {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw MicaError("找不到连接文件。") }
+        defer { Darwin.close(fd) }
+        var s = stat()
+        guard fstat(fd, &s) == 0, s.st_uid == getuid(), s.st_mode & S_IFMT == S_IFREG,
+              s.st_mode & 0o077 == 0, s.st_nlink == 1, s.st_size > 0, s.st_size <= 4096 else {
+            throw MicaError("需要当前用户的私有连接文件。")
+        }
+        let handle = FileHandle(fileDescriptor:fd, closeOnDealloc:false)
+        return try JSONDecoder().decode(LocalEndpoint.self, from:handle.read(upToCount:4096) ?? Data())
+    }
+
+    @MainActor static func serve(_ kit: MicaRuntime, file: String, port: Int) async throws {
+        let (stream, continuation) = AsyncStream.makeStream(of:String.self, bufferingPolicy:.bufferingNewest(8))
+        let signals = [SIGINT, SIGTERM, SIGHUP].map { number -> DispatchSourceSignal in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal:number, queue:.main)
+            source.setEventHandler { continuation.finish() }
+            source.resume()
+            return source
+        }
+        defer { for source in signals { source.cancel() } }
+        kit.onDisconnect = { _ in continuation.finish() }
+        let endpoint = try await kit.startLocalAPI(port:port)
+        let lease = try LeaseFile(URL(fileURLWithPath:file), endpoint:endpoint)
+        defer { lease.remove() }
+        print("Ready \(endpoint.baseURL) · release | status | stop")
+        fflush(stdout)
+        let reader = Task.detached {
+            while !Task.isCancelled, let line = readLine() {
+                if line == "stop" { continuation.finish(); break }
+                continuation.yield(line)
+            }
+        }
+        defer { reader.cancel() }
+        for await command in stream {
+            switch command {
+            case "release":
+                let state = try await kit.releaseIdle()
+                print("Released idle models · \(state.workers) workers")
+            case "status":
+                let state = try await kit.status()
+                print("Status · \(state.workers) workers · \(state.cap) bytes · \(state.warm)")
+            default: print("release | status | stop")
+            }
+            fflush(stdout)
+        }
+        if !kit.isClosed { try await kit.stopLocalAPI() }
+    }
+}
