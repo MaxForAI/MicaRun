@@ -6,7 +6,7 @@ import Foundation
     /// In .whileConnected only previously authorized, connected compute clients
     /// extend service lifetime. The default ends every grant with its owner.
     public enum Sharing: Sendable { case privateProcess, whileConnected }
-    public static let version = "0.16.0"
+    public static let version = "0.17.0"
     public static let protocolVersion = 1
     public enum Idle: Int, Sendable { case immediate = 0, short = 30, standard = 120, fiveMinutes = 300, fifteenMinutes = 900 }
     public enum Preference: String, Sendable { case balanced, quality, speed, compact }
@@ -214,8 +214,10 @@ import Foundation
                           firstTextTimeout: options.firstTextTimeout)
     }
 
-    public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Estimate {
-        guard let plan = try await result("plan", ["kind": "chat", "args": options.arguments(messages)]).plan
+    public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init(),
+                         exact: Bool = true) async throws -> Estimate {
+        guard let plan = try await result("plan", ["kind": "chat", "args": options.arguments(messages),
+                                                  "exact": exact]).plan
         else { throw MicaError("无法预估本次请求。") }
         return plan
     }

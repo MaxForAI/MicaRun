@@ -11,7 +11,7 @@ from .elastic import policy, RESTORE_DELAY
 from .handoff import MAX_BYTES
 from .capabilities import supports_layers
 from .calibration import identity
-from .engines import Advance, IntegrityError, RunError, Yielded
+from .engines import Advance, IntegrityError, RequestRejected, RunError, Yielded
 from .motion_spec import label, final_precision
 from .routing import SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
@@ -477,6 +477,8 @@ class Controller:
             self.condition.notify_all()
 
     def close(self):
+        if hasattr(self.engines, "meter"):
+            self.engines.meter.stop(closing=True)
         with self.condition:
             # A normal app quit preserves journalled desktop or explicit API work.
             # Give workers a chance to report a final committed boundary, then
@@ -577,6 +579,8 @@ class Controller:
                 if exc.model in self.installed:
                     self.installed.remove(exc.model)
             status, result = "failed", {"message": str(exc), "reason":"integrity"}
+        except RequestRejected as exc:
+            status, result = "failed", dict(message=str(exc), **exc.detail)
         except RunError as exc:
             status, result = "failed", {"message": str(exc)}
         except Exception:

@@ -101,6 +101,8 @@ public struct RuntimeInfo: Decodable, Sendable {
 public struct Estimate: Decodable, Sendable {
     public let action, model, reason: String
     public let bytes, bits, level: Int
+    public let contextChecked: Bool?
+    public let context, promptTokens, maxOutputTokens, kvBytes: Int?
 }
 
 public struct Invitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -125,6 +127,7 @@ public struct Packet: Decodable, Sendable {
     public let event: Kind
     public let id, kind, model, label, text, voice, message, finish, choice: String?
     public let waitMs, visibleMs, elapsedMs, tokens, promptTokens, bits, precisionLevel: Int?
+    public let context, maxOutputTokens: Int?
     public let activeBytes, peakBytes, cachedTokens, reusedTokens, resumed, cursor: Int?
     public let cold, deferred, keptWorker, accepted: Bool?
     public let tps, duration: Double?
@@ -154,13 +157,21 @@ public struct Packet: Decodable, Sendable {
 public struct MicaError: LocalizedError, Sendable {
     public enum Code: String, Sendable {
         case startup, disconnected, incompatible, unsupported, invalidRequest, forbidden
-        case unavailable, timeout, busy, integrity, transfer, insufficientSpace, runtime
+        case unavailable, timeout, busy, integrity, transfer, insufficientSpace, contextLength, runtime
     }
     public let code: Code
     public let message: String
+    public let promptTokens, context, maxOutputTokens: Int?
     public var errorDescription: String? { message }
-    public init(_ message: String, code: Code = .runtime) { self.message = message; self.code = code }
+    public init(_ message: String, code: Code = .runtime) {
+        self.message = message; self.code = code
+        promptTokens = nil; context = nil; maxOutputTokens = nil
+    }
     init(_ packet: Packet, fallback: Code) {
-        self.init(packet.message ?? "本地运行请求失败。", code: packet.code.flatMap(Code.init) ?? fallback)
+        message = packet.message ?? "本地运行请求失败。"
+        code = packet.code.flatMap(Code.init) ?? fallback
+        promptTokens = packet.promptTokens
+        context = packet.context
+        maxOutputTokens = packet.maxOutputTokens
     }
 }

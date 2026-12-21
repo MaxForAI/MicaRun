@@ -61,11 +61,21 @@ def complete(model, tokenizer, adapter, task, context):
     from mlx_lm.sample_utils import make_sampler
     from mlx_lm.models.cache import make_prompt_cache
 
-    turn = ChatFormat(tokenizer, task["messages"])
+    try:
+        turn = ChatFormat(tokenizer, task["messages"])
+    except Exception as error:
+        from jinja2.exceptions import TemplateError
+        if not isinstance(error, TemplateError):
+            raise
+        emit("rejected", reason="template", message="此模型无法按当前顺序处理这些对话角色。")
+        return
     prompt = turn.prompt
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
-        emit("error", message=f"本轮输入约 {len(prompt)} 个 token，加上输出上限超过 {context}。请缩短内容或新建对话。")
+        remaining = max(0, context - len(prompt))
+        emit("rejected", reason="context_length", promptTokens=len(prompt), context=context,
+             maxOutputTokens=remaining, message=f"输入 {len(prompt)} 个 token，模型上限 {context}，"
+             f"最多还可输出 {remaining} 个。请缩短输入或调低输出上限。")
         return
     sampler = make_sampler(temp=task["temperature"], top_p=0.9)
     started = time.monotonic()

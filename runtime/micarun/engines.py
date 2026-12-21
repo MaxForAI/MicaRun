@@ -11,6 +11,7 @@ import time
 import wave
 
 from .catalog import Cancelled, valid
+from .context import Meter
 from .routing import SYSTEM
 
 DEVNULL = subprocess.DEVNULL
@@ -18,6 +19,14 @@ DEVNULL = subprocess.DEVNULL
 
 class RunError(Exception):
     pass
+
+
+class RequestRejected(RunError):
+    """A complete terminal reply from a healthy worker, before any decoding."""
+    def __init__(self, frame):
+        super().__init__(frame["message"])
+        self.detail = {k: frame[k] for k in ("reason", "promptTokens", "context", "maxOutputTokens")
+                       if k in frame}
 
 
 class Yielded(Exception):
@@ -286,6 +295,10 @@ class Chat:
                 continue
         while True:
             event = self._read(task, started + 300, streaming=True)
+            if event["event"] == "rejected" and event.get("reason") in ("context_length", "template"):
+                self.last = time.monotonic()
+                self.charge = task.charge
+                raise RequestRejected(event)
             if event["event"] == "maintenanceDone" and task.maintenance:
                 return {}  # keep the user's original idle deadline
             if event["event"] == "prefill":
@@ -370,6 +383,7 @@ class Engines:
         self.temp, self.models, self.paths = temp, models, paths
         self.changed = lambda: None
         self.chat = Chat(python, root / "worker.py", lambda: self.changed())
+        self.meter = Meter(python, root)
         self.whisper = root / "bin" / "whisper-cli"
         self.video = root / "bin" / "video-worker"
         self.motion = root / "motion.py"
@@ -476,7 +490,7 @@ class Engines:
             try:
                 model, folder = self.weights(task.args["model"], task.bits)
                 return self.chat.run(model, folder, task, emit)
-            except HandedOff:
+            except (HandedOff, RequestRejected):
                 raise
             except Exception:
                 self.chat.unload()

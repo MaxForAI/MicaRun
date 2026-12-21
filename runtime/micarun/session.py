@@ -6,6 +6,8 @@ controller's re-entrant lock; writers enqueue frames without blocking admission.
 """
 from collections import deque
 import json
+import subprocess
+import threading
 import uuid
 
 from . import VERSION
@@ -14,7 +16,7 @@ from .kit_library import OPERATIONS
 from .kit_audio import Upload, voices
 from . import kit_jobs
 from .engines import RunError
-from .planner import ID_PATTERN
+from .planner import ID_PATTERN, validate
 from .routing import SYSTEM, VOICES
 
 MAX_LINE = 512 * 1024
@@ -30,7 +32,8 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "promptTokens", "visibleMs", "duration", "sampleRate", "finish",
                     "resumed", "cursor", "deferred", "cachedTokens", "reusedTokens",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
-                    "choice", "voice", "total", "reason", "verifyMs", "loadMs"))
+                    "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
+                    "maxOutputTokens"))
 
 
 def check_id(value):
@@ -67,6 +70,7 @@ class Session:
         self.label, self.send, self.scopes = check_id(client), send, frozenset(scopes)
         self.hub = hub
         self.jobs = {}
+        self.measuring = None
         self.shelf = self.job_reader = None
         self.upload = None
         self.recent = deque(maxlen=1024)
@@ -115,6 +119,8 @@ class Session:
 
     def features(self):
         features = ["tasks"]
+        if "chat" in self.scopes and hasattr(self.control.engines, "meter"):
+            features.append("context")
         if "asr" in self.scopes:
             features.append("pcm16")
         if "tts" in self.scopes:
@@ -191,7 +197,7 @@ class Session:
                     self.close()
                     return False
                 key = check_id(msg.get("id"))
-                if key in self.recent or key in self.jobs or (self.library and self.library.pending(key)):
+                if key in self.recent or key == self.measuring or key in self.jobs or (self.library and self.library.pending(key)):
                     raise RunError("请求编号重复。")
                 request = key
                 self.recent.append(key)
@@ -200,6 +206,26 @@ class Session:
                 self.send(dict(event="failed", id=request, code=getattr(exc, "code", "invalidRequest"), message=(
                     str(exc) if isinstance(exc, RunError) else "无法完成请求，请检查参数。")))
             return True
+
+    def _measure(self, key, args, plan):
+        if self.measuring:
+            raise RequestError("busy", "请等待当前上下文预估完成。")
+        engines = self.control.engines
+        model, folder = engines.weights(plan["model"], plan["bits"])
+        self.measuring = key
+
+        def run():
+            try:
+                plan.update(engines.meter.measure(model, folder, args))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                plan.update(action="unknown", reason="无法核对本地分词器和上下文长度。")
+            finally:
+                with self.control.condition:
+                    if self.measuring == key:
+                        self.measuring = None
+                        if not self.closed:
+                            self.send(dict(event="done", id=key, plan=plan))
+        threading.Thread(target=run, daemon=True).start()
 
     def _handle(self, key, msg):
         op = msg.get("op")
@@ -269,8 +295,14 @@ class Session:
             args.update(messages=[dict(role="user", content="…")], maxTokens=1)
         if op == "plan":
             d = c.forecast(kind, args, precision=precision)
-            self.send(dict(event="done", id=key, plan=dict(action=d.action, reason=d.reason,
-                           model=d.model, bits=d.bits, level=d.level, bytes=d.amount)))
+            plan = dict(action=d.action, reason=d.reason, model=d.model, bits=d.bits,
+                        level=d.level, bytes=d.amount)
+            if kind == "chat" and d.model:
+                plan.update(context=c.engines.models[d.model].get("context"), contextChecked=False)
+                if (msg.get("exact", True) is not False and hasattr(c.engines, "meter")
+                        and d.action in ("run", "evict")):
+                    return self._measure(key, validate("chat", args), plan)
+            self.send(dict(event="done", id=key, plan=plan))
             return
         if len(self.jobs) >= 12:
             raise RequestError("busy", "当前连接的任务过多，请稍后再试。")
@@ -288,7 +320,8 @@ class Session:
                     self._discard_audio()
             data = {k: v for k, v in event.items() if k in OUTPUT}
             if event["event"] == "failed":
-                data["code"] = {"admission":"unavailable", "queue_timeout":"timeout",
+                data["code"] = {"context_length":"contextLength", "template":"invalidRequest",
+                                "admission":"unavailable", "queue_timeout":"timeout",
                                 "integrity":"integrity", "budget_exhausted":"unavailable"}.get(
                                     event.get("reason"), "busy" if op == "warm" else "runtime")
             if "precision" in event:
