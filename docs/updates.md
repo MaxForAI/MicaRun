@@ -2,7 +2,9 @@
 
 ## 用户操作
 
-v0.10.0 和更早版本没有更新器。第一次升级时，请先保存对话和临时文件，正常退出旧版，然后用新版 DMG 中的 MicaRun 覆盖「应用程序」里的旧版。以后使用 v0.11.0 起的完整版即可在应用内更新。
+**从旧版升级到 MicaHub 版**　v0.10 及更早版本没有更新器。v0.11 至 v0.17 的正式版会拒绝旧仓库 API 的重定向。请在[最新正式版](https://github.com/MicaHub/MicaRun/releases/latest)中确认版本号高于本机版本，再下载完整版 DMG。保存草稿和临时文件，退出 MicaRun，将新版拖入「应用程序」并替换旧版。无需删除资料库。v0.11 和 v0.12 的用户请先按[升级与恢复](#升级与恢复)保留原来的随包模型。
+
+以下操作适用于使用 MicaHub 更新地址的完整版。
 
 - 「设置 → 软件更新」显示本机版本、上次检查时间和可用的新版。默认开启自动检查，应用运行时每 24 小时检查一次。关闭开关后仍可通过「检查更新」或应用菜单手动检查。应用退出后没有常驻检查进程。
 - 发布完整的正式版后，设置旁会显示「有更新」。可以先看版本说明，再点击「更新并重启」。只在确认后下载。请给完整 DMG 和解压后的应用留足空间。磁盘镜像内的应用应先拖入「应用程序」。
@@ -37,7 +39,7 @@ old="/Volumes/旧版镜像/MicaRun.app"
 
 ## 网络与验证
 
-`app/UpdateCatalog.swift` 从 [GitHub Releases 的最新正式版接口](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)查询 MaxForAI/MicaRun。检查使用临时会话，无登录凭据、Cookie 或遥测。GitHub 会收到网络连接所需的信息，如 IP 地址。请求不携带对话、模型清单、硬件测量或本地路径。上次的成功查询时间、版本和包大小保存在本机偏好中。
+`app/UpdateCatalog.swift` 从 [GitHub Releases 的最新正式版接口](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)查询 [MicaHub/MicaRun](https://github.com/MicaHub/MicaRun/releases/latest)。检查使用临时会话，无登录凭据、Cookie 或遥测。GitHub 会收到网络连接所需的信息，如 IP 地址。请求不携带对话、模型清单、硬件测量或本地路径。上次的成功查询时间、版本和包大小保存在本机偏好中。
 
 `app/AppUpdates.swift` 仅在用户确认后让 [Sparkle](https://sparkle-project.org/documentation/) 访问指定标签下的 `appcast.xml` 和 DMG。发布标签须为 `vX.Y.Z`，三个分量均按数值比较。忽略草稿和预发布，不安装同版或旧版。只接受固定仓库中对应版本的完整附件。更新清单和 DMG 分别用同一个 Sparkle 密钥签名，清单还要匹配应用标识、目标版本、递增构建号、URL 和文件大小。签名失败不会随时间失效。包签名和 Apple 公证是额外的发布检查。
 
