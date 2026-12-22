@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Mac 版を入手</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Mac 版を入手</strong></a> ·
   <a href="#クイックスタート">使い方</a> ·
   <a href="#開発キット">開発キット</a> ·
   <a href="#ベンチマーク">ベンチマーク</a> ·
@@ -22,16 +22,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **2 つのアプリで、メモリに読み込んだ 1 つのモデルを共有できます。** たとえば、文章作成アプリが下書きを生成している途中で音声アシスタントに話しかけると、MicaRun は下書きを一時停止して質問に答え、その後で続きを生成します。一定時間使われなかったモデルはメモリから解放されます。
 
 **MicaRunKit** はデスクトップアプリを起動せずに使えます。初期状態ではアプリごとに独立して動作し、ホストが招待したクライアントだけがモデル、待ち行列、メモリ予算を共有します。**デスクトップ版**にはモデル管理、文書検索、会議メモの機能もあります。
 
-**[v0.18.0 の新機能](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · 用途別の開発キットをダウンロードできるようになりました。実行前に必要なリソースを確認でき、保存したテキスト、音声、動画のジョブはアプリの再起動後にも再開できます。
+**[v0.18.0 の新機能](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · 用途別の開発キットをダウンロードできるようになりました。実行前に必要なリソースを確認でき、保存したテキスト、音声、動画のジョブはアプリの再起動後にも再開できます。
 
 ## クイックスタート
 
@@ -39,13 +39,13 @@
 
 ### デスクトップ版を使う
 
-1. [署名・公証済みの DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg) を開き、MicaRun を「アプリケーション」にドラッグして起動します。すでにインストール済みの場合は「設定」→「ソフトウェアアップデート」から更新できます。
+1. [署名・公証済みの DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg) を開き、MicaRun を「アプリケーション」にドラッグして起動します。v0.17 以前から更新する場合は、作業内容を保存して MicaRun を終了し、アプリを手動で置き換えてください。
 2. 「こんにちは」と入力してみてください。同梱モデルは **Gemma 3 270M IT（4 ビット）** のみです。最初の会話には、アカウントの作成、Python のインストール、モデルの追加ダウンロードは不要です。
 3. 「モデルライブラリ」で別のモデルを追加できます。文章作成には、メモリに余裕があれば Qwen3 4B Instruct をお試しください。
 
 ### GUI を使わずに実行する
 
-[MicaRunKit-Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) と [SHA-256 チェックサム](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) をダウンロードします。ZIP を展開し、`micactl` が入ったフォルダにターミナルで移動して、次のコマンドを実行します。初回起動時は、macOS が公証情報を確認するためにインターネット接続を求める場合があります。
+[MicaRunKit-Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) と [SHA-256 チェックサム](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) をダウンロードします。ZIP を展開し、`micactl` が入ったフォルダにターミナルで移動して、次のコマンドを実行します。初回起動時は、macOS が公証情報を確認するためにインターネット接続を求める場合があります。
 
 ```sh
 shasum -a 256 --quiet -c MANIFEST.sha256
@@ -77,9 +77,9 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 | ダウンロード | 使える機能 | 必要に応じて追加 |
 | --- | --- | --- |
-| [Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | ストリーミング対話、モデル選択、ローカル量子化、スケジューリング、ジョブ保存 | 他の MLX テキストモデル |
-| [Speech](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text の全機能、macOS の読み上げ、Whisper による文字起こし | Whisper の重み |
-| [Full](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech の全機能、ニューラル音声合成、Apple Vision による動画解析、字幕、動画生成 | Fish、VoxCPM2、Whisper、FastMetal、FastWan などの重み |
+| [Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | ストリーミング対話、モデル選択、ローカル量子化、スケジューリング、ジョブ保存 | 他の MLX テキストモデル |
+| [Speech](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text の全機能、macOS の読み上げ、Whisper による文字起こし | Whisper の重み |
+| [Full](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech の全機能、ニューラル音声合成、Apple Vision による動画解析、字幕、動画生成 | Fish、VoxCPM2、Whisper、FastMetal、FastWan などの重み |
 
 Swift 5.9 以降を使い、展開したキットのルートで次のコマンドを実行します。ビルド結果はキットの外に保存されます。
 
@@ -88,7 +88,7 @@ swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBui
   -c release QuickStart "$PWD/engine" "こんにちは"
 ```
 
-[アプリへの組み込み](docs/integration.md#embed-in-swift) · [ソースからビルド](docs/integration.md#build-and-test) · [リリース一覧](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)
+[アプリへの組み込み](docs/integration.md#embed-in-swift) · [ソースからビルド](docs/integration.md#build-and-test) · [リリース一覧](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)
 
 ## 仕組み
 
@@ -148,4 +148,4 @@ v0.17 の Qwen3 4B Instruct（4 ビット）では、モデル常駐時に英語
 
 ## ドキュメント
 
-[開発者ガイド（英語）](docs/integration.md) · [測定結果（英語）](docs/benchmarks.md) · [HTTP API（中国語）](docs/api.md) · [更新と移行（中国語）](docs/updates.md) · [リリース](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) · [コントリビュート](CONTRIBUTING.md)
+[開発者ガイド（英語）](docs/integration.md) · [測定結果（英語）](docs/benchmarks.md) · [HTTP API（中国語）](docs/api.md) · [更新と移行（中国語）](docs/updates.md) · [リリース](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) · [コントリビュート](CONTRIBUTING.md)

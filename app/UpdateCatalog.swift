@@ -2,8 +2,9 @@ import Foundation
 
 /// GitHub is used for discovery only. All download URLs are derived from local constants.
 struct UpdateCatalog {
-    static let repository = "https://github.com/MaxForAI/MicaRun"
-    static let latest = URL(string:"https://api.github.com/repos/MaxForAI/MicaRun/releases/latest")!
+    private static let slug = "MicaHub/MicaRun"
+    static let repository = "https://github.com/\(slug)"
+    static let latest = URL(string:"https://api.github.com/repos/\(slug)/releases/latest")!
     static let interval: TimeInterval = 24 * 60 * 60
     private static let maxMetadataBytes = 1_048_576
 

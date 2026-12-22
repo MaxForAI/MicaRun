@@ -55,7 +55,7 @@ The export figures are medians of three maximum resident set measurements for th
 
 In a four-minute run with the build 1802 text kit, 48 cycles produced 192 client requests, 48 background resumes, 9 additional cancellations and 4 key rotations. All inference workers exited after idle eviction. A separate FastMetal test resumed at step 2 of 5 and produced the same 17 decoded frames as an uninterrupted run.
 
-The recorded figures use pre-release artifacts. For downloads, use the checksums attached to [the official release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0).
+The recorded figures use pre-release artifacts. For downloads, use the checksums attached to [the official release](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0).
 
 [Raw measurements](measurements/runtime-18-1802.json) · [Termination](../tools/kit_termination.py) · [Queue](../tools/kit_queue.py) · [File export](../tools/kit_export.py)
 
@@ -208,7 +208,7 @@ make kit-export-test kit-lines-test
 make kit-soak-test SOAK_SECONDS=240
 ```
 
-For the historical cache and context measurements, start in a separate [v0.17.0 source checkout](https://github.com/MaxForAI/MicaRun/tree/v0.17.0) on Apple silicon. After building dependencies and exporting the kits, the following commands use the bundled model. The soak test runs for 20 minutes plus idle eviction.
+For the historical cache and context measurements, start in a separate [v0.17.0 source checkout](https://github.com/MicaHub/MicaRun/tree/v0.17.0) on Apple silicon. After building dependencies and exporting the kits, the following commands use the bundled model. The soak test runs for 20 minutes plus idle eviction.
 
 ```sh
 make test sdk-test
@@ -218,7 +218,7 @@ make kit-prefix-test
 make kit-soak-test
 ```
 
-The optional tests below require additional local assets. Set `MODEL_PARENT` to the directory containing the installed `qwen3-4b-instruct` model directory. Set `V016_TEXT_KIT` to the text kit built from [v0.16.0](https://github.com/MaxForAI/MicaRun/tree/v0.16.0) in a **separate checkout**.
+The optional tests below require additional local assets. Set `MODEL_PARENT` to the directory containing the installed `qwen3-4b-instruct` model directory. Set `V016_TEXT_KIT` to the text kit built from [v0.16.0](https://github.com/MicaHub/MicaRun/tree/v0.16.0) in a **separate checkout**.
 
 ```sh
 mkdir -p .build/logs

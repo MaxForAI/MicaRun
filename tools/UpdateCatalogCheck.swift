@@ -36,7 +36,8 @@ struct UpdateCatalogCheck {
             precondition(parse(missing) == .incomplete("0.11.1"))
         }
         guard case let .available(offer) = parse([app,xml]) else { fatalError() }
-        let base = "https://github.com/MaxForAI/MicaRun/releases/"
+        precondition(UpdateCatalog.latest.absoluteString == "https://api.github.com/repos/MicaHub/MicaRun/releases/latest")
+        let base = "https://github.com/MicaHub/MicaRun/releases/"
         precondition(offer.bytes == 500_000)
         precondition(offer.releaseURL.absoluteString == base+"tag/v0.11.1")
         precondition(offer.feedURL.absoluteString == base+"download/v0.11.1/appcast.xml")

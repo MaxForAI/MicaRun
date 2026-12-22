@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import sparkle
 
 ACCOUNT = "app.micarun.desktop.updates"
-REPOSITORY = "https://github.com/MaxForAI/MicaRun"
+REPOSITORY = "https://github.com/MicaHub/MicaRun"
 NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", NS)
 

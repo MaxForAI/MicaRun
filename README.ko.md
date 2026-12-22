@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Mac용 다운로드</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Mac용 다운로드</strong></a> ·
   <a href="#빠른-시작">빠른 시작</a> ·
   <a href="#개발-키트">개발 키트</a> ·
   <a href="#벤치마크">벤치마크</a> ·
@@ -22,16 +22,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **두 앱이 메모리에 한 번 불러온 모델을 함께 쓸 수 있습니다.** 글쓰기 앱에서 초안을 생성하던 중 음성 비서에 질문하면 MicaRun은 초안 작성을 잠시 멈추고 질문에 답한 뒤 작성을 이어갑니다. 일정 시간 사용하지 않은 모델은 메모리에서 해제합니다.
 
 **MicaRunKit**은 데스크톱 앱을 열지 않고도 실행됩니다. 기본적으로 앱마다 독립된 호스트를 사용합니다. 호스트가 초대한 클라이언트는 모델과 작업 대기열, 메모리 예산을 공유합니다. **데스크톱 앱**에서는 모델 관리, 문서 검색, 회의록 정리도 할 수 있습니다.
 
-**[v0.18.0의 새로운 기능](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · 용도에 맞는 개발 키트를 바로 다운로드할 수 있습니다. 작업을 보내기 전에 필요한 리소스를 확인하고, 앱을 다시 시작한 뒤에도 저장해 둔 텍스트, 음성, 동영상 작업을 이어서 처리할 수 있습니다.
+**[v0.18.0의 새로운 기능](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · 용도에 맞는 개발 키트를 바로 다운로드할 수 있습니다. 작업을 보내기 전에 필요한 리소스를 확인하고, 앱을 다시 시작한 뒤에도 저장해 둔 텍스트, 음성, 동영상 작업을 이어서 처리할 수 있습니다.
 
 ## 빠른 시작
 
@@ -39,13 +39,13 @@
 
 ### 데스크톱 앱에서 시작하기
 
-1. [서명과 Apple 공증을 마친 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg)를 열고 MicaRun을 응용 프로그램 폴더로 드래그한 뒤 실행합니다. 이미 설치했다면 **설정 → 소프트웨어 업데이트**에서 새 버전을 확인할 수 있습니다.
+1. [서명과 Apple 공증을 마친 DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg)를 열고 MicaRun을 응용 프로그램 폴더로 드래그한 뒤 실행합니다. v0.17 이하에서 업데이트하려면 작업 내용을 저장하고 MicaRun을 종료한 뒤 기존 앱을 수동으로 교체하세요.
 2. “안녕하세요”라고 입력해 보세요. 기본 제공 모델은 **Gemma 3 270M IT 4비트** 하나입니다. 첫 대화에는 계정 생성, Python 설치, 추가 모델 다운로드가 필요하지 않습니다.
 3. **모델 라이브러리**에서 다른 모델을 추가할 수 있습니다. 일상적인 글쓰기에는 사용 가능한 메모리가 충분하다면 Qwen3 4B Instruct를 사용해 보세요.
 
 ### GUI 없이 실행하기
 
-[MicaRunKit-Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip)와 [SHA-256 체크섬](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256)을 다운로드합니다. ZIP 파일의 압축을 풀고 터미널에서 `micactl`이 있는 폴더로 이동한 뒤 아래 명령을 실행합니다. 처음 실행할 때는 macOS의 공증 정보 확인을 위해 인터넷 연결이 필요할 수 있습니다.
+[MicaRunKit-Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip)와 [SHA-256 체크섬](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256)을 다운로드합니다. ZIP 파일의 압축을 풀고 터미널에서 `micactl`이 있는 폴더로 이동한 뒤 아래 명령을 실행합니다. 처음 실행할 때는 macOS의 공증 정보 확인을 위해 인터넷 연결이 필요할 수 있습니다.
 
 ```sh
 shasum -a 256 --quiet -c MANIFEST.sha256
@@ -77,9 +77,9 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 | 다운로드 | 포함된 기능 | 필요에 따라 추가 |
 | --- | --- | --- |
-| [Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | 스트리밍 대화, 모델 선택, 로컬 양자화, 작업 스케줄링과 저장 | 추가 MLX 텍스트 모델 |
-| [Speech](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text의 모든 기능, macOS 시스템 음성 합성, Whisper 음성 인식 | Whisper 가중치 |
-| [Full](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech의 모든 기능, 신경망 음성 합성, Apple Vision 동영상 분석, 자막 및 동영상 생성 | Fish, VoxCPM2, Whisper, FastMetal, FastWan 등 |
+| [Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | 스트리밍 대화, 모델 선택, 로컬 양자화, 작업 스케줄링과 저장 | 추가 MLX 텍스트 모델 |
+| [Speech](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text의 모든 기능, macOS 시스템 음성 합성, Whisper 음성 인식 | Whisper 가중치 |
+| [Full](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech의 모든 기능, 신경망 음성 합성, Apple Vision 동영상 분석, 자막 및 동영상 생성 | Fish, VoxCPM2, Whisper, FastMetal, FastWan 등 |
 
 Swift 5.9 이상을 설치한 뒤 압축을 푼 키트의 최상위 폴더에서 아래 명령을 실행합니다. 빌드 결과는 키트 폴더 밖에 저장됩니다.
 
@@ -88,7 +88,7 @@ swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBui
   -c release QuickStart "$PWD/engine" "안녕하세요"
 ```
 
-[앱에 내장하기](docs/integration.md#embed-in-swift) · [소스에서 빌드하기](docs/integration.md#build-and-test) · [릴리스 파일](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)
+[앱에 내장하기](docs/integration.md#embed-in-swift) · [소스에서 빌드하기](docs/integration.md#build-and-test) · [릴리스 파일](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)
 
 ## 작동 방식
 
@@ -148,4 +148,4 @@ v0.17에서 Qwen3 4B Instruct 4비트 모델이 메모리에 남아 있을 때 �
 
 ## 문서
 
-[개발자 가이드 (영문)](docs/integration.md) · [벤치마크 보고서 (영문)](docs/benchmarks.md) · [HTTP API (중문)](docs/api.md) · [업데이트와 이전 (중문)](docs/updates.md) · [릴리스](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) · [기여 방법](CONTRIBUTING.md)
+[개발자 가이드 (영문)](docs/integration.md) · [벤치마크 보고서 (영문)](docs/benchmarks.md) · [HTTP API (중문)](docs/api.md) · [업데이트와 이전 (중문)](docs/updates.md) · [릴리스](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) · [기여 방법](CONTRIBUTING.md)

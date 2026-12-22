@@ -155,7 +155,7 @@ Call `close()` on the guest when finished. Only the host manages the library and
 
 ## Verify a download
 
-Get the ZIP and matching `.zip.sha256` from the [v0.18.0 release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0). For the Text kit, put the two files in an empty writable directory and run the following commands.
+Get the ZIP and matching `.zip.sha256` from the [v0.18.0 release](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0). For the Text kit, put the two files in an empty writable directory and run the following commands.
 
 ```sh
 shasum -a 256 -c MicaRunKit-Text-0.18.0-arm64.zip.sha256
@@ -182,7 +182,7 @@ uv --version
 If `uv` is already installed but the shell cannot find it, open a new terminal or add the directory containing the executable to `PATH`. For example, if `$HOME/.local/bin/uv` exists, run `export PATH="$HOME/.local/bin:$PATH"`.
 
 ```sh
-git clone --branch v0.18.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.18.0 --depth 1 https://github.com/MicaHub/MicaRun.git
 cd MicaRun
 make deps
 make test sdk-test
@@ -200,4 +200,4 @@ swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickst
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) is distributed separately.
+The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) is distributed separately.

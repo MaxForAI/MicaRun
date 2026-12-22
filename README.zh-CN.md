@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#开发包">开发包</a> ·
   <a href="#本地-api">本地 API</a> ·
@@ -23,16 +23,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **两个应用可以共用一份模型。** 写作应用正在生成长文，语音助手又收到一个提问。MicaRun 能让长文先暂停，回答完问题再接着写。空闲时自动卸载模型。
 
 **MicaRunKit** 可以独立运行，无需打开桌面控制台。运行时默认私有，受邀应用可共用已加载的模型、任务队列和内存预算。桌面版还提供模型库、文档检索和会议工具。
 
-**[v0.18.0 新增](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · 三种开发包可直接下载。提交前可先检查模型和内存，保存的文字、语音与视频作业可在应用重启后继续。[开发接入](docs/runtime-kit.md)
+**[v0.18.0 新增](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · 三种开发包可直接下载。提交前可先检查模型和内存，保存的文字、语音与视频作业可在应用重启后继续。[开发接入](docs/runtime-kit.md)
 
 ## 快速开始
 
@@ -40,11 +40,11 @@
 
 ### 安装桌面版
 
-1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
+1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
 2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
 3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
 
-> **升级前**　v0.11 及更新的完整版可在「设置 → 软件更新」检查更新。已下载的模型、量化副本、音色与设置会保留。请先保存草稿和临时结果。**从 v0.11 或 v0.12 升级时**，如果要离线保留原来随包的 Qwen3 0.6B 和 Whisper Base，请先留一份旧 DMG 或应用副本。升级后点「模型库 → 从旧版应用导入…」。[升级和恢复说明](docs/updates.md#升级与恢复)
+> **升级前**　v0.17 及更早版本无法通过应用内更新迁移到 MicaHub。请先保存草稿和临时结果，退出旧版，再用[新版 DMG](https://github.com/MicaHub/MicaRun/releases/latest)中的 MicaRun 替换「应用程序」里的旧版。已下载的模型、量化副本、音色与设置会保留。**从 v0.11 或 v0.12 升级时**，如果要离线保留原来随包的 Qwen3 0.6B 和 Whisper Base，请先留一份旧 DMG 或应用副本。升级后点「模型库 → 从旧版应用导入…」。[升级和恢复说明](docs/updates.md#升级与恢复)
 
 | 想做什么 | 直接可用 | 按需安装 |
 | --- | --- | --- |
@@ -71,9 +71,9 @@
 
 | 下载 | 包含能力 | 按需安装 |
 | --- | --- | --- |
-| [文字包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | 流式对话、模型管理、本地量化、共享调度和可恢复作业 | 其他 MLX 文本模型 |
-| [语音包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | 文字包全部功能、macOS 系统语音和 Whisper 转写 | Whisper 权重 |
-| [完整包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | 语音包全部功能、神经语音、Apple Vision 视频分析、字幕和视频生成 | Fish、VoxCPM2、Whisper、FastMetal 或 FastWan 等权重 |
+| [文字包](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | 流式对话、模型管理、本地量化、共享调度和可恢复作业 | 其他 MLX 文本模型 |
+| [语音包](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | 文字包全部功能、macOS 系统语音和 Whisper 转写 | Whisper 权重 |
+| [完整包](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | 语音包全部功能、神经语音、Apple Vision 视频分析、字幕和视频生成 | Fish、VoxCPM2、Whisper、FastMetal 或 FastWan 等权重 |
 
 解压后在终端进入 `micactl` 所在目录。首次运行时 macOS 可能需要联网核实公证信息。
 
@@ -238,7 +238,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 开发者可在不启动控制台的情况下验证推理。构建会导出文字、语音和完整多媒体三种开发包。在新目录运行下面的命令。已有对应源码可直接从 `make deps` 开始。
 
 ```sh
-git clone --branch v0.18.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.18.0 --depth 1 https://github.com/MicaHub/MicaRun.git
 cd MicaRun
 make deps
 make developer-kits

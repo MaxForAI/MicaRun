@@ -2,7 +2,7 @@
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
-[English](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.ko.md)
+[English](https://github.com/MicaHub/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ko.md)
 
 开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
 
@@ -10,7 +10,7 @@
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
 
-可从 [GitHub Releases](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) 下载对应的开发包及同名校验文件。正式 ZIP 内的原生组件使用 Developer ID 签名，发布包提交 Apple 公证。独立命令行程序的公证票据由 macOS 在线查询，首次打开时请保持联网。用源码自行运行 `make developer-kits` 生成的包使用本机临时签名。使用 ZIP 时先在压缩包所在目录执行 `shasum -a 256 -c 文件名.zip.sha256`，再解压并进入开发包根目录。首次运行前执行 `shasum -a 256 -c MANIFEST.sha256` 可校验随包文件。请从可信来源获取校验值。随包的 `docs/api.md` 提供 HTTP 接口示例，实际可用能力以当前包的 `GET /v1/openapi.json` 为准。
+可从 [GitHub Releases](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) 下载对应的开发包及同名校验文件。正式 ZIP 内的原生组件使用 Developer ID 签名，发布包提交 Apple 公证。独立命令行程序的公证票据由 macOS 在线查询，首次打开时请保持联网。用源码自行运行 `make developer-kits` 生成的包使用本机临时签名。使用 ZIP 时先在压缩包所在目录执行 `shasum -a 256 -c 文件名.zip.sha256`，再解压并进入开发包根目录。首次运行前执行 `shasum -a 256 -c MANIFEST.sha256` 可校验随包文件。请从可信来源获取校验值。随包的 `docs/api.md` 提供 HTTP 接口示例，实际可用能力以当前包的 `GET /v1/openapi.json` 为准。
 
 ```sh
 ./micactl version

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#developer-kits">Developer kits</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -22,16 +22,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **Two apps can use one copy of a model.** When a voice assistant needs a quick reply, MicaRun can pause a writing app’s background draft, answer the question and resume the draft. Idle workers unload automatically.
 
 **MicaRunKit** runs without the desktop console. Hosts are private by default. Invited clients share a model, a queue and a memory budget. The **desktop app** adds a model library, document search and meeting tools.
 
-**New in [v0.18.0](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · Download a ready-to-run developer kit, check whether a task fits before submitting it, and resume saved text, speech or video jobs after a restart. [Integration guide](docs/integration.md)
+**New in [v0.18.0](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · Download a ready-to-run developer kit, check whether a task fits before submitting it, and resume saved text, speech or video jobs after a restart. [Integration guide](docs/integration.md)
 
 ## Quickstart
 
@@ -39,13 +39,13 @@
 
 ### Try the desktop app
 
-1. [Download the signed and notarized DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg), drag MicaRun to Applications and open it. To upgrade an existing installation, use **Settings → Software Update**.
+1. [Download the signed and notarized DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg), then drag MicaRun to Applications and open it. If you’re upgrading from v0.17 or earlier, save your work and quit the old app before replacing it. Older builds cannot follow the update redirect after the move to MicaHub.
 2. Send a greeting. **Gemma 3 270M IT, 4-bit** is the only bundled model. No account, Python setup or extra model download is required.
 3. Open **Model Library** to add models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac’s memory budget.
 
 ### Run without the GUI
 
-Download [MicaRunKit-Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) and its [checksum](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256). Extract the ZIP, open Terminal in the folder containing `micactl` and run the following commands. macOS may need a network connection to verify the command-line tools on first launch.
+Download [MicaRunKit-Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) and its [checksum](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256). Extract the ZIP, open Terminal in the folder containing `micactl` and run the following commands. macOS may need a network connection to verify the command-line tools on first launch.
 
 ```sh
 shasum -a 256 --quiet -c MANIFEST.sha256
@@ -77,9 +77,9 @@ Each ZIP includes a matching engine, Swift SDK, `micactl`, Gemma and a [runnable
 
 | Download | Included | Add as needed |
 | --- | --- | --- |
-| [Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | Streaming chat, model selection, local quantization, shared scheduling and saved jobs | Other MLX text models |
-| [Speech](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text features, macOS system voices and Whisper transcription | Whisper models |
-| [Full](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech features, neural voices, Apple Vision video analysis, subtitles and video generation | Fish, VoxCPM2, Whisper, FastMetal or FastWan weights |
+| [Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | Streaming chat, model selection, local quantization, shared scheduling and saved jobs | Other MLX text models |
+| [Speech](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text features, macOS system voices and Whisper transcription | Whisper models |
+| [Full](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech features, neural voices, Apple Vision video analysis, subtitles and video generation | Fish, VoxCPM2, Whisper, FastMetal or FastWan weights |
 
 To run the Swift sample with Swift 5.9+ in an extracted kit, use a separate build directory.
 
@@ -88,7 +88,7 @@ swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBui
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-[Embed the runtime](docs/integration.md#embed-in-swift) · [Build from source](docs/integration.md#build-and-test) · [Release files](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)
+[Embed the runtime](docs/integration.md#embed-in-swift) · [Build from source](docs/integration.md#build-and-test) · [Release files](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)
 
 ## How it works
 
@@ -154,6 +154,6 @@ If your users should be able to open a Mac app and ask a question offline, start
 
 ## Documentation
 
-[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MaxForAI/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
+[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MicaHub/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
 
 Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Build 1802 test report](docs/v0.18.0-1802.md) · [Version history](README.zh-CN.md#设计与版本)
