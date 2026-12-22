@@ -7,6 +7,15 @@ UI_VARIANT := full/
 endif
 .PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
 .PHONY: kit-archive kit-delivery-test check-preview-image kit-export-test kit-lines-test
+.PHONY: kit-termination-test kit-queue-test
+kit-termination-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_termination.py --output .build/logs/termination.json
+
+kit-queue-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_queue.py --output .build/logs/queue.json
+
 kit-lines-test: sdk-build
 	mkdir -p .build/logs
 	$(PYTHON) -B tools/kit_lines.py --cli SDK/.build/release/micactl --output .build/logs/kit-lines.json

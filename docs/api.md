@@ -16,6 +16,8 @@ HTTP 视频分析默认启用字幕，与上传接口一致。仅检查画面时
 
 `inputBytes` 按完整请求体计算。`inputLimitBytes` 为媒体上传 25 MiB 或 JSON 512 KiB。超过上限时 `code` 为 `inputTooLarge`。`queueFull` 表示队列已满，可稍后重试。持久请求的 `jobLimitChecked` 为真表示已检查作业数量，`jobLimit` 表示需先清理旧作业。
 
+后台作业默认可排队 19 个，为实时请求保留一个位置。正在运行的任务和已接收作业的后续阶段不占用新的提交名额。提交或恢复时收到 HTTP 429，请根据预估区分作业数量上限与队列繁忙。队列繁忙时稍后重试即可，已暂停的作业仍保留原有进度。
+
 先看 `supported` 和 `modelReady`。调度器返回 `action`、`code` 与可读的 `reason`。`memoryPressure` 表示等待内存压力下降，`budget` 表示预算限制，`insufficientSpace` 表示保存进度的磁盘空间不足。`diskRequiredBytes` 是持久输入大小和 256 MiB 保留空间之和，未含未来生成结果。`bytes` 为调度内存估计，`peakStageBytes` 为分阶段生成的最大预留。未确定或无需报告精度时 `bits` 为 0。
 
 受信的原生客户端可向 `POST /v1/runtime/invitations` 提交 `{"name":"editor","scopes":["chat"],"ttl":60}`，返回单次使用的本机连接凭据。权限仅限支持的 `chat`、`asr`、`tts`，有效期最长 300 秒。请勿记录密钥和邀请。更换 API 密钥、关闭接口或退出启动方时，由接口签发的邀请及相关连接同时失效。普通请求不能通过此入口管理模型、读取 SSD 缓存、抢占其他客户端的身份或取消他人的任务。

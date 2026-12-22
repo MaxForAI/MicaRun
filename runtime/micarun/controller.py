@@ -11,7 +11,7 @@ from .elastic import policy, RESTORE_DELAY
 from .handoff import MAX_BYTES
 from .capabilities import supports_layers
 from .calibration import identity
-from .engines import Advance, IntegrityError, RequestRejected, RunError, Yielded
+from .engines import Advance, IntegrityError, QueueFull, RequestRejected, RunError, Yielded
 from .motion_spec import label, final_precision
 from .routing import FISH, SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
@@ -380,6 +380,21 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
+    def queue_full(self, *, background):
+        """Caller holds condition. Reserve the final waiting spot for live work.
+
+        Already admitted work can return after yielding or changing phase. If
+        that refills the queue with only background work, keep one live slot.
+        All requests still need normal memory and lane admission to run.
+        """
+        count = len(self.queue)
+        if count < self.MAX_QUEUE-1:
+            return False
+        only_background = all(item.background for item in self.queue)
+        if background:
+            return count >= self.MAX_QUEUE or only_background
+        return count >= self.MAX_QUEUE and not only_background
+
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
                journal=None, client="", prepare=False, precision="auto", prefix_cache=None, batch=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
@@ -444,8 +459,12 @@ class Controller:
                 raise RunError("已暂停，请先恢复接单。")
             if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
                 raise RunError("任务编号重复。")
-            if len(self.queue) >= self.MAX_QUEUE:
-                raise RunError("队列已满，请稍后再试。")
+            # An admitted movie already owns its subtitle pass. Never lose
+            # the completed frames because other apps filled the waiting list.
+            caption = (kind=="asr" and journal is not None and journal.job is not None
+                       and journal.job.kind=="video")
+            if not caption and self.queue_full(background=job.background):
+                raise QueueFull("队列已满，请稍后再试。")
             if restore is not None:
                 record,state=restore
                 record.populate(job,state)
@@ -785,7 +804,7 @@ class Controller:
                       if q.automatic_copy and q.args["model"]==name and not q.cancel.is_set()),None)
         if not pending:
             if (self.bank.selected.get(name)!=ON_DEMAND or self._preparing(name)
-                    or len(self.queue)>=20):
+                    or self.queue_full(background=True)):
                 return False
             # Do not produce a file that cannot run even on an idle machine.
             voice=self._asr_budget()

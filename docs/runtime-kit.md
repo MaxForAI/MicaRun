@@ -2,6 +2,8 @@
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
+开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
+
 ## 先跑通一轮
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
@@ -71,6 +73,8 @@ func ask() async throws {
 `estimateTask(.chat)`、`./micactl plan video --persistent` 和 `POST /v1/runtime/estimate` 都只读取当前状态。可选任务为 `chat`、`asr`、`tts`、`video`、`generate`。先看 `supported` 和 `modelReady`，再看 `action`。可能立即运行、回收闲置资源、排队或拒绝，对应 `run`、`evict`、`wait`、`reject`。估算不锁定资源。`bits` 为 0 时没有可报告的精度。视频生成的 `peakStageBytes` 是最重阶段的调度预留。`diskRequiredBytes` 仅含持久作业输入量和 256 MiB 保留空间，不保证足以保存最终结果。
 
 传入 `inputBytes` 后，`inputLimitBytes` 给出对应接口的字节上限。开发包持久视频最大 25 MiB，持久转写使用单声道 16 kHz、16 位 PCM，最长 5 分钟。输入过大时返回 `inputTooLarge`。HTTP 按整个请求体计算，包括媒体表单。调用 `openJobs()` 后再预估持久作业，`jobLimitChecked` 为真表示已检查作业数量。`jobLimit` 提示先删除不再需要的旧作业，`queueFull` 或 `clientBusy` 提示稍后提交。
+
+默认队列最多等待 20 个新请求。全部为后台任务时，第 20 个位置留给实时请求。正在运行的任务和内部续排单独计算。提交或继续作业遇到 `busy` 时请稍后重试，未入队的作业不会新增记录，原有断点保持不变。
 
 语音预估可以传 `voice`，例如 `try await host.estimateTask(.tts, model: option.model, voice: option.id)`。按实际合成时的授权检查预设。`voiceUnavailable` 表示音色尚未就绪或当前连接没有权限。
 

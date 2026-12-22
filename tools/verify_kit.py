@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import plistlib
 from pathlib import Path
 import subprocess
 import sys
@@ -22,6 +23,8 @@ def integrity(kit):
     profile = load(engine)
     flags = PROFILES[profile]
     assert (kit/"version.txt").read_text().strip() == VERSION
+    build = (kit/"build.txt").read_text().strip()
+    assert build.isdecimal() and build == plistlib.loads((ROOT/"app/Info.plist").read_bytes())["CFBundleVersion"]
     assert not (engine/"launch.py").exists()
     assert (engine/"motion.py").is_file() == ("generate" in flags)
     assert (engine/"bin/movie-writer").is_file() == ("generate" in flags)
@@ -54,7 +57,7 @@ def integrity(kit):
                 data = path.read_bytes()
                 assert os.fsencode(Path.home())+b"/" not in data and os.fsencode(ROOT) not in data, path
     print(profile, count, "files", size, "bytes", "starter", weights, flush=True)
-    return dict(profile=profile, files=count, bytes=size, modelBytes=weights, nativeSignatures=signatures)
+    return dict(profile=profile, build=build, files=count, bytes=size, modelBytes=weights, nativeSignatures=signatures)
 
 
 def smoke(kit, *, example=False):

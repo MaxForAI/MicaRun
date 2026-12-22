@@ -114,13 +114,13 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
                 return dict(info,code="insufficientSpace",reason="可用磁盘空间不足以保存输入和进度。")
         if control.paused or control.stopping or control.suspended or control.releasing or control.restart_ticket:
             return dict(info,action="wait",code="paused",reason="正在释放资源或已暂停接单。")
-        if len(control.queue)>=control.MAX_QUEUE:
+        background=persistent or kind in ("video","generate")
+        if control.queue_full(background=background):
             return dict(info,action="wait",code="queueFull",reason="队列已满，请稍后再提交。")
         if (not persistent and session is not None and len(session.jobs)>=session.MAX_LIVE):
             return dict(info,action="wait",code="clientBusy",reason="当前连接的任务过多，请稍后再提交。")
         # A saved job, video analysis or render always takes a background slot.
         # The same model may still accept a short live request at warning level.
-        background=persistent or kind in ("video","generate")
         pressure=control._read()[3]
         policy = "auto" if not http and precision is None else precision
         d=control.forecast(kind,args,precision=policy,http=http)
@@ -143,16 +143,28 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
 
 
 def describe(kinds):
+    flag = {"type":"boolean"}
+    count = {"type":"integer","minimum":0}
+    fields = {
+        "kind":{"enum":list(kinds)}, "model":{"type":"string"},
+        "action":{"enum":["run","evict","wait","reject"]},
+        "code":{"type":"string","description":"建议按该字段判断能否重试。"},
+        "reason":{"type":"string"}, "bits":count, "bytes":count, "level":count,
+        "supported":flag, "modelReady":flag, "contextChecked":flag,
+        "resumeUnit":{"enum":sorted(set(CURSOR_UNITS.values()))},
+        "persistent":flag, "jobLimitChecked":flag, "diskRequiredBytes":count,
+    }
+    result = {"type":"object","required":list(fields),
+              "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count)}
     return {"post":{"operationId":"estimateTask",
         "description":"资源预估，不分词、不加载权重、不预留内存。磁盘需求仅为保存作业的最低空间。",
         "requestBody":{"required":True,"content":{"application/json":{"schema":{
             "type":"object","additionalProperties":False,"required":["kind"],"properties":{
-                "kind":{"enum":list(kinds)},"model":{"type":"string"},
+                "kind":fields["kind"],"model":{"type":"string"},
                 "precision":{"enum":["desktop","source"]},"persistent":{"type":"boolean"},
                 "inputBytes":{"type":"integer","minimum":0,"maximum":4*1024**3},
                 "voice":{"type":"string","description":"语音合成可选的音色或已授权预设 ID。"},
                 "audio":{"type":"boolean","default":True},
                 "audioModel":{"type":"string"},"profile":{"enum":["quick","standard","wide","native"]}}}}}},
         "responses":{"200":{"description":"组件、模型、准入决策、恢复单位及内存和磁盘估算",
-                   "content":{"application/json":{"schema":{"type":"object","required":[
-                       "supported","modelReady","action","reason","bytes","bits","resumeUnit"]}}}}}}}
+                   "content":{"application/json":{"schema":result}}}}}}

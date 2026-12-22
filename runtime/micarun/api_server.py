@@ -20,7 +20,7 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          video_request, object_from)
 from .api_jobs import ApiJobs, JOB_MEDIA, route as job_route, submission
 from . import responses, embeddings
-from .engines import RunError
+from .engines import QueueFull, RunError
 from .chat_contract import Output, ContractError
 from .routing import SYSTEM, api_defaults, available_models
 
@@ -481,7 +481,7 @@ class Handler(BaseRequestHandler):
             try:
                 self.control.submit(self.task_id, kind, args, sink=enqueue)
             except RunError as exc:
-                raise Problem(429 if "队列" in str(exc) else 503, str(exc)) from None
+                raise Problem(429 if isinstance(exc,QueueFull) else 503, str(exc)) from None
             s.jobs.add(self.task_id)
 
         def receive():

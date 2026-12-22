@@ -504,6 +504,7 @@ class ApiJobs:
         with self.control.condition:
             self.expire()
             need(len(self.jobs)<MAX_JOBS,"最多保留 32 个作业，请先清除旧作业。",429)
+            need(not self.control.queue_full(background=True),"后台队列已满，请稍后再试。",429)
             need(not self.root.is_symlink(),"作业目录不可用。",409)
             self.root.mkdir(mode=0o700,exist_ok=True)
             amount=len(payload[0]) if payload else 0
@@ -546,6 +547,7 @@ class ApiJobs:
                 return self.pause(key,owner=owner)
             if action=="resume":
                 need(not item.job and item.meta["status"]=="paused","此作业当前不可继续。",409)
+                need(not self.control.queue_full(background=True),"后台队列已满，进度已保留，请稍后再试。",429)
                 try:
                     item.resume()
                 except EXCEPTIONS as exc:

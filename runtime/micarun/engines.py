@@ -22,6 +22,11 @@ class RunError(Exception):
     pass
 
 
+class QueueFull(RunError):
+    """Transient admission failure shared by the native and HTTP adapters."""
+    code = "busy"
+
+
 class InferenceTimeout(RunError):
     pass
 

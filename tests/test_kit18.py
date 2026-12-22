@@ -180,6 +180,88 @@ class PortableKit(unittest.TestCase):
         self.assertEqual(self.send(peer,"taskPlan",args=args)["plan"]["code"],"voiceUnavailable")
 
 
+    def test_task_plan_openapi_covers_both_accepted_and_denied_estimates(self):
+        from micarun.task_plan import describe
+        doc=describe(iter(["chat","asr"]))["post"]
+        schema=doc["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(doc["requestBody"]["content"]["application/json"]["schema"]
+                         ["properties"]["kind"]["enum"],["chat","asr"])
+        for row in (self.plan("chat"),self.plan("asr",model="unavailable")):
+            self.assertTrue(set(schema["required"]) <= row.keys() <= schema["properties"].keys())
+            self.assertIn(row["action"],schema["properties"]["action"]["enum"])
+        for key in ("jobLimitChecked","inputLimitBytes","peakStageBytes","code"):
+            self.assertIn(key,schema["properties"])
+
+    def test_waiting_background_app_cannot_crowd_out_foreground(self):
+        self.c.machine.reading="warning"
+        peer=self.guest(["chat","jobs"])
+        self.send(peer,"openJobs",key="c"*64)
+        def enqueue():
+            return self.send(peer,"enqueue",kind="chat",args=PROMPT,approved=True)
+        for _ in range(self.c.MAX_QUEUE-1):
+            self.assertEqual(enqueue()["job"]["status"],"queued")
+        self.c._tick()
+        self.assertEqual({q.wait_code for q in self.c.queue},{"memoryPressure"})
+        self.assertEqual(self.plan("chat",persistent=True)["code"],"queueFull")
+        self.assertEqual(enqueue()["code"],"busy")
+        self.assertEqual(len(peer.shelf.jobs),self.c.MAX_QUEUE-1)
+        self.assertEqual(len(list(peer.shelf.root.iterdir())),self.c.MAX_QUEUE-1)
+        self.assertEqual(self.plan("chat")["action"],"run")
+        live=self.send(self.owner,"chat",args=PROMPT)
+        self.assertEqual(live["event"],"queued")
+        self.assertEqual(self.send(self.owner,"chat",args=PROMPT)["code"],"busy")
+        self.assertEqual(self.plan("chat")["code"],"queueFull")
+        self.c._tick()
+        self.assertFalse(self.c.busy["chat"].background)
+        self.assertEqual(len(self.c.queue),self.c.MAX_QUEUE-1)
+        self.c.cancel(self.c.busy["chat"].id)
+
+    def test_resume_while_queue_full_is_retryable_and_keeps_state(self):
+        self.send(self.owner,"openJobs")
+        key=self.send(self.owner,"enqueue",kind="chat",args=PROMPT,approved=True)["job"]["id"]
+        self.send(self.owner,"job",target=key,action="pause")
+        shelf=self.owner.shelf
+        manifest=shelf.find(key[4:]).manifest
+        before=manifest.read_bytes()
+        with patch.object(self.c,"MAX_QUEUE",2):
+            active=self.c.submit("backlog","chat",PROMPT,background=True)
+            with self.assertRaises(Problem) as error:
+                shelf.action(key[4:],"resume")
+            self.assertEqual(error.exception.code,429)
+            self.assertEqual(self.send(self.owner,"job",target=key,action="resume")["code"],"busy")
+            self.assertEqual(manifest.read_bytes(),before)
+            self.c.cancel(active.id)
+        self.assertEqual(self.send(self.owner,"job",target=key,action="resume")["job"]["status"],"queued")
+
+    def test_caption_transition_keeps_admission_and_live_slot(self):
+        from micarun.routing import WHISPER
+        clip=self.root/"sample.mov"
+        clip.write_bytes(b"\x00\x00\x00\x18ftypmov"+bytes(64))
+        self.send(self.owner,"openJobs")
+        key=self.send(self.owner,"enqueue",kind="video",args=dict(path=str(clip),audio=True),
+                      approved=True)["job"]["id"]
+        task=self.c.queue.pop()
+        task.record.remember_frame(task,dict(index=0,timeMs=0,text="first",tags=[]))
+        task.cursor=1
+        task.progress["total"]=1
+        self.c._send(task,"videoInfo",duration=1,interval=1)
+        (self.root/(task.id+".m4a")).write_bytes(b"caption fixture")
+        with patch.object(self.c,"MAX_QUEUE",2):
+            self.c.submit("background","chat",PROMPT,background=True)
+            task.discard()
+            self.c._send(task,"done",model="apple-vision",audio="ready")
+            state=self.owner.shelf.find(key[4:]).view()
+            self.assertEqual((state["phase"],state["phase_model"],state["model"]),("asr",WHISPER,"apple-vision"))
+            self.assertNotIn("total",state)
+            self.assertEqual(len(self.c.queue),2)
+            self.assertEqual(self.plan("tts")["action"],"run")
+            live=self.c.submit("live","tts",{"text":"hi"})
+            self.assertEqual(self.plan("tts")["code"],"queueFull")
+            self.c.cancel(live.id)
+        self.send(self.owner,"job",target=key,action="cancel")
+        self.c.cancel("background")
+
+
     def test_plan_and_job_report_background_pressure(self):
         self.c.machine.reading="warning"
         self.assertEqual(self.plan("tts")["action"],"run")

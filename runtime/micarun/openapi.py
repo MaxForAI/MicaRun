@@ -61,6 +61,8 @@ def job_routes(paths, error, components=None):
     def operation(name,method="get",payload=None):
         success="202" if payload else "200"
         result={"operationId":name,"responses":{success:response(job),"default":error}}
+        if payload or name=="resumeJob":
+            result["responses"]["429"]=dict(error,description="作业数量或排队名额已达上限。重试恢复时仍保留原有断点。")
         if payload:
             result["requestBody"]=payload
         else:

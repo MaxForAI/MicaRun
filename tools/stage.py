@@ -189,6 +189,8 @@ def export_kit(registry, profile="full", cli=False):
         if cli:
             install_cli(kit)
         (kit / "version.txt").write_text(VERSION + "\n")
+        build = plistlib.loads((ROOT / "app/Info.plist").read_bytes())["CFBundleVersion"]
+        (kit / "build.txt").write_text(build + "\n")
         from kit_archive import MANIFEST, manifest as file_manifest
         (kit/MANIFEST).write_text(file_manifest(kit))
         if target.is_symlink() or target.exists() and not (target / "engine/embedded.py").is_file():
