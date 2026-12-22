@@ -4,6 +4,14 @@
 
 开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
 
+## v0.19 本地实验
+
+本分支在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。实验仍用 0.18.0 版本号，不包含在原版 1802 开发包中。
+
+启动方可以调用 `try await host.startLocalAPI(port: 0, jobsPerKey: 8)`，或执行 `./micactl serve --connection service.json --jobs-per-key 8`。每把密钥限制在 1 到 32 条之间，所有密钥仍共用 32 条保存名额。默认沿用共享总额。需要调整上限时，先停止接口并重新启动。原作业和断点仍可读取、继续、取消或删除。旧运行时不支持这项功能，显式指定限额时新版 SDK 会报告不支持。
+
+已保存作业密钥的应用可用 `./micactl --connect service.json --job-key client.key plan chat --persistent` 检查配额。只有 `keyJobLimitChecked` 为真，才检查了此密钥的上限。`keyJobLimit` 表示本密钥已满，`jobLimit` 表示宿主已满，`queueFull` 表示暂时无法排队。请固定使用原来的作业密钥。
+
 ## 先跑通一轮
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。

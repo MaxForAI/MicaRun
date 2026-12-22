@@ -1,0 +1,876 @@
+{
+  "reference": "MicaRun 0.18.0 build 1802 (b5e318b)",
+  "device": "Apple M3 Pro 36 GiB, macOS 27.3",
+  "runtime": "0.19 experiment based on 1802, not a release",
+  "pythonTests": 375,
+  "swiftProtocol": true,
+  "updateCatalog": true,
+  "capacity": {
+    "maxShared": 32,
+    "firstLimit": 2,
+    "secondLimit": 1,
+    "extraSubmit": 429,
+    "otherKey": "completed",
+    "siblingAccess": 404,
+    "paused": 15,
+    "resumed": 256,
+    "readsPreserved": true,
+    "slotReturned": true,
+    "separateEstimates": true,
+    "invalidLimitsRejected": 4
+  },
+  "termination": [
+    {
+      "action": "cancel",
+      "activeCursor": 5,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 5,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 7,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "pause",
+      "activeCursor": 5,
+      "ack": "saving",
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "zh"
+    },
+    {
+      "action": "disconnect",
+      "activeCursor": 3,
+      "ack": null,
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 7,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 5,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "pause",
+      "activeCursor": 5,
+      "ack": "saving",
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "en"
+    },
+    {
+      "action": "disconnect",
+      "activeCursor": 3,
+      "ack": null,
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "en"
+    }
+  ],
+  "queue": [
+    {
+      "language": "zh",
+      "waitingBackground": 19,
+      "activeCursor": 4,
+      "foreground": "done",
+      "overflowHTTP": 429,
+      "jobsAfterCleanup": 0,
+      "workersAfterRelease": 0
+    },
+    {
+      "language": "en",
+      "waitingBackground": 19,
+      "activeCursor": 4,
+      "foreground": "done",
+      "overflowHTTP": 429,
+      "jobsAfterCleanup": 0,
+      "workersAfterRelease": 0
+    }
+  ],
+  "defaultQuota": {
+    "backlog": {
+      "zh": {
+        "older": 8,
+        "firstState": "queued",
+        "observedState": "running",
+        "olderCompletedBeforeSubmit": 0,
+        "batchMs": 1252.8,
+        "olderCompletedAtObservation": 1,
+        "observedMs": 147.7
+      },
+      "en": {
+        "older": 8,
+        "firstState": "queued",
+        "observedState": "running",
+        "olderCompletedBeforeSubmit": 0,
+        "batchMs": 1948.2,
+        "olderCompletedAtObservation": 1,
+        "observedMs": 214.2
+      }
+    },
+    "sharedHTTP": {
+      "clientAJobs": 32,
+      "clientBVisible": 0,
+      "clientBSubmitStatus": 429,
+      "foreignReadStatus": 404,
+      "foreignDeleteStatus": 404,
+      "estimate": "jobLimit",
+      "clientBAfterOneFree": "completed",
+      "nativeJob": "completed",
+      "liveChat": true
+    },
+    "nativeExpiry": {
+      "simulatedAgeSeconds": 604860,
+      "retentionSeconds": 604800,
+      "presentOnHostRestart": true,
+      "removedAfterOpeningShelf": true
+    }
+  },
+  "experiments": {
+    "paired": {
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "olderCount": 8,
+      "olderMaxTokens": 64,
+      "shortMaxTokens": 12,
+      "pollIntervalMs": 10,
+      "medians": {
+        "zh": {
+          "reference": {
+            "observedMs": 2192.9,
+            "olderCompletedAtObservation": 8,
+            "batchMs": 2301.9
+          },
+          "candidate": {
+            "observedMs": 807.4,
+            "olderCompletedAtObservation": 1,
+            "batchMs": 2097.2
+          }
+        },
+        "en": {
+          "reference": {
+            "observedMs": 2535.1,
+            "olderCompletedAtObservation": 8,
+            "batchMs": 2636.1
+          },
+          "candidate": {
+            "observedMs": 825.0,
+            "olderCompletedAtObservation": 1,
+            "batchMs": 2802.5
+          }
+        }
+      },
+      "trials": [
+        {
+          "language": "zh",
+          "trial": 1,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2452.2,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2292.2
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1896.3,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 807.4
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2802.5,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 815.1
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2638.7,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2541.6
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2136.7,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 814.9
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2301.9,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2192.9
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2514.1,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2403.9
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2650.8,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 825.0
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1860.6,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 1759.5
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2097.2,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 758.7
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2885.2,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 983.8
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2636.1,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2535.1
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        }
+      ],
+      "description": "Initial rotation-only branch compared to build 1802, three pairs per language"
+    },
+    "final-pair": {
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "olderCount": 8,
+      "olderMaxTokens": 64,
+      "shortMaxTokens": 12,
+      "pollIntervalMs": 10,
+      "medians": {
+        "zh": {
+          "reference": {
+            "observedMs": 1896.0,
+            "olderCompletedAtObservation": 8,
+            "batchMs": 1992.9
+          },
+          "candidate": {
+            "observedMs": 701.0,
+            "olderCompletedAtObservation": 1,
+            "batchMs": 1784.2
+          }
+        },
+        "en": {
+          "reference": {
+            "observedMs": 2380.9,
+            "olderCompletedAtObservation": 8,
+            "batchMs": 2475.8
+          },
+          "candidate": {
+            "observedMs": 942.5,
+            "olderCompletedAtObservation": 1,
+            "batchMs": 2874.4
+          }
+        }
+      },
+      "trials": [
+        {
+          "language": "zh",
+          "trial": 1,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1792.0,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 1677.1
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1784.2,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 701.0
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2480.4,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 766.1
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2460.2,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2362.2
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1729.7,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 698.3
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 1992.9,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 1896.0
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2475.8,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2380.9
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2874.4,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 1053.7
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2080.8,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 1976.5
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2141.7,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 773.5
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3423.8,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 942.5
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2631.6,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2533.3
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        }
+      ],
+      "description": "Branch with optional cap support vs build 1802, three pairs per language, cap not enabled"
+    },
+    "isolated-pair": {
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "olderCount": 8,
+      "olderMaxTokens": 64,
+      "shortMaxTokens": 12,
+      "pollIntervalMs": 10,
+      "medians": {
+        "zh": {
+          "reference": {
+            "observedMs": 2178.55,
+            "olderCompletedAtObservation": 8.0,
+            "batchMs": 2291.95
+          },
+          "candidate": {
+            "observedMs": 900.15,
+            "olderCompletedAtObservation": 1.0,
+            "batchMs": 2302.0
+          }
+        },
+        "en": {
+          "reference": {
+            "observedMs": 3314.55,
+            "olderCompletedAtObservation": 8.0,
+            "batchMs": 3424.95
+          },
+          "candidate": {
+            "observedMs": 984.6,
+            "olderCompletedAtObservation": 1.0,
+            "batchMs": 3222.0
+          }
+        }
+      },
+      "trials": [
+        {
+          "language": "zh",
+          "trial": 1,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2462.4,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2183.5
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2638.8,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 942.2
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 4143.4,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 1303.7
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3383.5,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 3270.4
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2245.7,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 886.6
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2281.0,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2173.6
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3466.4,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 3358.7
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3229.8,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 1030.2
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2501.6,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2395.1
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2358.3,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 913.7
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3059.4,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 992.3
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2868.7,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2769.1
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 4,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2111.6,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 780.0
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2127.1,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2025.8
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 4,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3002.6,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2934.9
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2933.0,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 963.5
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 5,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2185.3,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2096.5
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2138.8,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 848.3
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 5,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3264.7,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 976.9
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3816.1,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 3669.4
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "zh",
+          "trial": 6,
+          "first": "candidate",
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2491.9,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 957.4
+          },
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 2302.9,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 2191.3
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        },
+        {
+          "language": "en",
+          "trial": 6,
+          "first": "reference",
+          "reference": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3594.9,
+            "olderCompletedAtObservation": 8,
+            "observedMs": 3450.5
+          },
+          "candidate": {
+            "older": 8,
+            "firstState": "queued",
+            "observedState": "running",
+            "olderCompletedBeforeSubmit": 0,
+            "batchMs": 3214.2,
+            "olderCompletedAtObservation": 1,
+            "observedMs": 956.0
+          },
+          "matchedResults": 9,
+          "workersAfterRelease": 0
+        }
+      ],
+      "description": "Same kit and code except controller.py (FIFO vs background rotation), six pairs per language, cap not enabled"
+    }
+  }
+}

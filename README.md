@@ -17,7 +17,9 @@
 </p>
 <p align="center">v0.17.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-**[v0.18.0 构建 1802 修复与实测](docs/v0.18.0-1802.md)** · [初版记录](docs/v0.18.0.md) · [公开版 v0.17.0](docs/v0.17.0.md) · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
+**[v0.19 本地调度实验](docs/v0.19-experiments.md)** · [v0.18 构建 1802](docs/v0.18.0-1802.md) · [初版记录](docs/v0.18.0.md) · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
+
+这个分支基于 1802 验证多个应用同时提交后台任务和保存结果的行为。实验保留 0.18.0 版本号，尚未创建 v0.19 发布包。
 
 MicaRunKit 让应用不打开控制台就能调用本机推理。多个获授权的应用共享模型进程、调度队列和内存预算。v0.18 开发版提供按任务预估、独立作业凭据、跨重启恢复、按应用授权音色、无界面视频分析与生成。
 
