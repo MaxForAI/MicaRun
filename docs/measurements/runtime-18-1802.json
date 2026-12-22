@@ -1,0 +1,1754 @@
+{
+  "target": {
+    "version": "0.18.0",
+    "build": "1802"
+  },
+  "machine": {
+    "device": "Apple M3 Pro",
+    "total": 38654705664,
+    "macOS": "27.3",
+    "arch": "arm64"
+  },
+  "artifacts": [
+    {
+      "file": "MicaRun-0.18.0-local-preview-1802-arm64.dmg",
+      "bytes": 263156817,
+      "sha256": "9a923e8c6354691fdcaf9e9bae707cc422bbff31e27dead338b84702bc95b373"
+    },
+    {
+      "file": "MicaRunKit-0.18.0-arm64.zip",
+      "bytes": 266425487,
+      "sha256": "2342952d2a7ff012e61d92b212448b6f448c801bae5ae6fbe4343b3ed2689161"
+    },
+    {
+      "file": "MicaRunKit-Speech-0.18.0-arm64.zip",
+      "bytes": 245453053,
+      "sha256": "98bc33c2cb2b84643546c927f219a1e659cefdb75d658bfad2adc99f0c0586c5"
+    },
+    {
+      "file": "MicaRunKit-Text-0.18.0-arm64.zip",
+      "bytes": 243960561,
+      "sha256": "727bc5778eeacdf6f836445d94460e2602bda139515951d41e1df072ec89eb24"
+    }
+  ],
+  "developerKits": [
+    {
+      "profile": "text",
+      "build": "1802",
+      "files": 7463,
+      "bytes": 554455642,
+      "modelBytes": 190207145,
+      "nativeSignatures": 35,
+      "catalog": 76,
+      "checkedSnippets": 9,
+      "example": true
+    },
+    {
+      "profile": "speech",
+      "build": "1802",
+      "files": 7466,
+      "bytes": 557851363,
+      "modelBytes": 190207145,
+      "nativeSignatures": 38,
+      "catalog": 80
+    },
+    {
+      "profile": "full",
+      "build": "1802",
+      "files": 8385,
+      "bytes": 637908853,
+      "modelBytes": 190207145,
+      "nativeSignatures": 42,
+      "catalog": 86
+    }
+  ],
+  "tests": {
+    "python": 367,
+    "swiftProtocol": true,
+    "updateCatalog": true
+  },
+  "termination": {
+    "1800": {
+      "retainedAfterCancel": 6,
+      "cancelledTrials": 6,
+      "trials": [
+        {
+          "action": "cancel",
+          "activeCursor": 6,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 4,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 3,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "pause",
+          "activeCursor": 5,
+          "ack": "saving",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "disconnect",
+          "activeCursor": 6,
+          "ack": null,
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 3,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 4,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 4,
+          "ack": "cancelling",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        },
+        {
+          "action": "pause",
+          "activeCursor": 5,
+          "ack": "saving",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        },
+        {
+          "action": "disconnect",
+          "activeCursor": 7,
+          "ack": null,
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        }
+      ]
+    },
+    "1802": {
+      "retainedAfterCancel": 0,
+      "cancelledTrials": 6,
+      "trials": [
+        {
+          "action": "cancel",
+          "activeCursor": 5,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 6,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 3,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "zh"
+        },
+        {
+          "action": "pause",
+          "activeCursor": 4,
+          "ack": "saving",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "disconnect",
+          "activeCursor": 3,
+          "ack": null,
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "zh"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 5,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "en"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 3,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "en"
+        },
+        {
+          "action": "cancel",
+          "activeCursor": 4,
+          "ack": "cancelling",
+          "afterRestart": "cancelled",
+          "retainedInput": false,
+          "language": "en"
+        },
+        {
+          "action": "pause",
+          "activeCursor": 4,
+          "ack": "saving",
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        },
+        {
+          "action": "disconnect",
+          "activeCursor": 5,
+          "ack": null,
+          "afterRestart": "paused",
+          "retainedInput": true,
+          "language": "en"
+        }
+      ]
+    }
+  },
+  "backgroundQueue": {
+    "1800": [
+      {
+        "language": "zh",
+        "waitingBackground": 20,
+        "activeCursor": 9,
+        "foreground": "failed",
+        "overflowHTTP": null,
+        "jobsAfterCleanup": 0,
+        "workersAfterRelease": 0
+      },
+      {
+        "language": "en",
+        "waitingBackground": 20,
+        "activeCursor": 10,
+        "foreground": "failed",
+        "overflowHTTP": null,
+        "jobsAfterCleanup": 0,
+        "workersAfterRelease": 0
+      }
+    ],
+    "1802": [
+      {
+        "language": "zh",
+        "waitingBackground": 19,
+        "activeCursor": 7,
+        "foreground": "done",
+        "overflowHTTP": 429,
+        "jobsAfterCleanup": 0,
+        "workersAfterRelease": 0
+      },
+      {
+        "language": "en",
+        "waitingBackground": 19,
+        "activeCursor": 8,
+        "foreground": "done",
+        "overflowHTTP": 429,
+        "jobsAfterCleanup": 0,
+        "workersAfterRelease": 0
+      }
+    ]
+  },
+  "cliExport": {
+    "fixture": "loopback WAV, payload + 44 byte header",
+    "baseline1800": [
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 146259968,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      },
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 146489344,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      },
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 146751488,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      }
+    ],
+    "build1802": [
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 30785536,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      },
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 29261824,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      },
+      {
+        "bytes": 67108908,
+        "maxRssBytes": 32423936,
+        "sha256": "df800f768d55c30134d917008fd271b9c10f1868cc72ef7616c287f9b01f68e9"
+      }
+    ],
+    "large1802": {
+      "bytes": 268435500,
+      "maxRssBytes": 35504128,
+      "sha256": "237d4205f3b9bba9737d3d56116e648f8ed2a3827dfd32b7372307eeefe5091b"
+    },
+    "medianMiB": [
+      139.703125,
+      29.359375
+    ],
+    "reductionPct": 78.98
+  },
+  "accessAndQuota": {
+    "backlog": {
+      "zh": {
+        "older": 8,
+        "firstState": "queued",
+        "observedState": "running",
+        "olderCompletedAtObservation": 8,
+        "observedMs": 1179.6
+      },
+      "en": {
+        "older": 8,
+        "firstState": "queued",
+        "observedState": "running",
+        "olderCompletedAtObservation": 8,
+        "observedMs": 1914.3
+      }
+    },
+    "sharedHTTP": {
+      "clientAJobs": 32,
+      "clientBVisible": 0,
+      "clientBSubmitStatus": 429,
+      "foreignReadStatus": 404,
+      "foreignDeleteStatus": 404,
+      "estimate": "jobLimit",
+      "clientBAfterOneFree": "completed",
+      "nativeJob": "completed",
+      "liveChat": true
+    },
+    "nativeExpiry": {
+      "simulatedAgeSeconds": 604860,
+      "retentionSeconds": 604800,
+      "presentOnHostRestart": true,
+      "removedAfterOpeningShelf": true
+    }
+  },
+  "interruptions": [
+    {
+      "model": "gemma3-270m-dwq",
+      "samples": [
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 16.82
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 33.43
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 50.22
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 58.39
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 32.38
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 32.81
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 46.88
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 26.54
+        },
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 18.71
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 31.71
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 48.17
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 31.96
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 27.45
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 34.6
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 48.02
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 27.73
+        },
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 17.7
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 31.31
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 36.78
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 26.35
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 24.95
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 27.44
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 32.3
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 28.08
+        }
+      ],
+      "released": true,
+      "lifecycle": {
+        "disconnectWarm": true,
+        "reconnectMatched": true,
+        "suspendCursor": 1,
+        "suspendedWorkers": 0,
+        "resumedExact": true
+      },
+      "medianMs": {
+        "control": {
+          "zh": 17.7,
+          "en": 27.45
+        },
+        "sdk": {
+          "zh": 31.71,
+          "en": 32.81
+        },
+        "http": {
+          "zh": 48.17,
+          "en": 46.88
+        },
+        "desktop": {
+          "zh": 31.96,
+          "en": 27.73
+        }
+      }
+    },
+    {
+      "model": "qwen3-4b-instruct",
+      "samples": [
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 75.97
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 148.05
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 207.9
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 152.28
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 95.29
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 173.57
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 194.56
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 1,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 128.55
+        },
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 68.87
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 136.42
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 191.14
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 128.43
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 77.23
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 161.35
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 171.57
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 2,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 159.29
+        },
+        {
+          "route": "control",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 77.41
+        },
+        {
+          "route": "sdk",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 147.2
+        },
+        {
+          "route": "http",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 194.85
+        },
+        {
+          "route": "desktop",
+          "language": "zh",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 156.26
+        },
+        {
+          "route": "control",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 82.98
+        },
+        {
+          "route": "sdk",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 117.05
+        },
+        {
+          "route": "http",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 174.63
+        },
+        {
+          "route": "desktop",
+          "language": "en",
+          "iteration": 3,
+          "sameProcess": true,
+          "cold": false,
+          "match": true,
+          "firstMs": 140.6
+        }
+      ],
+      "released": true,
+      "lifecycle": {
+        "disconnectWarm": true,
+        "reconnectMatched": true,
+        "suspendCursor": 1,
+        "suspendedWorkers": 0,
+        "resumedExact": true
+      },
+      "medianMs": {
+        "control": {
+          "zh": 75.97,
+          "en": 82.98
+        },
+        "sdk": {
+          "zh": 147.2,
+          "en": 161.35
+        },
+        "http": {
+          "zh": 194.85,
+          "en": 174.63
+        },
+        "desktop": {
+          "zh": 152.28,
+          "en": 140.6
+        }
+      }
+    }
+  ],
+  "adaptiveCLI": [
+    {
+      "language": "zh",
+      "trial": 1,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "zh",
+      "trial": 2,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "zh",
+      "trial": 3,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "en",
+      "trial": 1,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 6
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      }
+    },
+    {
+      "language": "en",
+      "trial": 2,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 6
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      }
+    },
+    {
+      "language": "en",
+      "trial": 3,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 0,
+        "tokens": 6
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "gemma3-270m-dwq",
+        "prefixTokens": 1024,
+        "tokens": 6
+      }
+    },
+    {
+      "language": "zh",
+      "trial": 1,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "zh",
+      "trial": 2,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "zh",
+      "trial": 3,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 5
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 5
+      }
+    },
+    {
+      "language": "en",
+      "trial": 1,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 16
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      }
+    },
+    {
+      "language": "en",
+      "trial": 2,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 16
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      }
+    },
+    {
+      "language": "en",
+      "trial": 3,
+      "matched": true,
+      "first": {
+        "bits": 4,
+        "cacheSource": "none",
+        "cold": true,
+        "diskDecision": "firstUse",
+        "diskSaved": false,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 0,
+        "tokens": 16
+      },
+      "second": {
+        "bits": 4,
+        "cacheSource": "memory",
+        "cold": false,
+        "diskDecision": "stored",
+        "diskSaved": true,
+        "index": 2,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      },
+      "restart": {
+        "bits": 4,
+        "cacheSource": "ssd",
+        "cold": true,
+        "diskDecision": "cached",
+        "diskSaved": true,
+        "index": 1,
+        "model": "qwen3-4b-instruct",
+        "prefixTokens": 512,
+        "tokens": 16
+      }
+    }
+  ],
+  "media": {
+    "cli": {
+      "version": "0.18.0",
+      "restart": true,
+      "authorization": true,
+      "pausedAt": 8,
+      "frames": 6,
+      "samples": 59814,
+      "cancelled": true,
+      "isolated": true,
+      "cleaned": true
+    },
+    "generation": {
+      "decoded": {
+        "decoded": 17,
+        "distinct": 17,
+        "rate": 16,
+        "codec": "h264",
+        "duration": 1.0625,
+        "meanAbsFrameDelta": 3.022,
+        "rgbSHA256": "32aee1f5eb2f30474b759d1ee1b2ab118979f4917a64687f88cfdfef5405760e"
+      },
+      "sameFrames": true,
+      "cliToHTTP": true,
+      "saved": 2,
+      "before": 2,
+      "after": 5,
+      "resumedMs": 11105.61,
+      "directMs": 8916.25,
+      "elapsedMs": 31824.97
+    },
+    "mixed": {
+      "cliASR": true,
+      "ample": {
+        "capMiB": 6000,
+        "startedAt": 1,
+        "before": 10,
+        "during": "running",
+        "after": 51,
+        "resumes": 0,
+        "asrMs": 1095.79,
+        "firstTextMs": 3248.32,
+        "firstAudioMs": 846.93,
+        "throughResumeMs": 4185.24,
+        "maxObservedWorkerBytes": 1205209344,
+        "captionModel": "whisper-base",
+        "captionBits": 16,
+        "frames": 96,
+        "captions": 1
+      },
+      "constrained": {
+        "capMiB": 2800,
+        "startedAt": 1,
+        "before": 11,
+        "during": "queued",
+        "after": 16,
+        "resumes": 1,
+        "asrMs": 1009.52,
+        "firstTextMs": 1869.59,
+        "firstAudioMs": 749.82,
+        "throughResumeMs": 2709.57,
+        "checkpoint": 16,
+        "maxObservedWorkerBytes": 952632616,
+        "restartToDoneMs": 9038.81,
+        "workersAfterIdle": 0,
+        "captionModel": "whisper-base",
+        "captionBits": 16,
+        "frames": 96,
+        "captions": 1
+      }
+    }
+  },
+  "upgrades": {
+    "app": {
+      "source": "0.17.0",
+      "target": "0.18.0",
+      "unchanged": 34,
+      "migrated": [],
+      "verified8bit": true,
+      "deferredBusy": true,
+      "privateVoice": true,
+      "verifiedCopyAndRoutes": true
+    },
+    "kit": {
+      "steps": [
+        {
+          "version": "0.17.0",
+          "profile": "full",
+          "asrVisible": true,
+          "chat": "qwen3-06-4bit",
+          "bits": 4,
+          "match": true
+        },
+        {
+          "version": "0.18.0",
+          "profile": "full",
+          "asrVisible": true,
+          "chat": "qwen3-06-4bit",
+          "bits": 4,
+          "match": true
+        },
+        {
+          "version": "0.18.0",
+          "profile": "text",
+          "asrVisible": false,
+          "chat": "qwen3-06-4bit",
+          "bits": 4,
+          "match": true
+        },
+        {
+          "version": "0.18.0",
+          "profile": "speech",
+          "asrVisible": true,
+          "chat": "qwen3-06-4bit",
+          "bits": 4,
+          "match": true
+        },
+        {
+          "version": "0.18.0",
+          "profile": "full",
+          "asrVisible": true,
+          "chat": "qwen3-06-4bit",
+          "bits": 4,
+          "match": true
+        }
+      ],
+      "preservedFiles": 12,
+      "changedFiles": 0,
+      "concurrentWriterRejected": true,
+      "unmarkedDirectoryRejected": true,
+      "chatUpgrade": {
+        "savedTokens": 4,
+        "finalTokens": 128,
+        "matched": true,
+        "explicitResume": true
+      }
+    },
+    "budgetSimulation": [
+      {
+        "source": "isolated-model-copies",
+        "verified": true,
+        "settingsAndPartialUnchanged": true,
+        "duplicateImportRetained": null,
+        "runs": [
+          {
+            "mode": "hardware",
+            "simulatedGiB": null,
+            "schedulerBytes": 38654705664,
+            "cap": 25769803776,
+            "pressure": "normal",
+            "available": 11352031232,
+            "engineReadyMs": 793,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 1879,
+            "chatResidentBytes": 778355888,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 1086,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 22
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 8,
+            "schedulerBytes": 8589934592,
+            "cap": 5368709120,
+            "pressure": "normal",
+            "available": 5368709120,
+            "engineReadyMs": 762,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 1888,
+            "chatResidentBytes": 783271064,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 1064,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 22
+          },
+          {
+            "mode": "policy",
+            "simulatedGiB": 16,
+            "schedulerBytes": 17179869184,
+            "cap": 11453246122,
+            "pressure": "normal",
+            "available": 10589175808,
+            "engineReadyMs": 743,
+            "chat": "qwen3-06-4bit",
+            "bits": 4,
+            "firstMs": 2029,
+            "chatResidentBytes": 780371048,
+            "nonempty": true,
+            "asr": "whisper-base",
+            "asrMs": 1288,
+            "keywords": [
+              "library",
+              "tomorrow"
+            ],
+            "released": true,
+            "releaseMs": 20
+          }
+        ]
+      }
+    ]
+  },
+  "multiclient": {
+    "version": "0.18.0",
+    "model": "gemma3-270m-dwq",
+    "cycles": 48,
+    "elapsedSeconds": 240.0,
+    "foregroundMedianMs": {
+      "zh": 27.33,
+      "en": 28.28
+    },
+    "clientRequests": 192,
+    "guestCancellations": 9,
+    "resumes": 48,
+    "rotations": 4,
+    "workerBytes": {
+      "first": 698123464,
+      "last": 704890056,
+      "maximum": 704890056,
+      "firstTenMedian": 698115272.0,
+      "lastTenMedian": 699524296.0
+    },
+    "hostBytes": {
+      "first": 29327888,
+      "last": 23560816,
+      "maximum": 29999752,
+      "firstTenMedian": 29532700.0,
+      "lastTenMedian": 23487064.0
+    },
+    "idleObservedSeconds": 28.46,
+    "workersAfterIdle": 0,
+    "guestSessionsDrained": true,
+    "libraryReleased": true
+  },
+  "checks": {
+    "leases": [
+      {
+        "case": "graceful",
+        "model": "gemma3-270m-dwq",
+        "continuedMs": 1642,
+        "workers": 1,
+        "warmAfterExit": true,
+        "workerMiB": 667.2,
+        "capMiB": 2150,
+        "tokens": 480,
+        "reclaimed": true
+      },
+      {
+        "case": "crash",
+        "continuedMs": 1717,
+        "workers": 1,
+        "warmAfterExit": true,
+        "workerMiB": 652.9,
+        "capMiB": 2150,
+        "tokens": 9,
+        "reclaimed": true
+      },
+      {
+        "case": "private",
+        "reclaimed": true
+      },
+      {
+        "case": "observer",
+        "reclaimed": true
+      },
+      {
+        "case": "expire",
+        "reclaimed": true
+      }
+    ],
+    "precision": [
+      {
+        "model": "qwen3-06-4bit",
+        "convertedMs": 5375,
+        "fromBits": 4,
+        "bits": 3,
+        "bytes": 276882846,
+        "manualOnly": true,
+        "ownerOnly": true,
+        "preservedSelection": true,
+        "progressEvents": 105,
+        "sourceUnchanged": true,
+        "reopened": true,
+        "sourceAndCopyRan": true,
+        "removed": true
+      },
+      {
+        "model": "whisper-base",
+        "convertedMs": 1053,
+        "fromBits": 16,
+        "bits": 8,
+        "bytes": 81768585,
+        "manualOnly": false,
+        "ownerOnly": true,
+        "preservedSelection": true,
+        "progressEvents": 17,
+        "clientPCM": true,
+        "sourceUnchanged": true,
+        "reopened": true,
+        "sourceAndCopyRan": true,
+        "removed": true
+      }
+    ],
+    "endpoint": {
+      "sdk": {
+        "profile": "full",
+        "warm": "gemma3-270m-dwq",
+        "bits": 4,
+        "cap": 2516582400,
+        "workers": 1,
+        "timingHeader": true,
+        "isolated": true,
+        "keyRotated": true,
+        "released": true,
+        "closed": true,
+        "warmAfterCancel": true
+      },
+      "cli": {
+        "profile": "full",
+        "warm": "gemma3-270m-dwq",
+        "bits": 4,
+        "cap": 25769803776,
+        "workers": 1,
+        "timingHeader": true,
+        "privateLease": true,
+        "released": true,
+        "closed": true
+      }
+    },
+    "kit-batch": {
+      "model": "gemma3-270m-dwq",
+      "ordered": true,
+      "short": [
+        [
+          17,
+          2
+        ],
+        [
+          17,
+          1
+        ],
+        [
+          17,
+          2
+        ],
+        [
+          17,
+          2
+        ]
+      ],
+      "atomicLengthFailure": true,
+      "guestDenied": true,
+      "foregroundMs": 59.45,
+      "resumes": 1,
+      "backgroundTokens": 1024,
+      "reusedWorker": true,
+      "batchTps": 1220.42,
+      "afterCancelWarm": true,
+      "swiftCLI": true,
+      "released": true
+    },
+    "boundaries": {
+      "zh": {
+        "exactAccepted": 1520,
+        "overRejected": 1521,
+        "promptTokens": 2576,
+        "limit": 4096,
+        "retainedWorker": true,
+        "afterMs": 13
+      },
+      "en": {
+        "exactAccepted": 1522,
+        "overRejected": 1523,
+        "promptTokens": 2574,
+        "limit": 4096,
+        "retainedWorker": true,
+        "afterMs": 11
+      },
+      "cancel": {
+        "cancelled": true,
+        "afterCold": false
+      },
+      "fault": {
+        "outcome": "failed",
+        "restarted": true,
+        "returnedText": true,
+        "failureMetrics": {
+          "queueMs": 0,
+          "verifyMs": 0,
+          "loadMs": 0,
+          "cold": false,
+          "firstTextMs": 23,
+          "outcome": "failed",
+          "totalMs": 32,
+          "resumes": 0
+        }
+      },
+      "released": true
+    },
+    "rejoin": [
+      {
+        "protected": false,
+        "cycles": 3,
+        "warmReplies": 6,
+        "workers": 1,
+        "reclaimed": true,
+        "incompatibleRejected": 3,
+        "managementRestored": false
+      },
+      {
+        "protected": true,
+        "cycles": 3,
+        "warmReplies": 6,
+        "workers": 1,
+        "reclaimed": true,
+        "incompatibleRejected": 3,
+        "managementRestored": true
+      }
+    ]
+  }
+}
