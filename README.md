@@ -17,11 +17,11 @@
 </p>
 <p align="center">v0.17.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-**[v0.17.0 更新与实测](docs/v0.17.0.md)** · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
+**[v0.18.0 本地开发版与验收记录](docs/v0.18.0.md)** · [公开版 v0.17.0](docs/v0.17.0.md) · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
 
-应用可以自带 MicaRunKit，离线完成第一轮对话。多个获授权的应用可共用一个模型进程和一份内存预算。v0.17 让 Swift、命令行和本地 HTTP 接入同一个调度器，支持断开后重新接入、检查上下文长度、复用长对话的开头和批量处理短请求。
+MicaRunKit 让应用不打开控制台就能调用本机推理。多个获授权的应用共享模型进程、调度队列和内存预算。v0.18 开发版提供按任务预估、独立作业凭据、跨重启恢复、按应用授权音色、无界面视频分析与生成。
 
-上方 DMG 提供桌面控制台。开发者可[从源码构建](#构建与验证)文字、系统语音和完整语音三种开发包，直接在自己的应用中运行，无需启动控制台。
+上方链接仍指向已公开的 v0.17.0。当前分支可[从源码构建](#构建与验证)三种独立开发包，分别面向纯文本、系统语音与转写、完整多媒体。每种包只内置一个 270M 文本模型。
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
@@ -140,7 +140,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 ```
 
 - 支持部分 OpenAI 风格接口，包括 Chat Completions、无状态 Responses、文本向量、JSON Schema 子集和流式函数参数。工具由调用方执行。模型缺失时不会擅自下载。
-- 普通 HTTP 请求随会话结束。需要重开后取回结果，请显式提交到 `/v1/jobs` 并保存作业 ID。最多保留 32 个作业，完成结果保留 7 天。重启后用新密钥可管理旧作业。关闭 API 时仍可在[桌面作业列表](docs/images/api-jobs-14.png)继续或清除作业。
+- 普通请求随连接结束。持久作业使用 `/v1/jobs`，可暂停、重启后显式继续并取回完整结果。v0.18 开发包的 HTTP 作业还需要每个客户端自己的 `X-MicaRun-Job-Key`。请按[作业凭据说明](docs/api.md#需要跨重启保留时)妥善保管密钥。
 
 [接口与完整示例](docs/api.md) · [调用「我的音色」](docs/api.md#调用我的音色) · [可恢复作业](docs/api.md#需要跨重启保留时) · [SDK 与中断测试](docs/v0.14.0.md#本地-api)
 
@@ -158,7 +158,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 ## 数据与隐私
 
-- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，v0.17 预览版使用同级的独立目录 `MicaRun Preview 0.17/`。
+- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，v0.18 预览版使用同级的独立目录 `MicaRun Preview 0.18/`。
 - 「设置 → SSD 对话缓存」默认关闭。开启后可在模型卸载后复用相同的对话前缀。缓存可能包含敏感信息，未单独加密，总量上限 512 MiB，24 小时后失效。关闭新写入后，已有条目可在「本机缓存」里点「清空缓存」删除。
 - 会议、文档和归档的对话默认只在本次使用，也可保留 7 天、30 天或直到手动删除。录音副本单独选择。请在退出前另存临时音视频。
 - 桌面未完成任务默认在本机暂存输入、所需录音和进度。完成、取消或删除后移除进度。可在「设置 → 保留未完成的任务」关闭新任务保存。实时语音不进入跨会话恢复列表。API 作业的输入和结果另行保留，请只把密钥交给可信的本机程序。
@@ -169,7 +169,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 需要 Apple Silicon Mac、Apple 命令行工具、Git、Python 3.11+ 和 uv。首次构建联网获取锁定的运行库与模型。普通用户只需打开已经构建的应用。
 
-开发者可在不启动控制台的情况下验证推理。以下命令在源码仓库中使用，导出文字、系统语音与完整语音三种运行包。首次构建先执行 `make deps`。
+开发者可在不启动控制台的情况下验证推理。以下命令在源码仓库中使用，导出文字、系统语音与完整多媒体三种运行包。首次构建先执行 `make deps`。
 
 ```sh
 make developer-kits
@@ -179,7 +179,9 @@ cd dist/MicaRunKit-Text
 swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.17.0.md)
+[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.18.0.md)
+
+在源码根目录执行 `make kit-archive`，可以核验开发包并将三个 ZIP 和校验文件导出到 `dist/archives/`。这些本地构建使用临时签名，未经过 Apple 公证。
 
 如需单独构建桌面预览，请回到仓库根目录。
 
@@ -193,6 +195,7 @@ open "dist/preview/MicaRun Preview.app"
 ```sh
 make test
 make preview-image
+make check-preview-image
 make preview-smoke
 make catalog-ui-test
 make preview-ui-test
@@ -200,7 +203,7 @@ make recovery-ui-test
 make preview-input-test
 ```
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.17 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.18 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
 
 ## 设计与版本
 

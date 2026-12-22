@@ -1,6 +1,6 @@
 # 本机接口使用指南
 
-**[MicaRun v0.17.0](https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0)**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MaxForAI/MicaRun/blob/v0.13.0/docs/api.md)。
+**MicaRun v0.18.0 开发版**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MaxForAI/MicaRun/blob/v0.13.0/docs/api.md)。
 
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥后，普通 HTTP 请求下次需使用新密钥。由接口签发的邀请和已建立的原生客户端连接会立即失效。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 
@@ -8,7 +8,11 @@
 
 ## 共享本机运行时
 
-在「本地 API」开启本机接口，或通过 [MicaRunKit 启动服务](runtime-kit.md#让命令行swift-和-http-使用同一个调度器)。通过相同的 Bearer 密钥请求 `GET /v1/runtime` 可以查询组件、预算、已载入模型、精度和工作进程总数。开发包只暴露组件支持的实时能力。具体路径以当前服务的 `GET /v1/openapi.json` 为准。
+在「本地 API」开启本机接口，或通过 [MicaRunKit 启动服务](runtime-kit.md#让命令行swift-和-http-使用同一个调度器)。通过相同的 Bearer 密钥请求 `GET /v1/runtime` 可以查询组件、预算、已载入模型、精度和工作进程总数。`components` 列出可用组件，`availableModels` 列出已就绪的模型，`jobKeyRequired` 说明作业是否要求额外凭据。具体路径以当前服务的 `GET /v1/openapi.json` 为准。
+
+`POST /v1/runtime/estimate` 可在提交前查看资源快照。提交 `{"kind":"video","audio":true,"persistent":true,"inputBytes":12582912}` 检查带字幕的短视频。支持 `chat`、`tts`、`asr`、`video`、`generate`。可选 `model`，聊天可指定 `precision` 为 `source` 或 `desktop`，视频可用 `audioModel` 指定字幕模型，生成可提供 `profile`。预估不读取文件，不分词，也不加载权重。
+
+先看 `supported` 和 `modelReady`。调度器返回 `action`、`code` 与可读的 `reason`。`memoryPressure` 表示等待内存压力下降，`budget` 表示预算限制，`insufficientSpace` 表示保存进度的磁盘空间不足。`diskRequiredBytes` 是持久输入大小和 256 MiB 保留空间之和，未含未来生成结果。`bytes` 为调度内存估计，`peakStageBytes` 为分阶段生成的最大预留。未确定或无需报告精度时 `bits` 为 0。
 
 受信的原生客户端可向 `POST /v1/runtime/invitations` 提交 `{"name":"editor","scopes":["chat"],"ttl":60}`，返回单次使用的本机连接凭据。权限仅限支持的 `chat`、`asr`、`tts`，有效期最长 300 秒。请勿记录密钥和邀请。更换 API 密钥、关闭接口或退出启动方时，由接口签发的邀请及相关连接同时失效。普通请求不能通过此入口管理模型、读取 SSD 缓存、抢占其他客户端的身份或取消他人的任务。
 
@@ -222,10 +226,15 @@ print(vectors.model, len(vectors.data[0].embedding))
 
 ## 需要跨重启保留时
 
-仅显式提交给 `/v1/jobs` 的作业会在本机保存请求、输入文件、进度和结果。普通聊天、Responses、向量和媒体调用不会进入这个列表。能使用当前访问密钥的客户端均可操作已保存作业，包括重启前的作业。请只向信任的本机程序提供密钥。
+仅显式提交给 `/v1/jobs` 的作业会在本机保存请求、输入文件、进度和结果。普通聊天、Responses、向量和媒体调用不会进入这个列表。
+
+**开发包的全部作业请求**都需要两个凭据。照常在 `Authorization` 发送当前服务的 Bearer 密钥，另用 `X-MicaRun-Job-Key` 发送该应用自己的 32 字节随机密钥，编码为 64 位小写十六进制字符串。密钥可用 `micactl job-key 私有文件` 创建。服务只保存它的摘要。应用重启后复用同一作业密钥和新的服务密钥。缺少作业密钥返回 403，其他应用的作业 ID 返回 404。不同密钥分开列出任务，存储与总数上限仍由宿主共享。不要把密钥发到其他主机或写进公开日志。
+
+桌面 API 兼容旧版免作业密钥的用法，此时持有当前 Bearer 密钥的程序能操作默认作业区，桌面也能管理它们。带作业密钥的请求使用独立列表。下面以已将作业密钥保存到当前进程的 `MICARUN_JOB_KEY` 为例。
 
 ```sh
 curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
+  -H "X-MicaRun-Job-Key: $MICARUN_JOB_KEY" \
   -H "Content-Type: application/json" \
   -d '{"kind":"chat","request":{"model":"auto","messages":[{"role":"user","content":"写一份简短的周报模板。"}]}}'
 ```
@@ -235,6 +244,7 @@ curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
 | 请求 | 作用 |
 |---|---|
 | `GET /v1/jobs` 或 `GET /v1/jobs/{id}` | 列表或状态，可见模型、阶段、进度和过期时间 |
+| `POST /v1/jobs/{id}/pause` | 空请求体，申请暂停。等 `status` 为 `paused` 再恢复 |
 | `POST /v1/jobs/{id}/resume` | 空请求体，继续已暂停的作业 |
 | `POST /v1/jobs/{id}/cancel` | 空请求体，取消运行中或已暂停的作业 |
 | `GET /v1/jobs/{id}/result` | 完成后取回 JSON、WAV 或 MP4，尚未完成返回 409 |
@@ -244,9 +254,11 @@ curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
 
 进度里的 `phase` 表示当前阶段，`cursor` 是该阶段已经完成的数量，`cursor_unit` 给出单位。已知总量时还会返回 `total`。对话以 token 计，不把生成上限当作总量。转写以毫秒计，语音合成按段，画面分析按帧，视频生成按可恢复步骤。画面和字幕都有的作业会从 `video` 切换到 `asr`，此时进度从帧数改为音频时间。实际可恢复位置以重启后读取的进度为准。
 
+可选的 `wait_code` 提供等待原因。`pending` 等待首次调度，`memoryPressure` 等待系统压力下降，`stabilizing` 等待内存稳定，`foreground` 让行前台，`busy` 等待同类任务，`capacity` 等待预算空间，`releaseIdle` 正在回收闲置进程，`handoff` 正在交接，`nextStage` 等待下一阶段，`saving` 正在保存，`cancelling` 正在取消，`paused` 等待宿主接单，`resumeRequired` 需要客户端主动恢复。
+
 如果调度器暂时无法继续已有进度的任务，可以返回 `paused` 和 `retry_available`。检查原模型、音色授权与可用内存后重试。没有可恢复进度的失败作业和未通过结构校验的输出不会当作成功结果。
 
-断开客户端或关闭 API 不会取消已接收的持久作业。退出应用后重开，用新密钥查状态并手动继续，也可以在应用中操作。按最近一次状态写入保留七天，启动和访问列表时清除过期的非运行作业。最多 32 项。完成后只留结果与元数据，取消或失败后清理输入与临时进度。系统语音和神经语音按已完成的文本段保留音频，未完成的段在恢复时重做。文本按已提交的 token 重建上下文，录音按片段，视频分析按画面，生成按可恢复的步骤继续。使用已授权音色的作业在恢复时重新检查授权。
+断开客户端或关闭 API 不会取消已接收的持久作业。退出后重开，使用当前服务密钥和原作业凭据查状态并手动继续。按最近一次状态写入保留七天，启动和访问列表时清除过期的非运行作业。最多 32 项。完成后只留结果与元数据，取消或失败后清理输入与临时进度。系统语音和神经语音按已完成的文本段保留音频，未完成的段在恢复时重做。文本按已提交的 token 重建上下文，录音按片段，视频分析按画面，生成按可恢复的步骤继续。使用已授权音色的作业在恢复时重新检查授权。
 
 ![本地 API 关闭后，仍可在作业列表查看、继续或清除已保存的作业](images/api-jobs-14.png)
 
