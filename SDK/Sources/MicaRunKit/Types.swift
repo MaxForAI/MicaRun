@@ -144,7 +144,8 @@ public struct Estimate: Codable, Sendable {
     public let context, promptTokens, maxOutputTokens, kvBytes: Int?
     public let kind, code, resumeUnit: String?
     public let supported, modelReady, persistent: Bool?
-    public let diskRequiredBytes, peakStageBytes: Int?
+    public let diskRequiredBytes, peakStageBytes, inputLimitBytes: Int?
+    public let jobLimitChecked: Bool?
 }
 
 public struct Invitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {

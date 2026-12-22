@@ -22,6 +22,8 @@ from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, light
 
 
 class Controller:
+    MAX_QUEUE = 20
+
     def __init__(self, machine, engines, emit, settings=None, *, wait_seconds=60):
         self.machine, self.engines, self.emit = machine, engines, emit
         self.empty_interval = 1.0
@@ -442,7 +444,7 @@ class Controller:
                 raise RunError("已暂停，请先恢复接单。")
             if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
                 raise RunError("任务编号重复。")
-            if len(self.queue) >= 20:
+            if len(self.queue) >= self.MAX_QUEUE:
                 raise RunError("队列已满，请稍后再试。")
             if restore is not None:
                 record,state=restore

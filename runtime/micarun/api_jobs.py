@@ -465,6 +465,12 @@ class ApiJobs:
     def publish(self):
         self.emit(dict(event="apiJobs",items=self.listing()))
 
+    def full(self):
+        """Read-only even during admission estimates. Do not expire a caller's files here."""
+        now = time.time()
+        return sum(1 for j in self.jobs.values() if j.job or not j.meta.get("expires_at")
+                   or j.meta["expires_at"] > now) >= MAX_JOBS
+
     def submit(self,kind,args,payload=None,preset=None,*,owner=None):
         with self.control.condition:
             self.expire()

@@ -211,7 +211,8 @@ class Handler(BaseRequestHandler):
                 from .task_plan import FIELDS, task_plan
                 try:
                     plan=task_plan(self.control,object_from(body,FIELDS),self.server.hub.components,
-                                   defaults=defaults,storage=self.control.api_jobs.root.parent,http=True)
+                                   defaults=defaults,storage=self.control.api_jobs.root.parent,http=True,
+                                   shelf=self.control.api_jobs)
                 except RunError as exc:
                     raise Problem(400,str(exc)) from None
                 self.json(plan)

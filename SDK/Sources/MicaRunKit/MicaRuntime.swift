@@ -242,7 +242,7 @@ import Foundation
     /// For tokenizer-aware text estimates use estimate(_:options:exact:).
     public func estimateTask(_ kind: TaskKind, model: String? = nil, precision: Precision? = nil,
                              profile: VideoProfile? = nil, audio: Bool = false, audioModel: String? = nil,
-                             persistent: Bool = false, inputBytes: Int = 0) async throws -> Estimate {
+                             persistent: Bool = false, inputBytes: Int = 0, voice: String? = nil) async throws -> Estimate {
         try await require("taskPlan")
         var args: [String:Any] = ["kind":kind.rawValue, "persistent":persistent, "inputBytes":inputBytes]
         if let model { args["model"] = model }
@@ -250,6 +250,7 @@ import Foundation
         if let profile { args["profile"] = profile.rawValue }
         if audio { args["audio"] = true }
         if let audioModel { args["audioModel"] = audioModel }
+        if let voice { args["voice"] = voice }
         guard let plan = try await result("taskPlan", ["args":args]).plan else {
             throw MicaError("无法预估本次请求。")
         }

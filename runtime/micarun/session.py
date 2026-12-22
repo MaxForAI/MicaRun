@@ -67,6 +67,8 @@ def decode_line(raw):
 
 
 class Session:
+    MAX_LIVE = 12
+
     def __init__(self, control, client, send, scopes=OWNER, hub=None):
         self.control = control
         self.label, self.send, self.scopes = check_id(client), send, frozenset(scopes)
@@ -297,7 +299,7 @@ class Session:
             if self.hub and "manage" in scope and "neuralVoice" in self.hub.components:
                 scope.add("neuralVoice")
             storage=self.hub.data if self.hub and "jobs" in scope else None
-            plan=task_plan(c,msg.get("args"),scope,storage=storage)
+            plan=task_plan(c,msg.get("args"),scope,storage=storage,session=self,shelf=self.shelf)
             self.send(dict(event="done",id=key,plan=plan))
             return
         if op in ("beginAudio", "appendAudio", "discardAudio"):
@@ -437,7 +439,7 @@ class Session:
                     return self._measure(key, validate("chat", args), plan)
             self.send(dict(event="done", id=key, plan=plan))
             return
-        if len(self.jobs) >= 12:
+        if len(self.jobs) >= self.MAX_LIVE:
             raise RequestError("busy", "当前连接的任务过多，请稍后再试。")
         if upload:
             args["path"] = upload.commit()

@@ -99,6 +99,87 @@ class PortableKit(unittest.TestCase):
         self.assertEqual(self.plan("generate",profile="quick")["peakStageBytes"],2900*MIB)
         self.assertEqual(self.plan("generate",profile="native")["peakStageBytes"],6600*MIB)
 
+    def test_admission_matches_media_transports_and_http_subtitle_default(self):
+        from micarun.api_inputs import AUDIO_LIMIT, JSON_LIMIT
+        from micarun.kit_audio import MAX_PCM
+        from micarun.routing import WHISPER
+        self.assertEqual(self.plan("video",persistent=True,inputBytes=AUDIO_LIMIT+1)["code"],"inputTooLarge")
+        self.assertEqual(self.plan("video",persistent=True,inputBytes=AUDIO_LIMIT)["action"],"run")
+        self.assertEqual(self.plan("video",inputBytes=AUDIO_LIMIT+1)["action"],"run")
+        self.assertEqual(self.plan("asr",persistent=True,inputBytes=MAX_PCM+2)["code"],"inputTooLarge")
+        self.assertEqual(self.plan("asr",persistent=True,inputBytes=3)["code"],"invalidInputSize")
+        plan=self.plan("asr",persistent=True,inputBytes=MAX_PCM)
+        self.assertEqual(plan["diskRequiredBytes"],MAX_PCM+44+256*MIB)
+        def http(kind,**fields):
+            return task_plan(self.c,dict(kind=kind,**fields),self.hub.components,http=True,storage=self.root)
+        self.assertEqual(http("asr",inputBytes=AUDIO_LIMIT+1)["code"],"inputTooLarge")
+        self.assertEqual(http("chat",inputBytes=JSON_LIMIT+1)["code"],"inputTooLarge")
+        self.c.installed.remove(WHISPER)
+        self.assertEqual(http("video")["code"],"missingModel")
+        self.assertEqual(http("video",audio=False)["action"],"run")
+        self.assertEqual(self.plan("video")["action"],"run")
+        self.assertFalse(self.c.engines.calls or self.c.queue)
+
+    def test_admission_tracks_live_queue_and_shelf_without_writing(self):
+        def plan():
+            return self.send(self.owner,"taskPlan",args=dict(kind="chat",persistent=True))["plan"]
+        self.assertFalse(plan()["jobLimitChecked"])
+        self.send(self.owner,"openJobs")
+        self.assertTrue(plan()["jobLimitChecked"])
+        entry=self.send(self.owner,"enqueue",kind="chat",args=PROMPT,approved=True)["job"]
+        self.send(self.owner,"job",target=entry["id"],action="pause")
+        with patch("micarun.api_jobs.MAX_JOBS",1):
+            self.assertEqual(plan()["code"],"jobLimit")
+            item=self.owner.shelf.jobs[entry["id"][4:]]
+            item.meta["expires_at"]=1
+            self.assertEqual(plan()["action"],"run")
+            self.assertTrue(item.manifest.is_file())
+        with patch.object(self.c,"MAX_QUEUE",1):
+            current=self.c.submit("one","chat",PROMPT)
+            self.assertEqual(plan()["code"],"queueFull")
+            self.c.cancel(current.id)
+        with patch.object(self.owner,"MAX_LIVE",0):
+            self.assertEqual(self.send(self.owner,"taskPlan",args={"kind":"chat"})["plan"]["code"],"clientBusy")
+            self.assertEqual(plan()["action"],"run")
+
+    def test_transcription_policy_survives_saved_job_and_restart(self):
+        from micarun.routing import WHISPER
+        peer=self.guest(["asr","jobs"])
+        self.send(peer,"openJobs",key="e"*64)
+        def submit(mode):
+            self.send(peer,"beginAudio",upload="clip",bytes=2)
+            self.send(peer,"appendAudio",upload="clip",offset=0,data="AAA=")
+            return self.send(peer,"enqueue",kind="asr",args=dict(model=WHISPER,upload="clip",
+                             precision=mode),approved=True)
+        for bad in (0,None,True):
+            self.assertEqual(submit(bad)["event"],"failed")
+        self.assertFalse(self.c.queue)
+        key=submit("source")["job"]["id"]
+        self.assertEqual(self.c.queue[0].precision_modes[WHISPER],"source")
+        peer.close()
+        other=self.guest(["asr","jobs"])
+        self.send(other,"openJobs",key="e"*64)
+        self.assertEqual(self.send(other,"job",target=key,action="resume")["job"]["status"],"queued")
+        self.assertEqual(self.c.queue[0].precision_modes[WHISPER],"source")
+
+    def test_plan_uses_only_granted_voice_without_private_fields(self):
+        self.c.installed.append(KOKORO)
+        preset=self.send(self.owner,"saveVoice",name="Private",approved=True,
+                         args=dict(model=KOKORO,voice="zf_xiaobei",rate=179))["result"]
+        peer=self.guest(["tts"],[preset])
+        args=dict(kind="tts",model=KOKORO,voice=preset)
+        plan=self.send(peer,"taskPlan",args=args)["plan"]
+        self.assertEqual(plan["action"],"run")
+        for private in (preset,"zf_xiaobei","Private","rate"):
+            self.assertNotIn(private,str(plan))
+        self.assertEqual(self.send(peer,"taskPlan",args=dict(kind="tts",model=KOKORO))["plan"]["code"],
+                         "unsupported")
+        self.assertEqual(self.send(self.guest(["tts"]),"taskPlan",args=args)["plan"]["code"],"voiceUnavailable")
+        self.assertEqual(task_plan(self.c,args,self.hub.components,http=True)["code"],"voiceUnavailable")
+        self.send(self.owner,"removeVoice",preset=preset,approved=True)
+        self.assertEqual(self.send(peer,"taskPlan",args=args)["plan"]["code"],"voiceUnavailable")
+
+
     def test_plan_and_job_report_background_pressure(self):
         self.c.machine.reading="warning"
         self.assertEqual(self.plan("tts")["action"],"run")

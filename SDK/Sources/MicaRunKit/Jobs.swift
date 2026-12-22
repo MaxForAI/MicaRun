@@ -63,10 +63,12 @@ extension MicaRuntime {
     }
 
     public func enqueueTranscription(pcm16k pcm: Data, language: String = "auto",
-                                     model: String = "whisper-base", approved: Bool) async throws -> SavedJob {
+                                     model: String = "whisper-base", precision: Precision = .auto,
+                                     approved: Bool) async throws -> SavedJob {
         guard approved else { throw MicaError("请先授权保存音频和转写进度。", code: .forbidden) }
         return try await withUpload(pcm) { id in
-            try await enqueue("asr", args:["upload":id, "model":model, "language":language], approved:true)
+            try await enqueue("asr", args:["upload":id, "model":model, "language":language,
+                                           "precision":precision.json], approved:true)
         }
     }
 

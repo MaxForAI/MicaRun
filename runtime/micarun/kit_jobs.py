@@ -94,6 +94,7 @@ def enqueue(session, msg):
         try:
             args = validate("asr", dict(model=raw.get("model", WHISPER), path=str(audio.path),
                                          language=raw.get("language","auto")))
+            args["precision"] = raw.get("precision", "auto")
             payload = (audio.path.read_bytes(), ".wav")
         finally:
             session._discard_audio()
@@ -113,6 +114,9 @@ def enqueue(session, msg):
     else:
         args = validate("chat", raw)
         args["precision"] = raw.get("precision", "auto")
+    if (kind in ("chat","asr") and args["precision"] not in ("auto","saved","source")
+            and (type(args["precision"]) is not int or args["precision"] <= 0)):
+        raise RequestError("invalidRequest", "请指定有效的精度。")
     if (args["model"] != "auto" and args["model"] not in session.control.installed
             and SYSTEM_MODELS.get(args["model"], (None,))[0] != kind):
         raise RequestError("unavailable", "请先安装此模型。")

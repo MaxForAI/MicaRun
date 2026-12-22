@@ -100,21 +100,23 @@ enum JobCommands {
               endpoint == nil || policy == nil || policy == "source" || policy == "desktop" else { throw bad }
         if input[0] == "plan" {
             guard args.count == 2, let kind = TaskKind(rawValue:args[1]), let size = Int(bytes ?? "0"),
-                  size >= 0, seed == nil, step == nil, output == nil, voice == nil else { throw bad }
+                  size >= 0, seed == nil, step == nil, output == nil, language == nil,
+                  voice == nil || kind == .tts else { throw bad }
             if let endpoint {
                 var options: [String:Any] = ["kind":kind.rawValue, "persistent":persistent, "inputBytes":size]
                 options["model"] = model
                 options["profile"] = rawProfile
                 options["audioModel"] = audioModel
                 options["precision"] = policy
-                if audio { options["audio"] = true }
+                options["voice"] = voice
+                if audio || kind == .video { options["audio"] = audio }
                 try await request(endpoint, "runtime/estimate", method:"POST",
                                   body:JSONSerialization.data(withJSONObject:options))
             } else {
                 let kit = try MicaRuntime(engine:engine, data:folder, client:"micactl")
                 defer { kit.close() }
                 let estimate = try await kit.estimateTask(kind, model:model, precision:precision, profile:profile,
-                    audio:audio, audioModel:audioModel, persistent:persistent, inputBytes:size)
+                    audio:audio, audioModel:audioModel, persistent:persistent, inputBytes:size, voice:voice)
                 try FileHandle.standardOutput.write(contentsOf:JSONEncoder().encode(estimate) + Data([10]))
             }
             return
