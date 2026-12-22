@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 import sparkle
@@ -34,7 +35,19 @@ def require(condition, message):
 
 
 def run(*args, capture=False):
-    proc = subprocess.run(args, cwd=ROOT, text=True, capture_output=capture)
+    # Retry only Apple's transient timestamp failure, keeping the exact flags
+    # and identity. A keychain, entitlement or signature error must stop here.
+    delays = iter((2, 5, 10, 20, 30))
+    while True:
+        proc = subprocess.run(args, cwd=ROOT, text=True, capture_output=capture)
+        if not (proc.returncode and args[0] == "codesign" and "--timestamp" in args
+                and "timestamp service is not available" in (proc.stderr or "").lower()):
+            break
+        delay = next(delays, None)
+        if delay is None:
+            break
+        print(f"Timestamp unavailable for {Path(args[-1]).name}. Retrying in {delay}s.", flush=True)
+        time.sleep(delay)
     if proc.returncode:
         if capture and args[:2] == ("xcrun", "notarytool") and "No Keychain password item" in proc.stderr:
             profile = args[args.index("--keychain-profile") + 1]
