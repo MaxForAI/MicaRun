@@ -80,6 +80,9 @@ import Darwin
         try check(try await next.status().workers == 0, "Saved job auto-started")
         _ = try await restored.job(job.id, action:.resume)
         let complete = try await wait(restored, job.id) { $0.status == "completed" }
+        for state in [cursor,paused,complete] {
+            try check(state.bits == 4 && state.phaseModel == chat.model, "Missing precision across restart")
+        }
         var output = Data()
         try await restored.readJob(job.id) { output.append($0) }
         let value = try JSONSerialization.jsonObject(with:output) as? [String:Any]
@@ -125,6 +128,8 @@ import Darwin
             let grant = try await next.invite(name:"narrator", scopes:[.tts], seconds:90, voiceIDs:[voice])
             let narrator = try MicaRuntime(invitation:grant)
             try check(try await narrator.voices().contains(where: { $0.id == voice }), "Missing granted voice")
+            let voicePlan = try await narrator.estimateTask(.tts,voice:voice)
+            try check(voicePlan.modelReady == true && voicePlan.model == "macos-speech", "Granted voice plan failed")
             var pcmBytes = 0
             for try await packet in try await narrator.speak("今天天气不错。", options:.init(voice:voice)) {
                 try check(packet.voice == nil || packet.voice == voice, "Private voice details exposed")

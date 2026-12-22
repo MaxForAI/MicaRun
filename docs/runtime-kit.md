@@ -70,6 +70,10 @@ func ask() async throws {
 
 `estimateTask(.chat)`、`./micactl plan video --persistent` 和 `POST /v1/runtime/estimate` 都只读取当前状态。可选任务为 `chat`、`asr`、`tts`、`video`、`generate`。先看 `supported` 和 `modelReady`，再看 `action`。可能立即运行、回收闲置资源、排队或拒绝，对应 `run`、`evict`、`wait`、`reject`。估算不锁定资源。`bits` 为 0 时没有可报告的精度。视频生成的 `peakStageBytes` 是最重阶段的调度预留。`diskRequiredBytes` 仅含持久作业输入量和 256 MiB 保留空间，不保证足以保存最终结果。
 
+传入 `inputBytes` 后，`inputLimitBytes` 给出对应接口的字节上限。开发包持久视频最大 25 MiB，持久转写使用单声道 16 kHz、16 位 PCM，最长 5 分钟。输入过大时返回 `inputTooLarge`。HTTP 按整个请求体计算，包括媒体表单。调用 `openJobs()` 后再预估持久作业，`jobLimitChecked` 为真表示已检查作业数量。`jobLimit` 提示先删除不再需要的旧作业，`queueFull` 或 `clientBusy` 提示稍后提交。
+
+语音预估可以传 `voice`，例如 `try await host.estimateTask(.tts, model: option.model, voice: option.id)`。按实际合成时的授权检查预设。`voiceUnavailable` 表示音色尚未就绪或当前连接没有权限。
+
 `estimate(messages, options: options)` 用本地分词器和实际聊天模板计算输入长度，不加载权重。查看 `contextChecked`、`promptTokens` 和 `maxOutputTokens`，超限会返回 `reject`。首次检查新内容需要启动分词进程，建议在长文本提交前按需调用。短问答可以直接发送，或传 `exact: false` 只做快速资源预估。`bytes` 是调度预算，`kvBytes` 是按 16 位稠密注意力估算的 KV 大小，遇到混合结构时可能为空。滑动窗口可能使实际占用更低。
 
 `ChatOptions(cache: .memory)` 为默认值。同一连接可复用一个完整匹配的输入前缀，最多 96 MiB，最长 120 秒，卸载时清除。关闭用 `.off`。仅在用户同意后由启动应用传入 `.ssd`，可在原资料目录和同一应用名下跨进程复用。普通受邀应用不能读写 SSD 缓存。桌面端可在设置中独立启用，默认关闭。SSD 缓存文件可能包含敏感信息，没有单独加密。24 小时后失效，下次启动、访问或空闲巡检时清理。总量上限 512 MiB，最多 24 条。用 `cacheUsage()` 查询，等待对话完成后用 `clearCache()` 清空。关闭新写入不会删除旧条目。
@@ -77,6 +81,14 @@ func ask() async throws {
 仅在预算允许、内存压力正常、原始权重精度且 KV 类型受支持时，按完整的 256 token 分块复用前缀。模型、权重、模板、应用作用域、精度或实际 token 不一致时重新计算。中断恢复有独立的检查点。`cacheSource` 显示 `memory`、`ssd` 或 `none`，`prefixTokens` 表示此次跨轮复用量。`savedPrefixTokens`、`diskSaved`、`diskReadMs` 和 `diskWriteMs` 描述本次缓存行为。SSD 命中仍要加载模型，短文本或小模型可能没有收益。
 
 显式选择 `.adaptiveSSD` 或 `--cache adaptive-ssd` 时，第一次只在内存保存。再次命中至少 512 个 token 的相同前缀，且按首次处理输入的时间估算可省下至少 120 毫秒时，才尝试写盘。该阈值用于减少无效写入，实际重载耗时还取决于设备和系统负载。`diskDecision` 记录原因。这种模式与 `.ssd` 分开匹配，二者都要取得用户同意。
+
+单独执行一次 `ask` 就会结束当前宿主。需要复用内存中的前缀时，用 `ask --jsonl` 在同一进程连续提交独立问题。每行一个 JSON 对象，`text` 必填，可选 `temperature` 与 `maxTokens`。命令行每完成一条就返回一行 JSON，不会自动拼接前面的问答。输入结束后关闭宿主。下面的示例使用默认内存缓存。
+
+```sh
+printf '%s\n' '{"text":"你好","maxTokens":24}' '{"text":"Good morning","maxTokens":24}' | ./micactl ask --jsonl
+```
+
+需要测试自适应写盘时，在得到用户同意后加 `--cache adaptive-ssd`，使用有相同长前缀的多条输入。查看 `cacheSource`、`prefixTokens`、`diskDecision` 和 `diskSaved`。`firstUse` 表示首次处理，`cheapPrefill` 表示估算节省时间未达阈值，`stored` 表示已写盘。短问候通常不会写盘。`--connect` 连接无 SSD 缓存权限。
 
 ## 在 SDK 中管理本地精度
 
@@ -210,7 +222,7 @@ key="$HOME/.micarun-jobs"
 ./micactl --connect "$host" --job-key "$key" job delete "$job" --approve
 ```
 
-`job cancel "$job"` 取消并清理中间进度。把提交部分换成 `job submit tts '早上好' --approve`、`job submit asr clip.wav --approve`、`job submit video clip.mov --step 1 --audio --approve` 或 `job submit generate 'Sunrise over a bay' --profile quick --seed 42 --approve`。二进制结果用 `--output` 指定新文件。媒体上传连同表单合计不超过 25 MiB。需先安装转写、字幕和生成所需模型，画面分析默认不带字幕。
+`job cancel "$job"` 取消并清理中间进度。把提交部分换成 `job submit tts '早上好' --approve`、`job submit asr clip.wav --approve`、`job submit video clip.mov --step 1 --audio --approve` 或 `job submit generate 'Sunrise over a bay' --profile quick --seed 42 --approve`。二进制结果用 `--output` 指定新文件。媒体上传连同表单合计不超过 25 MiB。需先安装转写、字幕和生成所需模型，画面分析默认不带字幕。 导出时按块校验和写入，只在接收完整后创建目标文件。同名文件会保留。
 
 直接调用 HTTP 时，作业路径都要同时携带当前服务的 Bearer 密钥和客户端自己的 `X-MicaRun-Job-Key`。后者为 32 个随机字节编码的 64 位小写十六进制字符串。密钥丢失后不能通过接口找回作业。原生 SDK 的作业区与 HTTP 作业区分别保存。每个 HTTP 服务的所有应用合计最多 32 条作业。它们共享同一个本机用户的存储，不防范能直接读取资料目录的进程。
 
@@ -235,6 +247,8 @@ func saveWork(_ host: MicaRuntime, approved: Bool) async throws -> String {
 1. 启动方用同一资料目录和固定 `client` 调用 `openJobs()`。受邀应用先取得 `.jobs` 和相应计算权限，自己生成 `JobKey()`，把编码后的值存入自己的钥匙串，每次连接用 `openJobs(key:)` 打开。重连需原客户端名、原密钥和新邀请。密钥只用于区分作业区，作业在宿主资料库本地保存，并未对宿主加密。请仅连接可信宿主。
 2. 也可以用 `enqueueSpeech` 或 `enqueueTranscription(pcm16k:)`。`jobs()` 列出可见作业，`job(id)` 获取进度。文本按 token、语音按分段、转写按音频进度恢复。`job(id, action: .pause)` 发出暂停请求，等状态变为 `paused` 再恢复。退出后重新打开不会隐式启动推理。检查模型、状态和 `error`，用 `job(id, action: .resume)` 继续。异常退出只能恢复到最后一次落盘的进度。
 3. `completed` 后用 `readJob(id) { chunk in … }` 顺序消费分片。对话和转写结果为 JSON，合成结果为 WAV。`.cancel` 取消，`deleteJob(id)` 删除。每个作业区上限 32 条，留意 `expiresAt`。运行库会清理过期任务，重要结果及时导出。
+
+转写作业支持 `enqueueTranscription(pcm16k: pcm, precision: .source, approved: true)`。也可选择 `.auto`、`.saved` 或可用的 `.bits(n)`。`SavedJob.phaseModel` 和 `bits` 显示当前阶段的模型及权重位宽。视频进入字幕阶段，`model` 仍指画面模型，`phaseModel` 变成转写模型。位宽为 0 或缺失时，当前阶段尚未选定或没有单一位宽可报告。已确认取消的任务不会因断线变为可恢复。看到 `waitCode == "cancelling"` 时，等 `status == "cancelled"` 再删除。
 4. `releaseIdle()` 只清理闲置工作进程。`idle: .short` 约 30 秒自动清理。连接仍可提交工作，最后关闭 `close()`。指定 `capMiB` 可以收紧该宿主的调度预算。它用于准入和让行，无法替代操作系统级硬限额，也不代表物理内存更小的真机。
 
 ## 画面、字幕与视频生成

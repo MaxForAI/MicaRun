@@ -135,6 +135,11 @@ def cli_jobs(kit, tmp, clip):
         plan = json.loads(run("--connect",lease,"plan","chat","--persistent","--input-bytes","27"))
         native = call(owner, "taskPlan", args=dict(kind="chat", persistent=True, inputBytes=27))["plan"]
         assert plan["modelReady"] and plan["action"] == "run" and plan["diskRequiredBytes"] == 256*2**20+27
+        assert plan["jobLimitChecked"] and not native["jobLimitChecked"]
+        large = json.loads(run("--connect",lease,"plan","video","--persistent","--input-bytes",str(26*2**20)))
+        assert large["code"] == "inputTooLarge" and large["inputLimitBytes"] == 25*2**20,large
+        assert http(ep,RUNTIME+"/estimate",dict(kind="video",persistent=True))["code"]=="missingModel"
+        assert http(ep,RUNTIME+"/estimate",dict(kind="tts",voice="Tingting"))["action"]=="run"
         assert all(plan[k]==native[k] for k in ("action","model","bits","bytes","resumeUnit")), (native,plan)
         assert not call(owner,"status")["state"]["workers"]
         assert http(ep,RUNTIME+"/estimate",{"kind":"generate"})["code"] == "missingModel"
@@ -165,6 +170,7 @@ def cli_jobs(kit, tmp, clip):
         row = a.wait("/"+key)
         result = invoke("result",key)
         assert result["choices"] and row["phase"]=="chat"
+        assert row["phase_model"]==result["model"] and row["bits"]==4
         assert not Client(ep,b.key).request()["data"]
         Client(ep,b.key).request("/"+key+"/result",code=404)
         invoke("delete",key,"--approve")
@@ -472,6 +478,8 @@ def mixed(kit,tmp,pack):
                     assert time.monotonic()<until
                     time.sleep(.2)
                 detail["workersAfterIdle"]=0
+        assert row["model"]=="apple-vision" and row["phase_model"]==pack.name and row["bits"]>0,row
+        detail.update(captionModel=row["phase_model"],captionBits=row["bits"])
         assert [v["index"] for v in result["frames"]]==list(range(6*repeats))
         assert len({v["timeMs"] for v in result["frames"]})==6*repeats
         assert result["audio"]=="ready" and result["text"]

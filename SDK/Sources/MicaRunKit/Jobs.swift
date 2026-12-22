@@ -17,12 +17,17 @@ public struct SavedJob: Codable, Sendable, Identifiable {
     public let id, kind, model, status: String
     public let error, phase, cursorUnit, contentType: String?
     public let waitCode: String?
+    /// A video can advance from vision to ASR. Zero or absent bits indicate
+    /// that this phase does not report a single weight precision.
+    public let phaseModel: String?
+    public let bits: Int?
     public let cursor, total, size, attempt: Int?
     public let createdAt, updatedAt, expiresAt: Int
     enum CodingKeys: String, CodingKey {
         case id, kind, model, status, error, phase, cursor, total, size, attempt
         case cursorUnit = "cursor_unit", contentType = "content_type"
         case waitCode = "wait_code"
+        case bits, phaseModel = "phase_model"
         case createdAt = "created_at", updatedAt = "updated_at", expiresAt = "expires_at"
     }
 }

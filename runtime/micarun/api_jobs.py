@@ -173,7 +173,11 @@ class Journal(Record):
         if "error" not in fields:
             meta.pop("error",None)
         if self.job:
+            if self.job.kind!=self.meta.get("phase") and "total" not in fields:
+                meta.pop("total",None)
             meta["phase"]=self.job.kind
+            meta["bits"]=self.job.bits
+            meta["phase_model"]=self.job.args["model"]
         write_json(self.status,meta)
         self.meta=meta
 
@@ -189,6 +193,8 @@ class Journal(Record):
             raise RunError(BAD)
         phase=meta.get("phase",meta["kind"])
         if ((phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"))
+                or ("phase_model" in meta and not re.fullmatch("[a-zA-Z0-9_-]{1,72}",meta["phase_model"]))
+                or type(meta.get("bits",0)) is not int or not 0<=meta.get("bits",0)<=32
                 or any(not 0<=meta[k]<2**40 for k in ("created_at","updated_at","expires_at"))
                 or type(meta.get("cursor",0)) is not int or not 0<=meta.get("cursor",0)<=86_400_000
                 or ("error" in meta and meta["error"] not in ("inference_failed","schema_mismatch","storage_or_inference_error","retry_available"))):
@@ -201,11 +207,14 @@ class Journal(Record):
         self.meta=meta
         if meta["status"] not in TERMINAL:
             s=self.read()
+            if phase!=s["kind"]:
+                meta.pop("phase_model",None)
+                meta.pop("total",None)
             phase=s["kind"]
             if phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"):
                 raise RunError(BAD)
             # Use the validated status model, not arbitrary checkpoint fields.
-            meta.update(status="paused",**progress(phase,s["cursor"],s["progress"]))
+            meta.update(status="paused",bits=s["bits"],**progress(phase,s["cursor"],s["progress"]))
         else:
             self.trim()
 
@@ -241,7 +250,7 @@ class Journal(Record):
 
     def view(self):
         details={k:self.meta[k] for k in ("kind","model","created_at","updated_at","expires_at","status",
-                                          "error","cursor","content_type","size") if k in self.meta}
+                                          "error","cursor","content_type","size","bits","phase_model") if k in self.meta}
         if self.job:
             details.update(attempt=self.job.resumed,**progress(self.job.kind,self.job.cursor,self.job.progress))
             # Stable, scoped machine codes only. Worker labels may contain input.

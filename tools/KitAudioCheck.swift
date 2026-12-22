@@ -65,7 +65,10 @@ import Foundation
         let saved = try await guest.enqueueTranscription(pcm16k: pcm16, language: "en", precision: .source, approved: true)
         for _ in 0..<600 {
             let state = try await guest.job(saved.id)
-            if state.status == "completed" { break }
+            if state.status == "completed" {
+                try verify(state.bits == plan.bits && state.phaseModel == plan.model, "ASR differed from estimate")
+                break
+            }
             try verify(!["failed", "cancelled", "paused"].contains(state.status), state.error ?? state.status)
             try await Task.sleep(nanoseconds: 100_000_000)
         }

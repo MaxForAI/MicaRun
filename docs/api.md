@@ -12,6 +12,10 @@
 
 `POST /v1/runtime/estimate` 可在提交前查看资源快照。提交 `{"kind":"video","audio":true,"persistent":true,"inputBytes":12582912}` 检查带字幕的短视频。支持 `chat`、`tts`、`asr`、`video`、`generate`。可选 `model`，聊天可指定 `precision` 为 `source` 或 `desktop`，视频可用 `audioModel` 指定字幕模型，生成可提供 `profile`。预估不读取文件，不分词，也不加载权重。
 
+HTTP 视频分析默认启用字幕，与上传接口一致。仅检查画面时请传 `"audio":false`。命令行默认关闭字幕，加 `--audio` 开启。语音预估可传 `voice`，只会解析当前 HTTP 接口获准的音色。`voiceUnavailable` 表示未授权或尚未就绪。
+
+`inputBytes` 按完整请求体计算。`inputLimitBytes` 为媒体上传 25 MiB 或 JSON 512 KiB。超过上限时 `code` 为 `inputTooLarge`。`queueFull` 表示队列已满，可稍后重试。持久请求的 `jobLimitChecked` 为真表示已检查作业数量，`jobLimit` 表示需先清理旧作业。
+
 先看 `supported` 和 `modelReady`。调度器返回 `action`、`code` 与可读的 `reason`。`memoryPressure` 表示等待内存压力下降，`budget` 表示预算限制，`insufficientSpace` 表示保存进度的磁盘空间不足。`diskRequiredBytes` 是持久输入大小和 256 MiB 保留空间之和，未含未来生成结果。`bytes` 为调度内存估计，`peakStageBytes` 为分阶段生成的最大预留。未确定或无需报告精度时 `bits` 为 0。
 
 受信的原生客户端可向 `POST /v1/runtime/invitations` 提交 `{"name":"editor","scopes":["chat"],"ttl":60}`，返回单次使用的本机连接凭据。权限仅限支持的 `chat`、`asr`、`tts`，有效期最长 300 秒。请勿记录密钥和邀请。更换 API 密钥、关闭接口或退出启动方时，由接口签发的邀请及相关连接同时失效。普通请求不能通过此入口管理模型、读取 SSD 缓存、抢占其他客户端的身份或取消他人的任务。
@@ -259,6 +263,8 @@ curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
 如果调度器暂时无法继续已有进度的任务，可以返回 `paused` 和 `retry_available`。检查原模型、音色授权与可用内存后重试。没有可恢复进度的失败作业和未通过结构校验的输出不会当作成功结果。
 
 断开客户端或关闭 API 不会取消已接收的持久作业。退出后重开，使用当前服务密钥和原作业凭据查状态并手动继续。按最近一次状态写入保留七天，启动和访问列表时清除过期的非运行作业。最多 32 项。完成后只留结果与元数据，取消或失败后清理输入与临时进度。系统语音和神经语音按已完成的文本段保留音频，未完成的段在恢复时重做。文本按已提交的 token 重建上下文，录音按片段，视频分析按画面，生成按可恢复的步骤继续。使用已授权音色的作业在恢复时重新检查授权。
+
+`phase_model` 和 `bits` 分别显示当前阶段使用的模型和权重位宽。位宽为 0 或字段缺失表示尚未确定或不适用。视频作业切换到 `asr` 阶段后，`phase_model` 指向转写模型，原 `model` 仍指画面分析模型。取消请求确认后即使关闭客户端，任务也不会回到暂停列表。看到 `wait_code` 为 `cancelling` 时，请等待 `status` 变为 `cancelled` 后再删除。结果会在交付前校验，校验期间服务密钥变更时需用新密钥重新请求。
 
 ![本地 API 关闭后，仍可在作业列表查看、继续或清除已保存的作业](images/api-jobs-14.png)
 
