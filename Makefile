@@ -7,7 +7,11 @@ UI_VARIANT := full/
 endif
 .PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
 .PHONY: kit-archive kit-delivery-test check-preview-image kit-export-test kit-lines-test
-.PHONY: kit-termination-test kit-queue-test
+.PHONY: kit-termination-test kit-queue-test kit-quota-test
+kit-quota-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_quota.py --output .build/logs/quota.json
+
 kit-termination-test:
 	mkdir -p .build/logs
 	$(PYTHON) -B -u tools/kit_termination.py --output .build/logs/termination.json

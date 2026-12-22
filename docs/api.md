@@ -14,9 +14,9 @@
 
 HTTP 视频分析默认启用字幕，与上传接口一致。仅检查画面时请传 `"audio":false`。命令行默认关闭字幕，加 `--audio` 开启。语音预估可传 `voice`，只会解析当前 HTTP 接口获准的音色。`voiceUnavailable` 表示未授权或尚未就绪。
 
-`inputBytes` 按完整请求体计算。`inputLimitBytes` 为媒体上传 25 MiB 或 JSON 512 KiB。超过上限时 `code` 为 `inputTooLarge`。`queueFull` 表示队列已满，可稍后重试。持久请求的 `jobLimitChecked` 为真表示已检查作业数量，`jobLimit` 表示需先清理旧作业。
+`inputBytes` 按完整请求体计算。`inputLimitBytes` 为媒体上传 25 MiB 或 JSON 512 KiB。超过上限时 `code` 为 `inputTooLarge`。`queueFull` 表示队列已满，可稍后重试。持久请求的 `jobLimitChecked` 为真表示已检查作业数量，`jobLimit` 表示这个 HTTP 服务的 32 个作业名额已用完。即使本应用的列表为空，其他应用仍可能占用名额。可以继续实时推理，也可以等持有原作业密钥的应用清理不再需要的记录后再提交。
 
-后台作业默认可排队 19 个，为实时请求保留一个位置。正在运行的任务和已接收作业的后续阶段不占用新的提交名额。提交或恢复时收到 HTTP 429，请根据预估区分作业数量上限与队列繁忙。队列繁忙时稍后重试即可，已暂停的作业仍保留原有进度。
+后台作业排队达到 19 个时，将给实时请求留出一个位置。正在执行的任务不计入等待队列。已经接收的任务可以在让行或切换字幕阶段后重新排队。提交新作业收到 HTTP 429 时，请根据预估区分作业数量上限与队列繁忙。恢复作业无需新增保存名额，队列繁忙时稍后重试即可，原有进度会保留。
 
 先看 `supported` 和 `modelReady`。调度器返回 `action`、`code` 与可读的 `reason`。`memoryPressure` 表示等待内存压力下降，`budget` 表示预算限制，`insufficientSpace` 表示保存进度的磁盘空间不足。`diskRequiredBytes` 是持久输入大小和 256 MiB 保留空间之和，未含未来生成结果。`bytes` 为调度内存估计，`peakStageBytes` 为分阶段生成的最大预留。未确定或无需报告精度时 `bits` 为 0。
 
@@ -286,6 +286,6 @@ curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
 | POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。只做画面分析时请传 `audio=false`，否则未安装转写模型会返回 404。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
 
-每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。Chat Completions 的 SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。网络断开会请求取消当前任务，取消正在生成的对话会卸载所在文本进程。
+每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。Chat Completions 的 SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。普通流式请求断开时会请求取消当前任务。内存压力正常、允许常驻且工作进程确认停止后，下一次对话可以复用已加载的权重。冷加载、内存紧张、停止超时或主动释放时会退出进程。
 
 请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频或视频上传含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。
