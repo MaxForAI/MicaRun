@@ -1,6 +1,6 @@
 # 本机接口使用指南
 
-**[MicaRun v0.17.0](https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0)**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MaxForAI/MicaRun/blob/v0.13.0/docs/api.md)。
+**[MicaRun v0.17.0](https://github.com/MicaHub/MicaRun/releases/tag/v0.17.0)**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。可立即调用对话、系统朗读和 Apple Vision 画面分析。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MicaHub/MicaRun/blob/v0.13.0/docs/api.md)。
 
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥后，普通 HTTP 请求下次需使用新密钥。由接口签发的邀请和已建立的原生客户端连接会立即失效。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 

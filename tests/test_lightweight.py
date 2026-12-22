@@ -5,6 +5,7 @@ import unittest
 from test_core import BASE, MODELS, PROMPT
 sys.path.insert(0, str(BASE / "tools"))
 from editions import PREVIEW_ID, PREVIEW_NAME, product_info
+from update_feed import REPOSITORY
 from micarun import VERSION
 from micarun.machine import GIB
 from micarun.planner import DEFAULT_MODEL, Task, plan
@@ -72,5 +73,7 @@ class Lightweight(unittest.TestCase):
         self.assertNotIn("MicaRunPreviewDirectory", product_info(source,"full"))
         self.assertEqual(preview["CFBundleName"], PREVIEW_NAME)
         self.assertNotEqual(PREVIEW_ID, source["CFBundleIdentifier"])
-        self.assertIn("SUFeedURL",product_info(source,"full"))
+        self.assertEqual(REPOSITORY, "https://github.com/MicaHub/MicaRun")
+        self.assertEqual(product_info(source, "full")["SUFeedURL"],
+                         REPOSITORY + "/releases/latest/download/appcast.xml")
         self.assertEqual(set(source["CFBundleLocalizations"]), {"zh-Hans","en","ja","ko"})

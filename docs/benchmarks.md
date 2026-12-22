@@ -165,7 +165,7 @@ make kit-prefix-test
 make kit-soak-test
 ```
 
-The optional tests below require additional local assets. Set `MODEL_PARENT` to the directory containing the installed `qwen3-4b-instruct` model directory. Set `V016_TEXT_KIT` to the text kit built from [v0.16.0](https://github.com/MaxForAI/MicaRun/tree/v0.16.0) in a **separate checkout**.
+The optional tests below require additional local assets. Set `MODEL_PARENT` to the directory containing the installed `qwen3-4b-instruct` model directory. Set `V016_TEXT_KIT` to the text kit built from [v0.16.0](https://github.com/MicaHub/MicaRun/tree/v0.16.0) in a **separate checkout**.
 
 ```sh
 mkdir -p .build/logs

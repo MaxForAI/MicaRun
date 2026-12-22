@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/integration.md">Swift SDK</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -19,9 +19,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **Two apps can use one copy of a model.** When a voice assistant needs a quick reply, MicaRun can pause a writing app’s background draft, answer the question and resume the draft. Idle workers unload automatically.
@@ -34,9 +34,11 @@
 
 ### Try the desktop app
 
-1. [Download the signed and notarized DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg), drag MicaRun to Applications and open it.
+1. [Download the signed and notarized DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg), drag MicaRun to Applications and open it.
 2. Send a short greeting. The only bundled model is **Gemma 3 270M IT, 4-bit**. No account, Python install or model download is needed for this step.
 3. Open **Model Library** for larger models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac's memory budget.
+
+> **Upgrading from v0.17 or earlier?** Older builds cannot follow the update redirect after the move to MicaHub. When a newer version is available, download its DMG from [Releases](https://github.com/MicaHub/MicaRun/releases/latest), save your work, quit MicaRun and replace the app in Applications.
 
 ### Call the local API
 
@@ -58,7 +60,7 @@ Read `choices[0].message.content` in the response. The API listens only on this 
 Build the developer kits from source. You’ll need Xcode Command Line Tools, Swift 5.9+, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). The first build needs internet access. Check `uv --version` before you start. [Build prerequisites](docs/integration.md#build-and-test)
 
 ```sh
-git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.17.0 --depth 1 https://github.com/MicaHub/MicaRun.git
 cd MicaRun
 make deps
 make developer-kits
@@ -142,6 +144,6 @@ If your users should be able to open a Mac app and ask a question offline, start
 
 ## Documentation
 
-[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MaxForAI/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
+[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MicaHub/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
 
 Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Release notes](docs/v0.17.0.md) · [Version history](README.zh-CN.md#设计与版本)

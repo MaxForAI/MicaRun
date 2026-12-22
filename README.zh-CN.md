@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/runtime-kit.md">Swift SDK</a> ·
   <a href="#本地-api">本地 API</a> ·
@@ -20,9 +20,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 写作应用还在生成长文，语音助手又收到一个提问。**两个应用可以共用一份模型。** MicaRun 能让长文先暂停，回答完眼前的问题再接着写。空闲时自动卸载模型。
@@ -35,11 +35,11 @@ Swift 应用可以自带 **MicaRunKit**，首次启动就能离线对话。运�
 
 ### 安装桌面版
 
-1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
+1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
 2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
 3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
 
-> **升级前**　v0.11 及更新的完整版可在「设置 → 软件更新」检查更新。已下载的模型、量化副本、音色与设置会保留。请先保存草稿和临时结果。**从 v0.11 或 v0.12 升级时**，如果要离线保留原来随包的 Qwen3 0.6B 和 Whisper Base，请先留一份旧 DMG 或应用副本。升级后点「模型库 → 从旧版应用导入…」。[升级和恢复说明](docs/updates.md#升级与恢复)
+> **升级前**　v0.17 及更早版本无法通过应用内更新迁移到 MicaHub。请先保存草稿和临时结果，退出旧版，再用[新版 DMG](https://github.com/MicaHub/MicaRun/releases/latest)中的 MicaRun 替换「应用程序」里的旧版。已下载的模型、量化副本、音色与设置会保留。**从 v0.11 或 v0.12 升级时**，如果要离线保留原来随包的 Qwen3 0.6B 和 Whisper Base，请先留一份旧 DMG 或应用副本。升级后点「模型库 → 从旧版应用导入…」。[升级和恢复说明](docs/updates.md#升级与恢复)
 
 | 想做什么 | 直接可用 | 按需安装 |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 开发者可在不启动控制台的情况下验证推理。构建会导出文字、系统语音与完整语音三种运行包。在新目录运行下面的命令。已有对应源码可直接从 `make deps` 开始。
 
 ```sh
-git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.17.0 --depth 1 https://github.com/MicaHub/MicaRun.git
 cd MicaRun
 make deps
 make developer-kits
