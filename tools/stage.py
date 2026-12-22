@@ -181,7 +181,7 @@ def export_kit(registry, profile="full", cli=False):
         guide = (ROOT / "docs/api.md").read_text()
         for source in ("v0.13-models.md", "../tools/sdk_smoke.py"):
             repo_path = (ROOT/"docs"/source).resolve().relative_to(ROOT)
-            guide = guide.replace(f"]({source})",f"](https://github.com/MaxForAI/MicaRun/blob/v0.17.0/{repo_path})")
+            guide = guide.replace(f"]({source})",f"](https://github.com/MicaHub/MicaRun/blob/v0.17.0/{repo_path})")
         copy(ROOT / "docs/images/api-jobs-14.png", kit / "docs/images/api-jobs-14.png")
         (kit / "docs/api.md").write_text(guide)
         copy(ROOT / "docs/runtime-kit.md", kit / "docs/runtime-kit.md")
