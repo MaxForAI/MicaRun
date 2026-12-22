@@ -220,13 +220,32 @@ class Journal(Record):
                 elif item.name=="work" and item.is_dir():
                     shutil.rmtree(item)
 
+    @property
+    def cancelling(self):
+        # Acknowledged cancellation is terminal on disk, even if the worker
+        # has not stopped using the private input directory yet.
+        return self.job is not None and self.meta["status"] == "cancelled"
+
+    def request_cancel(self):
+        if self.cancelling:
+            return
+        try:
+            self.set_status("cancelled", **progress(self.job.kind, self.job.cursor, self.job.progress))
+        except EXCEPTIONS as exc:
+            raise Problem(507, "无法记录取消操作，请检查作业目录和剩余磁盘空间。") from exc
+        self.pause_requested = False
+        self.shelf.control.cancel(self.job.id)
+
     def view(self):
         details={k:self.meta[k] for k in ("kind","model","created_at","updated_at","expires_at","status",
                                           "error","cursor","content_type","size") if k in self.meta}
         if self.job:
             details.update(attempt=self.job.resumed,**progress(self.job.kind,self.job.cursor,self.job.progress))
             # Stable, scoped machine codes only. Worker labels may contain input.
-            if self.pause_requested:
+            if self.cancelling:
+                # A live caller may delete only after the worker has drained.
+                details.update(status="running", wait_code="cancelling")
+            elif self.pause_requested:
                 details["wait_code"]="saving"
             elif self.job.cancel.is_set():
                 details["wait_code"]="cancelling"
@@ -343,6 +362,16 @@ class Journal(Record):
             if not self.job or event["id"]!=self.job.id:
                 return
             what=event["event"]
+            if self.cancelling:
+                if what in ("done", "failed", "cancelled"):
+                    self.job = None
+                    try:
+                        self.trim()
+                    except OSError:
+                        # load_meta retries cleanup from the terminal record.
+                        pass
+                    self.shelf.publish()
+                return
             try:
                 if what=="videoInfo":
                     write_json(self.root/"video.json",{k:event[k] for k in ("duration","interval")})
@@ -468,7 +497,7 @@ class ApiJobs:
         """Persist the next acknowledged boundary, without switching to another shelf."""
         with self.control.condition:
             item = self.find(key,owner=owner)
-            need(item.job is not None, "当前作业无法暂停。", 409)
+            need(item.job is not None and not item.cancelling, "当前作业无法暂停。", 409)
             item.pause_requested = True
             self.control.cancel(item.job.id)
             return item.view()
@@ -488,8 +517,7 @@ class ApiJobs:
                     raise Problem(409,"无法继续，请检查原模型、音色授权和进度文件。") from exc
             elif action=="cancel":
                 if item.job:
-                    item.pause_requested=False
-                    self.control.cancel(item.job.id)
+                    item.request_cancel()
                 elif item.meta["status"]=="paused":
                     item.set_status("cancelled")
                     item.trim()

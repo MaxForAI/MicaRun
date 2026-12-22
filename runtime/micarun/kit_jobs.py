@@ -56,9 +56,8 @@ def open_jobs(session, secret):
     previous = hub.workspaces.get(identity)
     if previous and any(item.job for item in previous.jobs.values()):
         raise RequestError("busy", "上次任务正在保存，请稍后重试。")
-    # Keep only shelves with work still draining. An old session never gains
-    # authority over a new session that happens to reuse the same display name.
-    hub.workspaces = {k:v for k,v in hub.workspaces.items() if any(i.job for i in v.jobs.values())}
+    # A session with an idle shelf can still enqueue work later. The hub keeps
+    # weak references to those shelves and the task sink retains draining ones.
     data.mkdir(mode=0o700, exist_ok=True)
     shelf = ApiJobs(session.control, data, lambda _:None, client=session.label, voice_ids=session.voice_ids)
     hub.workspaces[identity] = session.shelf = shelf
@@ -74,7 +73,7 @@ def park(session):
     close_reader(session)
     if session.shelf:
         for item in list(session.shelf.jobs.values()):
-            if item.job:
+            if item.job and not item.cancelling:
                 session.shelf.pause(item.key)
 
 

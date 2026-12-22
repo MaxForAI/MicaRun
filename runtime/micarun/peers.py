@@ -8,6 +8,7 @@ import socket
 import tempfile
 import threading
 import time
+from weakref import WeakValueDictionary
 
 from .engines import RunError
 from .kit_config import PROFILES, PUBLIC, RequestError
@@ -87,7 +88,7 @@ class Hub:
         self.shared = shared
         self.join = join
         self.data = data
-        self.workspaces = {}
+        self.workspaces = WeakValueDictionary()
         self.profile = profile
         self.components = set(PROFILES[profile])
         self.public = PUBLIC & (self.components | {"observe", "jobs"})

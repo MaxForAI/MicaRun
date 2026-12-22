@@ -137,6 +137,64 @@ class PortableKit(unittest.TestCase):
         self.assertEqual(task.wait_code,"memoryPressure")
         self.assertEqual(self.send(self.owner,"job",target=item["id"],action="get")["job"]["status"],"queued")
 
+    def running_guest_job(self):
+        peer=self.guest(["chat","jobs"])
+        self.send(peer,"openJobs",key="a"*64)
+        # A second client opening a shelf while the first one is idle must
+        # not hide a subsequent drain from reconnecting clients.
+        self.send(self.owner,"openJobs")
+        item=self.send(peer,"enqueue",kind="chat",args=PROMPT,approved=True)["job"]
+        task=self.c.queue.pop()
+        self.c.busy[task.kind]=task
+        self.c._send(task,"started")
+        self.addCleanup(self.finish_task,task)
+        return peer,item["id"],task
+
+    def finish_task(self,task):
+        if self.c.busy.get(task.kind) is task:
+            self.c.busy.pop(task.kind)
+            task.discard()
+            self.c._send(task,"cancelled")
+
+    def test_acknowledged_cancel_survives_disconnect_and_drain(self):
+        peer,key,task=self.running_guest_job()
+        item=task.record
+        for action in ("pause","cancel","cancel"):
+            state=self.send(peer,"job",target=key,action=action)["job"]
+            self.assertEqual(state["wait_code"],"saving" if action=="pause" else "cancelling")
+        self.assertEqual(self.send(peer,"job",target=key,action="pause")["event"],"failed")
+        peer.close()
+        self.assertTrue(item.manifest.exists())  # The worker may still need it.
+        self.c._send(task,"stage",deferred=True)
+        self.finish_task(task)
+        self.assertEqual(item.view()["status"],"cancelled")
+        self.assertEqual({p.name for p in item.root.iterdir()},{".micarun-task","status.json"})
+        with self.assertRaises(Problem):
+            item.shelf.action(item.key,"resume")
+
+    def test_reopening_shelf_waits_for_previous_worker(self):
+        peer,key,task=self.running_guest_job()
+        peer.close()
+        other=self.guest(["chat","jobs"])
+        self.assertEqual(self.send(other,"openJobs",key="a"*64)["code"],"busy")
+        self.finish_task(task)
+        self.assertEqual(self.send(other,"openJobs",key="a"*64)["event"],"done")
+        self.assertEqual(self.send(other,"job",target=key,action="get")["job"]["status"],"paused")
+
+    def test_cancelled_marker_survives_host_loss_before_callback(self):
+        import shutil
+        peer,key,task=self.running_guest_job()
+        self.send(peer,"job",target=key,action="cancel")
+        clone=self.root/"restarted"
+        shutil.copytree(peer.shelf.root,clone/"api-jobs")
+        recovered=ApiJobs(self.c,clone,lambda _:None)
+        item=recovered.find(key[4:])
+        self.assertEqual(item.view()["status"],"cancelled")
+        self.assertFalse(item.manifest.exists() or item.work.exists())
+        with self.assertRaises(Problem):
+            recovered.action(item.key,"resume")
+
+
     def test_only_owner_can_request_persistent_adaptive_ssd(self):
         guest=self.guest(["chat"])
         request=dict(PROMPT,cache="adaptive-ssd")
