@@ -21,6 +21,7 @@ import MicaRunKit
             let directory = take("--scan").map { URL(fileURLWithPath:$0) }
             let connection = take("--connect"), output = take("--connection")
             let listen = take("--port"), apiPort = take("--api-port")
+            let keyLimit = take("--jobs-per-key")
             let cacheMode = take("--cache") ?? "memory"
             let precisionFlag = take("--precision")
             let precisionArg = precisionFlag ?? "auto"
@@ -59,8 +60,9 @@ import MicaRunKit
             let start = ProcessInfo.processInfo.systemUptime
             guard let cache = PrefixCache(rawValue:cacheMode),
                   connection == nil || apiPort == nil,
+                  keyLimit == nil || (cmd == "serve" && (1...32).contains(Int(keyLimit ?? "") ?? 0)),
                   cmd == "serve" ? (output != nil && apiPort == nil && connection == nil) : (output == nil && listen == nil),
-                  !["--connect","--connection","--api-port","--port","--cache","--precision"].contains(where:args.contains)
+                  !["--connect","--connection","--api-port","--port","--cache","--precision","--jobs-per-key"].contains(where:args.contains)
             else { throw MicaError(usage, code:.invalidRequest) }
             var endpoint: LocalEndpoint?
             if connection != nil || apiPort != nil {
@@ -97,7 +99,7 @@ import MicaRunKit
             switch cmd {
             case "serve":
                 guard let file = output, let port = Int(listen ?? "0") else { throw MicaError(usage) }
-                try await Service.serve(kit, file:file, port:port)
+                try await Service.serve(kit, file:file, port:port, jobsPerKey:keyLimit.flatMap(Int.init))
             case "cache":
                 let usage = try await kit.cacheUsage()
                 print("\(usage.count) entries · \(usage.bytes)/\(usage.limit) bytes")
@@ -237,10 +239,10 @@ import MicaRunKit
 
     static let usage = """
     micactl [--engine DIR] [--data DIR] [--model ID] COMMAND
-      serve --connection NEW_PRIVATE_FILE [--port 0]   (stdin: release | status | stop)
+      serve --connection NEW_PRIVATE_FILE [--port 0] [--jobs-per-key N]   (stdin: release | status | stop)
       --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
       --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
-      [--connect FILE] plan chat|asr|tts|video|generate [--persistent] [--input-bytes N]
+      [--connect FILE [--job-key PRIVATE_FILE]] plan chat|asr|tts|video|generate [--persistent] [--input-bytes N]
         [--audio] [--audio-model ID] [--profile quick|standard|wide|native] [--voice ID]
       job-key NEW_PRIVATE_FILE       (create once per client and keep for restarts)
       --connect FILE --job-key PRIVATE_FILE job list | get ID | pause ID | cancel ID

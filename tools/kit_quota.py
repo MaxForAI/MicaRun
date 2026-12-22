@@ -13,13 +13,15 @@ from kit_smoke import ROOT, prompt
 from kit_termination import PROMPTS
 
 
-def backlog(a,b,text):
+def backlog(a,b,text,*,short="Hello!",answers=None):
     """Sample the first nonqueued state for a short job behind another key's jobs."""
     request={"kind":"chat","request":{"messages":[{"role":"user","content":text}],
                                       "max_tokens":64,"temperature":0}}
+    batch=time.monotonic()
     older=[a.submit(request) for _ in range(8)]
+    completed_at_submit=sum(r["status"]=="completed" for r in a.request()["data"])
     started=time.monotonic()
-    path=b.submit({"kind":"chat","request":{"messages":[{"role":"user","content":"Hello!"}],
+    path=b.submit({"kind":"chat","request":{"messages":[{"role":"user","content":short}],
                                             "max_tokens":12,"temperature":0}})
     first=b.request(path)
     state=first
@@ -30,12 +32,22 @@ def backlog(a,b,text):
     elapsed=time.monotonic()-started
     assert state["status"] in ("running","completed"),state
     completed=sum(r["status"]=="completed" for r in a.request()["data"])
-    b.wait(path,timeout=30)
+    b.wait(path, timeout=30)
+    while not all(r["status"]=="completed" for r in a.request()["data"]):
+        assert time.monotonic()-started<90
+        time.sleep(.01)
+    total=time.monotonic()-batch
+    if answers is not None:
+        for client,job in [(b,path)]+[(a,key) for key in older]:
+            result=client.request(job+"/result")["choices"][0]["message"]["content"]
+            assert result
+            answers.append(result)
     b.request(path,"DELETE")
     for key in older:
         a.wait(key,timeout=30)
         a.request(key,"DELETE")
     return dict(older=len(older),firstState=first["status"],observedState=state["status"],
+                olderCompletedBeforeSubmit=completed_at_submit,batchMs=round(total*1000,1),
                 olderCompletedAtObservation=completed,observedMs=round(elapsed*1000,1))
 
 

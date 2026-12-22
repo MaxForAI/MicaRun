@@ -78,8 +78,22 @@ public struct LocalEndpoint: Codable, Sendable, CustomStringConvertible, CustomD
 extension MicaRuntime {
     /// No network listener exists by default. Bind only to 127.0.0.1.
     public func startLocalAPI(port: Int = 0) async throws -> LocalEndpoint {
+        try await startLocalAPI(port:port, jobsPerKey:nil)
+    }
+
+    /// Limit new persistent HTTP jobs per application key, within the shared
+    /// 32-job ceiling. Existing jobs remain accessible and resumable.
+    public func startLocalAPI(port: Int = 0, jobsPerKey: Int?) async throws -> LocalEndpoint {
         try await require("localAPI")
-        guard let endpoint = try await result("startAPI", ["port":port]).endpoint else {
+        var options: [String:Any] = ["port":port]
+        if let jobsPerKey {
+            guard (1...32).contains(jobsPerKey) else {
+                throw MicaError("每个作业密钥可保存 1 至 32 条作业。",code:.invalidRequest)
+            }
+            try await require("jobsPerKey")
+            options["jobsPerKey"] = jobsPerKey
+        }
+        guard let endpoint = try await result("startAPI", options).endpoint else {
             throw MicaError("无法启用本机接口。")
         }
         return endpoint

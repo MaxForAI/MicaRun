@@ -489,6 +489,47 @@ class PortableKit(unittest.TestCase):
         other.action(key,"delete",owner=a)
         self.assertFalse((other.root/key).exists())
 
+    def test_optional_key_limit_covers_running_and_paused_jobs_without_deletion(self):
+        shelf=ApiJobs(self.c,self.root,lambda _:None)
+        a,b="a"*64,"b"*64
+        def plan(owner, cap=1):
+            return task_plan(self.c,dict(kind="chat",persistent=True),self.hub.components,
+                             http=True,storage=self.root,shelf=shelf,owner=owner,jobs_per_key=cap)
+        job=shelf.submit("chat",dict(PROMPT,model=DEFAULT_MODEL),owner=a,jobs_per_key=1)
+        key=job["id"][4:]
+        self.assertEqual(plan(a)["code"],"keyJobLimit")
+        self.assertTrue(plan(a)["keyJobLimitChecked"])
+        self.assertEqual(plan(b)["code"],"ready")
+        self.assertFalse(plan(None)["keyJobLimitChecked"])
+        self.assertFalse(plan(a,None)["keyJobLimitChecked"])
+        self.assertNotIn(a,str(plan(a)))
+        self.assertEqual(shelf.pause(key,owner=a)["status"],"paused")
+        with self.assertRaises(Problem) as err:
+            shelf.submit("chat",dict(PROMPT,model=DEFAULT_MODEL),owner=a,jobs_per_key=1)
+        self.assertEqual(err.exception.code,429)
+        self.assertEqual(len(shelf.jobs),1)
+        with patch("micarun.api_jobs.MAX_JOBS",1):
+            self.assertEqual(plan(b)["code"],"jobLimit")
+        self.assertEqual(shelf.action(key,"resume",owner=a)["status"],"queued")
+        shelf.jobs[key].meta["expires_at"]=1
+        self.assertEqual(plan(a)["code"],"keyJobLimit")
+        shelf.action(key,"cancel",owner=a)
+        shelf.jobs[key].meta["expires_at"]=1
+        self.assertEqual(plan(a)["code"],"ready")
+        self.assertTrue(shelf.jobs[key].root.exists())
+
+    def test_only_the_kit_host_may_enable_key_limits(self):
+        from micarun.api_server import API
+        self.assertIn("jobsPerKey",self.owner.features())
+        peer=self.guest(["chat","jobs"])
+        self.assertNotIn("jobsPerKey",peer.features())
+        self.assertEqual(self.send(peer,"startAPI",jobsPerKey=1)["code"],"forbidden")
+        for value in (0,33,False,2.5,"3"):
+            with self.assertRaises(RunError):
+                API(self.c,self.hub).switch(True,0,jobs_per_key=value)
+        with self.assertRaises(RunError):
+            API(self.c).switch(True,0,jobs_per_key=1)
+
     def test_movie_input_is_private_and_validated_after_restart(self):
         clip=self.root/"sample.mov"
         clip.write_bytes(b"\x00\x00\x00\x18ftypmov"+bytes(64))

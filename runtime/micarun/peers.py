@@ -168,9 +168,10 @@ class Hub:
                 from .api_server import API
                 self.api = API(self.control, self)
             port = msg.get("port", 0)
-            if self.api.server and port not in (0, self.api.server.port):
+            if self.api.server and (port not in (0, self.api.server.port) or
+                    "jobsPerKey" in msg and self.api.server.jobs_per_key != msg["jobsPerKey"]):
                 raise RequestError("busy", "请先关闭正在运行的本机接口。")
-            return dict(endpoint=self.api.switch(True, port))
+            return dict(endpoint=self.api.switch(True, port, jobs_per_key=msg.get("jobsPerKey")))
         if op == "rotateAPI" and self.api:
             return dict(endpoint=self.api.rotate())
         if op == "stopAPI":

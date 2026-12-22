@@ -115,7 +115,7 @@ enum Service {
         return try handle.read(upToCount:4096) ?? Data()
     }
 
-    @MainActor static func serve(_ kit: MicaRuntime, file: String, port: Int) async throws {
+    @MainActor static func serve(_ kit: MicaRuntime, file: String, port: Int, jobsPerKey: Int?) async throws {
         let (stream, continuation) = AsyncStream.makeStream(of:String.self, bufferingPolicy:.bufferingNewest(8))
         let signals = [SIGINT, SIGTERM, SIGHUP].map { number -> DispatchSourceSignal in
             signal(number, SIG_IGN)
@@ -126,7 +126,7 @@ enum Service {
         }
         defer { for source in signals { source.cancel() } }
         kit.onDisconnect = { _ in continuation.finish() }
-        let endpoint = try await kit.startLocalAPI(port:port)
+        let endpoint = try await kit.startLocalAPI(port:port, jobsPerKey:jobsPerKey)
         let lease = try LeaseFile(URL(fileURLWithPath:file), endpoint:endpoint)
         defer { lease.remove() }
         print("Ready \(endpoint.baseURL) · release | status | stop")

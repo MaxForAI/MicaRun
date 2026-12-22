@@ -1,4 +1,5 @@
 """Pure scheduling policy, independent of Metal, HTTP and the GUI."""
+from collections import deque
 from dataclasses import dataclass, field
 import re
 import secrets
@@ -18,6 +19,63 @@ PRESETS = {"balanced", "quality", "compact", "speed"}
 ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,72}")
 IDLE = (0, 30, 120, 300, 900)
 VIDEO_RESERVE = 1536*MIB
+
+
+class BackgroundTurns:
+    """Rotate ready background owners within a lane, only on actual starts.
+
+    The controller holds its condition for both calls. Keep foreground and
+    other lanes in their existing slots. A blocked head never hides candidates
+    the admission checks could run, including work from the same owner.
+    """
+
+    def __init__(self):
+        self._waiting = {}
+        self._last = {}
+
+    @staticmethod
+    def _owner(task):
+        if task.client:
+            return ("native", task.client)
+        # A keyed HTTP journal already carries an opaque, stable identifier.
+        # The console and legacy unkeyed jobs form one local group.
+        return ("local", getattr(task.record, "queue_owner", None))
+
+    def started(self, task):
+        if task.background:
+            self._last[task.kind] = self._owner(task)
+
+    def order(self, queue, busy, now):
+        result = sorted(queue, key=lambda task: task.rank(now))
+        slots, lanes = {}, {}
+        for index, task in enumerate(result):
+            if task.background:
+                slots.setdefault(task.kind, []).append(index)
+                owners = lanes.setdefault(task.kind, {})
+                owners.setdefault(self._owner(task), deque()).append(task)
+
+        # Bounded by outstanding jobs, not the number of historical clients.
+        for kind in self._last.keys() - lanes.keys() - busy.keys():
+            del self._last[kind]
+        for kind in self._waiting.keys() - lanes.keys():
+            del self._waiting[kind]
+        for kind, groups in lanes.items():
+            # New arrivals join behind peers already waiting for a turn.
+            # The most recently served owner goes behind all waiting peers.
+            ring = {key:None for key in self._waiting.get(kind, ()) if key in groups}
+            ring.update(dict.fromkeys(groups))
+            last = self._last.get(kind)
+            if last in ring:
+                del ring[last]
+                ring[last] = None
+            self._waiting[kind] = tuple(ring)
+            turns = deque(ring)
+            for index in slots[kind]:
+                owner = turns.popleft()
+                result[index] = groups[owner].popleft()
+                if groups[owner]:
+                    turns.append(owner)
+        return result
 
 
 def validate(kind, args):

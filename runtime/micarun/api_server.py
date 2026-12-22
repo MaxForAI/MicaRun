@@ -18,7 +18,7 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          MODELS, READ_ONLY, SCHEMA, SPEECH, VOICE_LIST, voices_filter, UPLOADS, Problem, audio_request,
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request, object_from)
-from .api_jobs import ApiJobs, JOB_MEDIA, route as job_route, submission
+from .api_jobs import ApiJobs, JOB_MEDIA, MAX_JOBS, route as job_route, submission
 from . import responses, embeddings
 from .engines import QueueFull, RunError
 from .chat_contract import Output, ContractError
@@ -60,7 +60,7 @@ class LocalServer(ThreadingTCPServer):
     request_queue_size = 8
     allow_reuse_address = True
 
-    def __init__(self, port, control, hub=None):
+    def __init__(self, port, control, hub=None, *, jobs_per_key=None):
         # Only a user-initiated opt-in imports the optional protocol parser.
         import h11
         self.h11 = h11
@@ -68,6 +68,7 @@ class LocalServer(ThreadingTCPServer):
         self.control = control
         self.hub = hub
         self.kit = bool(hub and hub.data is not None)
+        self.jobs_per_key = jobs_per_key
         self.endpoints = set(READ_ONLY) | set(ENDPOINTS) | {responses.PATH, embeddings.PATH}
         if self.kit:
             if not hasattr(control, "api_jobs"):
@@ -150,14 +151,17 @@ class API:
                 detail["key"] = server.secret
         return detail
 
-    def switch(self, enabled, port=DEFAULT_PORT):
+    def switch(self, enabled, port=DEFAULT_PORT, *, jobs_per_key=None):
         if type(enabled) is not bool or type(port) is not int or not (port == 0 or 1024 <= port <= 65535):
             raise RunError("请输入 1024 至 65535 之间的端口。")
+        if jobs_per_key is not None and (type(jobs_per_key) is not int or
+                not 1 <= jobs_per_key <= MAX_JOBS or not self.hub or self.hub.data is None):
+            raise RunError("开发包每个作业密钥可保存 1 至 32 条作业。")
         if not enabled:
             self.close()
         elif not self.server:
             try:
-                self.server = LocalServer(port, self.control, self.hub)
+                self.server = LocalServer(port, self.control, self.hub, jobs_per_key=jobs_per_key)
             except OSError as e:
                 raise RunError("无法开启接口，请检查端口是否被占用。") from e
             except ImportError as e:
@@ -212,7 +216,8 @@ class Handler(BaseRequestHandler):
                 try:
                     plan=task_plan(self.control,object_from(body,FIELDS),self.server.hub.components,
                                    defaults=defaults,storage=self.control.api_jobs.root.parent,http=True,
-                                   shelf=self.control.api_jobs)
+                                   shelf=self.control.api_jobs,owner=self.job_owner,
+                                   jobs_per_key=self.server.jobs_per_key)
                 except RunError as exc:
                     raise Problem(400,str(exc)) from None
                 self.json(plan)
@@ -282,6 +287,7 @@ class Handler(BaseRequestHandler):
         hub = self.server.hub
         self.json(dict(version=VERSION, profile=hub.profile, workers=len(state["workers"]),
                        components=sorted(hub.components),jobs=True,jobKeyRequired=self.server.kit,
+                       jobLimit=MAX_JOBS,jobsPerKey=self.server.jobs_per_key,
                        availableModels={k:v for k,v in self.available.items() if k in hub.components},
                        active=len(state["tasks"]), warm=state["warm"], bits=state["warmBits"],
                        pressure=state["pressure"], cap=state["cap"], idle=state["idle"],
@@ -343,6 +349,8 @@ class Handler(BaseRequestHandler):
                 target, sep, self.query = req.target.partition(b"?")
                 need(not sep or target==VOICE_LIST,"接口不存在。",404)
                 self.job_route = job_route(target,req.method)
+                if target == ESTIMATE:
+                    self.job_owner = job_owner(headers,False)
                 if self.job_route:
                     if self.server.kit and target in JOB_MEDIA:
                         need(JOB_MEDIA[target] in self.server.hub.components,"当前组件不支持此作业。",404)
@@ -443,7 +451,7 @@ class Handler(BaseRequestHandler):
                 reply = dict(object="list",data=shelf.listing(owner=owner))
             elif action=="submit":
                 params=submission(self.control,target,ctype,body,self.defaults,self.available,state["installed"])
-                reply=shelf.submit(*params,owner=owner)
+                reply=shelf.submit(*params,owner=owner,jobs_per_key=s.jobs_per_key)
             else:
                 if action=="resume" and s.kit:
                     meta=shelf.find(key,owner=owner).meta

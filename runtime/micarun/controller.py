@@ -18,7 +18,7 @@ from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
 from .diagnostics import observe
-from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
+from .planner import BackgroundTurns, IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
 
 
 class Controller:
@@ -36,6 +36,7 @@ class Controller:
         self.wait_seconds = wait_seconds
         self.condition = threading.Condition()
         self.queue = []
+        self.turns = BackgroundTurns()
         self.busy = {}
         self.recent = deque(maxlen=1024)
         self.paused = self.stopping = self.releasing = False
@@ -1034,7 +1035,7 @@ class Controller:
                         # after memory pressure has returned to normal.
                         self._request_copy(job,wait=False)
                     policy(job, pressure, available, now, budget_room=cap_room, current=current)
-        for task in sorted(self.queue, key=lambda t: t.rank(now)):
+        for task in self.turns.order(self.queue, self.busy, now):
             if task.waits_for:
                 if any(j.id==task.waits_for for j in [*self.queue,*self.busy.values()]):
                     continue
@@ -1201,6 +1202,7 @@ class Controller:
             if task.record:
                 task.record.flush(task,force=True)
             self.busy[task.kind] = task
+            self.turns.started(task)
             self.condition.notify_all()
             if task.advancing:
                 task.advancing = False

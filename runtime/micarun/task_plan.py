@@ -14,7 +14,7 @@ FIELDS = {"kind", "model", "precision", "profile", "audio", "audioModel", "persi
 
 
 def task_plan(control, options, components, *, defaults=None, storage=None, http=False,
-              session=None, shelf=None):
+              session=None, shelf=None, owner=None, jobs_per_key=None):
     """Snapshot only. Storage is a lower bound for journal admission, not a file-size prediction."""
     if type(options) is not dict or options.keys()-FIELDS:
         raise RequestError("invalidRequest","资源预估参数无效。")
@@ -41,7 +41,7 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
         raise RequestError("invalidRequest","预估选项与任务类型不符。")
     info=dict(kind=kind,model=model,action="reject",bits=0,level=0,bytes=0,supported=False,
               modelReady=False,contextChecked=False,resumeUnit=CURSOR_UNITS[kind],
-              persistent=persistent,jobLimitChecked=False,
+              persistent=persistent,jobLimitChecked=False,keyJobLimitChecked=False,
               diskRequiredBytes=size+256*MIB if persistent else 0)
     args={"model":model}
     if kind=="chat":
@@ -104,8 +104,12 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
         if persistent:
             if shelf is not None:
                 info["jobLimitChecked"]=True
-                if shelf.full():
+                info["keyJobLimitChecked"]=owner is not None and jobs_per_key is not None
+                limit=shelf.limit_code(owner,jobs_per_key)
+                if limit=="jobLimit":
                     return dict(info,code="jobLimit",reason="作业区已满，请先清除旧作业。")
+                if limit=="keyJobLimit":
+                    return dict(info,code=limit,reason="此作业密钥的保存名额已满，请清理自己的旧作业。")
             try:
                 free=shutil.disk_usage(storage).free
             except OSError:
@@ -152,11 +156,14 @@ def describe(kinds):
         "reason":{"type":"string"}, "bits":count, "bytes":count, "level":count,
         "supported":flag, "modelReady":flag, "contextChecked":flag,
         "resumeUnit":{"enum":sorted(set(CURSOR_UNITS.values()))},
-        "persistent":flag, "jobLimitChecked":flag, "diskRequiredBytes":count,
+        "persistent":flag, "jobLimitChecked":flag, "keyJobLimitChecked":flag, "diskRequiredBytes":count,
     }
     result = {"type":"object","required":list(fields),
               "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count)}
     return {"post":{"operationId":"estimateTask",
+        "parameters":[{"name":"X-MicaRun-Job-Key","in":"header","required":False,
+                       "description":"提供本应用的作业密钥，可同时检查该密钥的保存名额。",
+                       "schema":{"type":"string","pattern":"^[a-f0-9]{64}$"}}],
         "description":"资源预估，不分词、不加载权重、不预留内存。磁盘需求仅为保存作业的最低空间。",
         "requestBody":{"required":True,"content":{"application/json":{"schema":{
             "type":"object","additionalProperties":False,"required":["kind"],"properties":{

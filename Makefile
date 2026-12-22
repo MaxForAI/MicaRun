@@ -8,6 +8,16 @@ endif
 .PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
 .PHONY: kit-archive kit-delivery-test check-preview-image kit-export-test kit-lines-test
 .PHONY: kit-termination-test kit-queue-test kit-quota-test
+.PHONY: kit-capacity-test kit-compete-test
+kit-capacity-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_capacity.py --output .build/logs/capacity.json
+
+kit-compete-test:
+	test -n "$(REFERENCE_ENGINE)"
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_compete.py --reference "$(REFERENCE_ENGINE)" --output .build/logs/paired.json
+
 kit-quota-test:
 	mkdir -p .build/logs
 	$(PYTHON) -B -u tools/kit_quota.py --output .build/logs/quota.json

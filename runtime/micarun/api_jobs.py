@@ -138,6 +138,11 @@ class Journal(Record):
     def announce(self,job):
         self.job=job
 
+    @property
+    def queue_owner(self):
+        # Internal turn identity only. Keep it off task status, events and logs.
+        return self.meta.get("owner")
+
     def attach(self,job):
         self.job=job
         if job.kind in ("video","asr"):
@@ -494,16 +499,25 @@ class ApiJobs:
     def publish(self):
         self.emit(dict(event="apiJobs",items=self.listing()))
 
-    def full(self):
-        """Read-only even during admission estimates. Do not expire a caller's files here."""
+    def limit_code(self, owner=None, jobs_per_key=None):
+        """Called with the scheduler lock. Estimates must never remove files."""
         now = time.time()
-        return sum(1 for j in self.jobs.values() if j.job or not j.meta.get("expires_at")
-                   or j.meta["expires_at"] > now) >= MAX_JOBS
+        live = [j for j in self.jobs.values() if j.job or not j.meta.get("expires_at")
+                or j.meta["expires_at"] > now]
+        if len(live) >= MAX_JOBS:
+            return "jobLimit"
+        if (owner is not None and jobs_per_key is not None and
+                sum(j.meta.get("owner") == owner for j in live) >= jobs_per_key):
+            return "keyJobLimit"
+        return None
 
-    def submit(self,kind,args,payload=None,preset=None,*,owner=None):
+    def submit(self,kind,args,payload=None,preset=None,*,owner=None,jobs_per_key=None):
         with self.control.condition:
             self.expire()
+            # Keep the physical ceiling even if cleanup of expired files failed.
             need(len(self.jobs)<MAX_JOBS,"最多保留 32 个作业，请先清除旧作业。",429)
+            need(self.limit_code(owner,jobs_per_key) is None,
+                 "当前作业密钥的保存名额已满，请先清理自己的旧作业。",429)
             need(not self.control.queue_full(background=True),"后台队列已满，请稍后再试。",429)
             need(not self.root.is_symlink(),"作业目录不可用。",409)
             self.root.mkdir(mode=0o700,exist_ok=True)

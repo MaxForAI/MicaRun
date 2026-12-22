@@ -75,7 +75,14 @@ enum JobCommands {
         let profile = rawProfile.flatMap(VideoProfile.init(rawValue:))
         guard rawProfile == nil || profile != nil,
               endpoint == nil || policy == nil || policy == "source" || policy == "desktop" else { throw bad }
+        func readKey(_ file: String) throws -> String {
+            let key = String(decoding:try Service.privateContents(file), as:UTF8.self)
+            guard key.utf8.count == 64, key.range(of:#"^[0-9a-f]{64}$"#,options:.regularExpression) != nil
+            else { throw MicaError("请使用 job-key 创建的私有作业凭据。") }
+            return key
+        }
         if input[0] == "plan" {
+            guard keyFile == nil || (endpoint != nil && persistent) else { throw bad }
             guard args.count == 2, let kind = TaskKind(rawValue:args[1]), let size = Int(bytes ?? "0"),
                   size >= 0, seed == nil, step == nil, output == nil, language == nil,
                   voice == nil || kind == .tts else { throw bad }
@@ -87,7 +94,7 @@ enum JobCommands {
                 options["precision"] = policy
                 options["voice"] = voice
                 if audio || kind == .video { options["audio"] = audio }
-                try await request(endpoint, "runtime/estimate", method:"POST",
+                try await request(endpoint, "runtime/estimate", method:"POST", key:try keyFile.map(readKey),
                                   body:JSONSerialization.data(withJSONObject:options))
             } else {
                 let kit = try MicaRuntime(engine:engine, data:folder, client:"micactl")
@@ -99,9 +106,7 @@ enum JobCommands {
             return
         }
         guard let endpoint, let keyFile, args.count >= 2, !persistent, bytes == nil else { throw bad }
-        let key = String(decoding:try Service.privateContents(keyFile), as:UTF8.self)
-        guard key.utf8.count == 64, key.range(of:#"^[0-9a-f]{64}$"#,options:.regularExpression) != nil
-        else { throw MicaError("请使用 job-key 创建的私有作业凭据。") }
+        let key = try readKey(keyFile)
         let action = args[1]
         if ["submit","resume","delete"].contains(action) && !approved {
             throw MicaError("此操作会保存输入或更改已保存的作业，请在确认后追加 --approve。", code:.forbidden)

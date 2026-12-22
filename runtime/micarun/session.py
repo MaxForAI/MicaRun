@@ -155,6 +155,8 @@ class Session:
         if self.hub and "manage" in self.scopes:
             features.append("sharing")
             features.append("localAPI")
+            if self.hub.data is not None:
+                features.append("jobsPerKey")
             if "neuralVoice" in self.hub.components:
                 features.append("neuralVoice")
             if self.hub.library:
