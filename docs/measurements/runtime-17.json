@@ -1,0 +1,1167 @@
+{
+  "offlineImport": {
+    "source": "0.12.0",
+    "verified": true,
+    "settingsAndPartialUnchanged": true,
+    "duplicateImportRetained": true,
+    "outboundDenied": true,
+    "runs": [
+      {
+        "mode": "hardware",
+        "simulatedGiB": null,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "asr": "whisper-base"
+      },
+      {
+        "mode": "policy",
+        "simulatedGiB": 8,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "asr": "whisper-base"
+      },
+      {
+        "mode": "policy",
+        "simulatedGiB": 16,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "asr": "whisper-base"
+      }
+    ]
+  },
+  "version": "0.17.0",
+  "build": 1700,
+  "hardware": "Apple M3 Pro",
+  "memoryGiB": 36,
+  "macOS": "27.3",
+  "method": "See ../v0.17.0.md for inputs, timing boundaries and limits. Times are milliseconds unless stated.",
+  "contextComparison": [
+    {
+      "version": "0.16.0",
+      "model": "gemma3-270m-dwq",
+      "context": 4096,
+      "summary": {
+        "zh": {
+          "long": {
+            "reloads": 0,
+            "medianNextFirstMs": 11.7
+          },
+          "outputLimit": {
+            "reloads": 3,
+            "medianNextFirstMs": 1331.2
+          }
+        },
+        "en": {
+          "long": {
+            "reloads": 0,
+            "medianNextFirstMs": 11.9
+          },
+          "outputLimit": {
+            "reloads": 3,
+            "medianNextFirstMs": 1372.8
+          }
+        }
+      },
+      "trials": [
+        {
+          "language": "zh",
+          "trial": 1,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.7,
+          "nextPlanMs": 0.16,
+          "guestPlanMs": 0.95
+        },
+        {
+          "language": "zh",
+          "trial": 1,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1331.2,
+          "nextPlanMs": 0.14,
+          "guestPlanMs": 0.91
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1321.0,
+          "nextPlanMs": 0.14,
+          "guestPlanMs": 0.9
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.6,
+          "nextPlanMs": 0.16,
+          "guestPlanMs": 0.93
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 14.9,
+          "nextPlanMs": 0.19,
+          "guestPlanMs": 0.93
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1407.8,
+          "nextPlanMs": 0.18,
+          "guestPlanMs": 1.03
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1372.8,
+          "nextPlanMs": 0.14,
+          "guestPlanMs": 1.99
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 12.6,
+          "nextPlanMs": 0.18,
+          "guestPlanMs": 2.27
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.9,
+          "nextPlanMs": 0.19,
+          "guestPlanMs": 2.07
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1324.5,
+          "nextPlanMs": 0.15,
+          "guestPlanMs": 2.06
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "run",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 0,
+          "nextCold": true,
+          "nextFirstMs": 1515.0,
+          "nextPlanMs": 0.16,
+          "guestPlanMs": 2.03
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.5,
+          "nextPlanMs": 0.17,
+          "guestPlanMs": 2.07
+        }
+      ]
+    },
+    {
+      "version": "0.17.0",
+      "model": "gemma3-270m-dwq",
+      "context": 4096,
+      "summary": {
+        "zh": {
+          "long": {
+            "reloads": 0,
+            "medianNextFirstMs": 11.8
+          },
+          "outputLimit": {
+            "reloads": 0,
+            "medianNextFirstMs": 12.3
+          }
+        },
+        "en": {
+          "long": {
+            "reloads": 0,
+            "medianNextFirstMs": 11.8
+          },
+          "outputLimit": {
+            "reloads": 0,
+            "medianNextFirstMs": 11.5
+          }
+        }
+      },
+      "trials": [
+        {
+          "language": "zh",
+          "trial": 1,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.8,
+          "nextPlanMs": 15.87,
+          "guestPlanMs": 1361.29
+        },
+        {
+          "language": "zh",
+          "trial": 1,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 12.3,
+          "nextPlanMs": 17.16,
+          "guestPlanMs": 17.59
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.6,
+          "nextPlanMs": 15.73,
+          "guestPlanMs": 17.65
+        },
+        {
+          "language": "zh",
+          "trial": 2,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.6,
+          "nextPlanMs": 15.57,
+          "guestPlanMs": 17.35
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 12.2,
+          "nextPlanMs": 15.67,
+          "guestPlanMs": 16.52
+        },
+        {
+          "language": "zh",
+          "trial": 3,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 13.6,
+          "nextPlanMs": 18.7,
+          "guestPlanMs": 19.69
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 21.4,
+          "nextPlanMs": 15.7,
+          "guestPlanMs": 1341.7
+        },
+        {
+          "language": "en",
+          "trial": 1,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 12.0,
+          "nextPlanMs": 16.67,
+          "guestPlanMs": 18.37
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.6,
+          "nextPlanMs": 16.55,
+          "guestPlanMs": 17.79
+        },
+        {
+          "language": "en",
+          "trial": 2,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.5,
+          "nextPlanMs": 16.57,
+          "guestPlanMs": 18.73
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "condition": "outputLimit",
+          "guestMaxTokens": 2048,
+          "guestPlan": "reject",
+          "guestTerminal": "failed",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.5,
+          "nextPlanMs": 16.03,
+          "guestPlanMs": 18.94
+        },
+        {
+          "language": "en",
+          "trial": 3,
+          "condition": "long",
+          "guestMaxTokens": 16,
+          "guestPlan": "run",
+          "guestTerminal": "done",
+          "workersAfterGuest": 1,
+          "nextCold": false,
+          "nextFirstMs": 11.8,
+          "nextPlanMs": 16.86,
+          "guestPlanMs": 18.74
+        }
+      ]
+    }
+  ],
+  "prefix": {
+    "solo": [
+      {
+        "model": "gemma3-270m-dwq",
+        "bits": 4,
+        "checks": {
+          "guestIsolated": true,
+          "memoryNoDisk": true,
+          "differentPrefixMiss": true,
+          "corruptionRecovered": true,
+          "restartHit": true,
+          "clearPassed": true
+        },
+        "medianFirstMs": {
+          "zh": {
+            "warmOff": 93.68,
+            "warm": 16.78,
+            "reloadOff": 1508.03,
+            "reload": 1387.31
+          },
+          "en": {
+            "warmOff": 91.61,
+            "warm": 16.63,
+            "reloadOff": 1468.63,
+            "reload": 1501.66
+          }
+        },
+        "trials": [
+          {
+            "language": "zh",
+            "trial": 1,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 91.57,
+              "warm": 16.78,
+              "reloadOff": 1472.62,
+              "reload": 1372.21
+            },
+            "diskReadMs": 9.41,
+            "diskWriteMs": 10.54
+          },
+          {
+            "language": "zh",
+            "trial": 2,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 98.58,
+              "warm": 17.77,
+              "reloadOff": 1508.03,
+              "reload": 1387.31
+            },
+            "diskReadMs": 10.36,
+            "diskWriteMs": 10.59
+          },
+          {
+            "language": "zh",
+            "trial": 3,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 93.68,
+              "warm": 16.36,
+              "reloadOff": 1513.48,
+              "reload": 1436.48
+            },
+            "diskReadMs": 9.89,
+            "diskWriteMs": 9.51
+          },
+          {
+            "language": "en",
+            "trial": 1,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 90.42,
+              "warm": 16.47,
+              "reloadOff": 1468.63,
+              "reload": 1501.66
+            },
+            "diskReadMs": 10.48,
+            "diskWriteMs": 10.54
+          },
+          {
+            "language": "en",
+            "trial": 2,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 111.82,
+              "warm": 19.65,
+              "reloadOff": 1440.69,
+              "reload": 1503.9
+            },
+            "diskReadMs": 9.38,
+            "diskWriteMs": 11.11
+          },
+          {
+            "language": "en",
+            "trial": 3,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 91.61,
+              "warm": 16.63,
+              "reloadOff": 1478.98,
+              "reload": 1422.91
+            },
+            "diskReadMs": 9.48,
+            "diskWriteMs": 10.12
+          }
+        ]
+      },
+      {
+        "model": "qwen3-4b-instruct",
+        "bits": 4,
+        "checks": {
+          "guestIsolated": true,
+          "memoryNoDisk": true,
+          "differentPrefixMiss": true,
+          "corruptionRecovered": true,
+          "restartHit": true,
+          "clearPassed": true
+        },
+        "medianFirstMs": {
+          "zh": {
+            "warmOff": 1305.42,
+            "warm": 550.1,
+            "reloadOff": 2710.81,
+            "reload": 2108.86
+          },
+          "en": {
+            "warmOff": 1697.74,
+            "warm": 938.34,
+            "reloadOff": 3153.36,
+            "reload": 2420.7
+          }
+        },
+        "trials": [
+          {
+            "language": "zh",
+            "trial": 1,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1289.62,
+              "warm": 550.1,
+              "reloadOff": 2710.06,
+              "reload": 2040.78
+            },
+            "diskReadMs": 45.93,
+            "diskWriteMs": 52.65
+          },
+          {
+            "language": "zh",
+            "trial": 2,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1305.42,
+              "warm": 543.28,
+              "reloadOff": 2710.81,
+              "reload": 2108.86
+            },
+            "diskReadMs": 42.87,
+            "diskWriteMs": 71.38
+          },
+          {
+            "language": "zh",
+            "trial": 3,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1384.95,
+              "warm": 551.04,
+              "reloadOff": 2980.91,
+              "reload": 2259.18
+            },
+            "diskReadMs": 51.72,
+            "diskWriteMs": 64.09
+          },
+          {
+            "language": "en",
+            "trial": 1,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1682.17,
+              "warm": 931.23,
+              "reloadOff": 3096.04,
+              "reload": 2420.7
+            },
+            "diskReadMs": 43.56,
+            "diskWriteMs": 48.22
+          },
+          {
+            "language": "en",
+            "trial": 2,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1714.45,
+              "warm": 938.34,
+              "reloadOff": 3153.36,
+              "reload": 2421.0
+            },
+            "diskReadMs": 42.05,
+            "diskWriteMs": 77.12
+          },
+          {
+            "language": "en",
+            "trial": 3,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1697.74,
+              "warm": 940.96,
+              "reloadOff": 3180.83,
+              "reload": 2415.03
+            },
+            "diskReadMs": 42.06,
+            "diskWriteMs": 71.82
+          }
+        ]
+      }
+    ],
+    "mixed": [
+      {
+        "model": "gemma3-270m-dwq",
+        "bits": 4,
+        "checks": {
+          "guestIsolated": true,
+          "memoryNoDisk": true,
+          "differentPrefixMiss": true,
+          "corruptionRecovered": true,
+          "restartHit": true,
+          "clearPassed": true
+        },
+        "medianFirstMs": {
+          "zh": {
+            "warmOff": 94.68,
+            "warm": 17.0,
+            "reloadOff": 1647.34,
+            "reload": 1503.2
+          },
+          "en": {
+            "warmOff": 93.59,
+            "warm": 16.97,
+            "reloadOff": 1738.51,
+            "reload": 1458.73
+          }
+        },
+        "trials": [
+          {
+            "language": "zh",
+            "trial": 1,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 94.68,
+              "warm": 17.55,
+              "reloadOff": 1521.46,
+              "reload": 1503.2
+            },
+            "diskReadMs": 10.01,
+            "diskWriteMs": 12.07
+          },
+          {
+            "language": "zh",
+            "trial": 2,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 107.54,
+              "warm": 17.0,
+              "reloadOff": 1647.34,
+              "reload": 1517.42
+            },
+            "diskReadMs": 9.74,
+            "diskWriteMs": 10.92
+          },
+          {
+            "language": "zh",
+            "trial": 3,
+            "promptTokens": 1060,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 90.88,
+              "warm": 16.39,
+              "reloadOff": 1717.42,
+              "reload": 1459.53
+            },
+            "diskReadMs": 9.98,
+            "diskWriteMs": 10.11
+          },
+          {
+            "language": "en",
+            "trial": 1,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 93.59,
+              "warm": 16.95,
+              "reloadOff": 1531.33,
+              "reload": 1452.7
+            },
+            "diskReadMs": 10.35,
+            "diskWriteMs": 12.5
+          },
+          {
+            "language": "en",
+            "trial": 2,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 91.98,
+              "warm": 16.97,
+              "reloadOff": 1738.51,
+              "reload": 1458.73
+            },
+            "diskReadMs": 9.79,
+            "diskWriteMs": 11.07
+          },
+          {
+            "language": "en",
+            "trial": 3,
+            "promptTokens": 1062,
+            "prefixTokens": 1024,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 110.63,
+              "warm": 20.69,
+              "reloadOff": 1789.13,
+              "reload": 1512.78
+            },
+            "diskReadMs": 9.4,
+            "diskWriteMs": 13.03
+          }
+        ]
+      },
+      {
+        "model": "qwen3-4b-instruct",
+        "bits": 4,
+        "checks": {
+          "guestIsolated": true,
+          "memoryNoDisk": true,
+          "differentPrefixMiss": true,
+          "corruptionRecovered": true,
+          "restartHit": true,
+          "clearPassed": true
+        },
+        "medianFirstMs": {
+          "zh": {
+            "warmOff": 1368.59,
+            "warm": 567.0,
+            "reloadOff": 2905.26,
+            "reload": 2074.07
+          },
+          "en": {
+            "warmOff": 1789.36,
+            "warm": 941.42,
+            "reloadOff": 3308.78,
+            "reload": 2799.61
+          }
+        },
+        "trials": [
+          {
+            "language": "zh",
+            "trial": 1,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1336.56,
+              "warm": 573.97,
+              "reloadOff": 2830.67,
+              "reload": 2074.07
+            },
+            "diskReadMs": 42.34,
+            "diskWriteMs": 59.4
+          },
+          {
+            "language": "zh",
+            "trial": 2,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1388.24,
+              "warm": 565.23,
+              "reloadOff": 2905.26,
+              "reload": 2068.46
+            },
+            "diskReadMs": 43.06,
+            "diskWriteMs": 56.08
+          },
+          {
+            "language": "zh",
+            "trial": 3,
+            "promptTokens": 802,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1368.59,
+              "warm": 567.0,
+              "reloadOff": 2969.2,
+              "reload": 2222.63
+            },
+            "diskReadMs": 47.11,
+            "diskWriteMs": 55.55
+          },
+          {
+            "language": "en",
+            "trial": 1,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1789.36,
+              "warm": 939.82,
+              "reloadOff": 3293.62,
+              "reload": 2609.95
+            },
+            "diskReadMs": 44.25,
+            "diskWriteMs": 49.14
+          },
+          {
+            "language": "en",
+            "trial": 2,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1762.61,
+              "warm": 941.42,
+              "reloadOff": 3308.78,
+              "reload": 2799.61
+            },
+            "diskReadMs": 53.34,
+            "diskWriteMs": 56.13
+          },
+          {
+            "language": "en",
+            "trial": 3,
+            "promptTokens": 1072,
+            "prefixTokens": 512,
+            "matched": true,
+            "firstMs": {
+              "warmOff": 1975.28,
+              "warm": 1103.18,
+              "reloadOff": 3593.46,
+              "reload": 2919.59
+            },
+            "diskReadMs": 57.26,
+            "diskWriteMs": 60.29
+          }
+        ]
+      }
+    ]
+  },
+  "sharedSoak": {
+    "version": "0.17.0",
+    "model": "gemma3-270m-dwq",
+    "cycles": 200,
+    "elapsedSeconds": 1200.0,
+    "foregroundMedianMs": {
+      "zh": 23.39,
+      "en": 23.88
+    },
+    "clientRequests": 800,
+    "guestCancellations": 40,
+    "resumes": 200,
+    "rotations": 20,
+    "workerBytes": {
+      "first": 698893512,
+      "last": 683541704,
+      "maximum": 701842632,
+      "firstTenMedian": 699983048.0,
+      "lastTenMedian": 697926856.0
+    },
+    "hostBytes": {
+      "first": 27951560,
+      "last": 24363896,
+      "maximum": 28246544,
+      "firstTenMedian": 25739780.0,
+      "lastTenMedian": 24265568.0
+    },
+    "idleObservedSeconds": 27.97,
+    "workersAfterIdle": 0,
+    "guestSessionsDrained": true,
+    "libraryReleased": true
+  },
+  "interactiveQwen4B": [
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 1065,
+      "firstPCMBytes": 1302,
+      "firstSentenceMs": 380,
+      "firstTextMs": 128,
+      "lang": "zh",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 202518,
+      "reusedTokens": 37,
+      "round": 1,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    },
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 512,
+      "firstPCMBytes": 1252,
+      "firstSentenceMs": 179,
+      "firstTextMs": 129,
+      "lang": "en",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 96166,
+      "reusedTokens": 37,
+      "round": 1,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    },
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 447,
+      "firstPCMBytes": 1302,
+      "firstSentenceMs": 433,
+      "firstTextMs": 158,
+      "lang": "zh",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 202518,
+      "reusedTokens": 37,
+      "round": 2,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    },
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 237,
+      "firstPCMBytes": 1252,
+      "firstSentenceMs": 226,
+      "firstTextMs": 165,
+      "lang": "en",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 96166,
+      "reusedTokens": 37,
+      "round": 2,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    },
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 384,
+      "firstPCMBytes": 1302,
+      "firstSentenceMs": 365,
+      "firstTextMs": 122,
+      "lang": "zh",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 202518,
+      "reusedTokens": 37,
+      "round": 3,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    },
+    {
+      "backgroundTokens": 384,
+      "cursor": 6,
+      "firstAudioMs": 173,
+      "firstPCMBytes": 1252,
+      "firstSentenceMs": 160,
+      "firstTextMs": 120,
+      "lang": "en",
+      "model": "qwen3-4b-instruct",
+      "overlap": true,
+      "pcmBytes": 96166,
+      "reusedTokens": 37,
+      "round": 3,
+      "sameText": true,
+      "waitMs": 0,
+      "warmText": true
+    }
+  ],
+  "componentUpgrade": {
+    "steps": [
+      {
+        "version": "0.16.0",
+        "profile": "full",
+        "asrVisible": true,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "match": true
+      },
+      {
+        "version": "0.17.0",
+        "profile": "full",
+        "asrVisible": true,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "match": true
+      },
+      {
+        "version": "0.17.0",
+        "profile": "text",
+        "asrVisible": false,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "match": true
+      },
+      {
+        "version": "0.17.0",
+        "profile": "speech",
+        "asrVisible": true,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "match": true
+      },
+      {
+        "version": "0.17.0",
+        "profile": "full",
+        "asrVisible": true,
+        "chat": "qwen3-06-4bit",
+        "bits": 4,
+        "match": true
+      }
+    ],
+    "preservedFiles": 12,
+    "changedFiles": 0,
+    "concurrentWriterRejected": true,
+    "unmarkedDirectoryRejected": true
+  },
+  "precision": [
+    {
+      "model": "qwen3-06-4bit",
+      "convertedMs": 3425,
+      "fromBits": 4,
+      "bits": 3,
+      "bytes": 276882846,
+      "manualOnly": true,
+      "ownerOnly": true,
+      "preservedSelection": true,
+      "progressEvents": 105,
+      "sourceUnchanged": true,
+      "reopened": true,
+      "sourceAndCopyRan": true,
+      "removed": true
+    },
+    {
+      "model": "whisper-base",
+      "convertedMs": 853,
+      "fromBits": 16,
+      "bits": 8,
+      "bytes": 81768585,
+      "manualOnly": false,
+      "ownerOnly": true,
+      "preservedSelection": true,
+      "progressEvents": 17,
+      "clientPCM": true,
+      "sourceUnchanged": true,
+      "reopened": true,
+      "sourceAndCopyRan": true,
+      "removed": true
+    }
+  ],
+  "batchQwen4B": {
+    "model": "qwen3-4b-instruct",
+    "ordered": true,
+    "short": [
+      [
+        16,
+        1
+      ],
+      [
+        16,
+        1
+      ],
+      [
+        16,
+        2
+      ],
+      [
+        16,
+        1
+      ]
+    ],
+    "atomicLengthFailure": true,
+    "guestDenied": true,
+    "foregroundMs": 243.03,
+    "resumes": 1,
+    "backgroundTokens": 1024,
+    "reusedWorker": true,
+    "batchTps": 131.23,
+    "afterCancelWarm": true,
+    "swiftCLI": true,
+    "released": true
+  },
+  "visionFallback": [
+    {
+      "mode": "once",
+      "retries": 1,
+      "delivered": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "outcome": "complete"
+    },
+    {
+      "mode": "always",
+      "retries": 1,
+      "delivered": [],
+      "outcome": "error"
+    }
+  ],
+  "p14": {
+    "openedShards": 140,
+    "previousOpenedShards": 200,
+    "restoredPlaneBytes": 1384120320,
+    "freedPlaneBytes": 1384120320,
+    "checkedTensors": 120,
+    "exact": true,
+    "peakMLXBytes": 629146632,
+    "fullInference": false
+  }
+}

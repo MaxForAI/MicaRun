@@ -1,4 +1,4 @@
-# MicaRunKit 0.17.0 · Apple Silicon 本地开发包（预览）
+# MicaRunKit 0.17.0 · Apple Silicon 本地开发包
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
@@ -66,7 +66,7 @@ func ask() async throws {
 
 ## 预估、内存和 SSD 缓存
 
-`estimate(messages, options: options)` 用本地分词器和实际聊天模板计算输入长度，不加载权重。查看 `contextChecked`、`promptTokens` 和 `maxOutputTokens`，超限会返回 `reject`。传 `exact: false` 只做快速资源预估。`bytes` 是调度预算，`kvBytes` 是按 16 位稠密注意力估算的 KV 大小，遇到混合结构时可能为空。滑动窗口可能使实际占用更低。
+`estimate(messages, options: options)` 用本地分词器和实际聊天模板计算输入长度，不加载权重。查看 `contextChecked`、`promptTokens` 和 `maxOutputTokens`，超限会返回 `reject`。首次检查新内容需要启动分词进程，建议在长文本提交前按需调用。短问答可以直接发送，或传 `exact: false` 只做快速资源预估。`bytes` 是调度预算，`kvBytes` 是按 16 位稠密注意力估算的 KV 大小，遇到混合结构时可能为空。滑动窗口可能使实际占用更低。
 
 `ChatOptions(cache: .memory)` 为默认值。同一连接可复用一个完整匹配的输入前缀，最多 96 MiB，最长 120 秒，卸载时清除。关闭用 `.off`。仅在用户同意后由启动应用传入 `.ssd`，可在原资料目录和同一应用名下跨进程复用。普通受邀应用不能读写 SSD 缓存。桌面端可在设置中独立启用，默认关闭。SSD 缓存文件可能包含敏感信息，没有单独加密。24 小时后失效，下次启动、访问或空闲巡检时清理。总量上限 512 MiB，最多 24 条。用 `cacheUsage()` 查询，等待对话完成后用 `clearCache()` 清空。关闭新写入不会删除旧条目。
 
@@ -238,3 +238,5 @@ v0.17 的终态数据包带有 `diagnostics`。通过 `MicaRuntime.onDiagnostics
 `./micactl measure` 跑 3 轮中英文短句，每轮先卸载再生成，紧接着重复一次。文字包省略首音。命令只收取 PCM。`startupMs` 截止进程握手。`firstTextMs`、`firstSentenceMs`、`firstAudioMs` 从发起交互算到首字、可合成的首句、收到首包。`totalMs` 到该轮完成。`workerBytes` 是当时工作进程的合计占用，不含宿主与 GUI。冷启动保留完整性检查，并行导入已打包的依赖。`verifyMs` 到校验完成，`loadMs` 从校验完成到推理进程就绪。旧引擎缺失的分项会省略。短问候的 token 数太少，不能用来衡量长文速度。
 
 源码开发者可在仓库根目录准备依赖后执行 `make developer-kits`，再执行 `make test sdk-test kit-verify kit-shared-test kit-jobs-test kit-replay-test`。导出的开发包独立运行，不需要源码仓库里的构建脚本。
+
+执行 `make kit-soak-test` 可在临时资料库里持续 20 分钟轮流提交中英文请求。每轮有前台、受邀后台、命令行和回环 HTTP 四个调用，定期取消附加请求并更换 API 密钥。运行结束后检查空闲卸载与资料库锁释放。用 `SOAK_SECONDS=60` 可做短测。测试只用内置模型和合成输入，无需打开桌面应用。

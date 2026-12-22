@@ -10,16 +10,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg"><strong>下载 v0.16.0</strong></a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.16.0">发行说明</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg.sha256">SHA-256</a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>下载 v0.17.0</strong></a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">发行说明</a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a> ·
   <a href="docs/api.md">本地 API</a>
 </p>
-<p align="center">v0.16.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
+<p align="center">v0.17.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
 
-> **当前源码为 v0.17.0 本地预览，尚未发布。** 上方下载链接指向 [v0.16.0 正式版](docs/v0.16.0.md)。[预览版接入说明](docs/runtime-kit.md)包含共享重连、精确分词、可选 SSD 对话缓存、本地量化和批量推理。[Swift 客户端](SDK/Sources/MicaRunKit) · [命令行示例](SDK/Sources/MicaCLI/CLI.swift)
->
-> 应用可自带 MicaRunKit，离线完成首轮对话。多个获授权的本机应用可以共用一个模型进程和一份内存预算。SDK 可推荐模型、复用已下载的权重、续传下载、接收文字与语音流，并恢复明确保存的作业。桌面控制台按需使用。上方提供桌面完整版。[从源码构建](#构建与验证)可导出文字、系统语音和完整语音三种开发包。
+**[v0.17.0 更新与实测](docs/v0.17.0.md)** · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
+
+应用可以自带 MicaRunKit，离线完成第一轮对话。多个获授权的应用可共用一个模型进程和一份内存预算。v0.17 让 Swift、命令行和本地 HTTP 接入同一个调度器，支持断开后重新接入、检查上下文长度、复用长对话的开头和批量处理短请求。
+
+上方 DMG 提供桌面控制台。开发者可[从源码构建](#构建与验证)文字、系统语音和完整语音三种开发包，直接在自己的应用中运行，无需启动控制台。
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
@@ -42,7 +44,7 @@ MicaRun 把对话、语音、视频和本地 API 放进一个 Mac 应用，共�
 
 ## 快速开始
 
-1. [下载 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.16.0/MicaRun-0.16.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
+1. [下载 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
 2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
 3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
 
@@ -57,6 +59,17 @@ MicaRun 把对话、语音、视频和本地 API 放进一个 Mac 应用，共�
 | 脚本调用 | 开启本地 API，桌面和脚本共用模型库与调度器 | 安装相应模型后可选模型、授权音色、读取流式文本和 PCM 音频 |
 
 ## 新旧版实测
+
+### v0.17 一次超长输入不再让其他客户端重载模型
+
+在 M3 Pro 36 GiB 上，两个客户端共用 Gemma 3 270M IT 4 位。一个客户端请求的输入和输出上限之和超出窗口后，测量另一个客户端下一条短问的首字时间。中英文各三轮，取中位数。
+
+| 版本 | 超限后重载 | 中文首字 | 英文首字 |
+| --- | ---: | ---: | ---: |
+| v0.16.0 | 6 次 / 6 次 | 1,331.2 ms | 1,372.8 ms |
+| v0.17.0 | 0 次 / 6 次 | 12.3 ms | 11.5 ms |
+
+正常请求后两版都在约 12 ms 收到首段文字。表中只衡量超限后的恢复，不含可选的精确分词预估。[长对话的内存与 SSD 缓存对照、并发测试及复现方法](docs/v0.17.0.md)
 
 ### v0.16 让两个应用共用本地模型
 
@@ -145,7 +158,8 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 ## 数据与隐私
 
-- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，预览版使用独立的 `MicaRun Preview/`。
+- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，v0.17 预览版使用同级的独立目录 `MicaRun Preview 0.17/`。
+- 「设置 → SSD 对话缓存」默认关闭。开启后可在模型卸载后复用相同的对话前缀。缓存可能包含敏感信息，未单独加密，总量上限 512 MiB，24 小时后失效。关闭新写入后，已有条目可在「本机缓存」里点「清空缓存」删除。
 - 会议、文档和归档的对话默认只在本次使用，也可保留 7 天、30 天或直到手动删除。录音副本单独选择。请在退出前另存临时音视频。
 - 桌面未完成任务默认在本机暂存输入、所需录音和进度。完成、取消或删除后移除进度。可在「设置 → 保留未完成的任务」关闭新任务保存。实时语音不进入跨会话恢复列表。API 作业的输入和结果另行保留，请只把密钥交给可信的本机程序。
 
@@ -165,7 +179,7 @@ cd dist/MicaRunKit-Text
 swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.16.0.md)
+[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.17.0.md)
 
 如需单独构建桌面预览，请回到仓库根目录。
 
@@ -186,17 +200,18 @@ make recovery-ui-test
 make preview-input-test
 ```
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.16 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.17 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
 
 ## 设计与版本
 
-[v0.14.0 使用说明、实测与复现](docs/v0.14.0.md) · [源码许可](LICENSE) · [更新流程](docs/updates.md) · [参与开发](CONTRIBUTING.md) · [第三方许可](licenses/README.md)
+[v0.17.0 使用说明、实测与复现](docs/v0.17.0.md) · [源码许可](LICENSE) · [更新流程](docs/updates.md) · [参与开发](CONTRIBUTING.md) · [第三方许可](licenses/README.md)
 
 <details>
 <summary>设计文档、历史版本和测试记录</summary>
 
 - [v0.16.0 共享运行时和开发包](docs/v0.16.0.md)
 - [v0.15.0 首个可嵌入运行时](docs/v0.15.0.md)
+- [v0.14.0 会议与文档、同模型交接](docs/v0.14.0.md)
 - [v0.13.0 正式版与离线迁移](docs/v0.13-release.md)
 - [v0.13.0 按厂商和规模选择模型](docs/v0.13-models.md)
 - [v0.13.0 自动校准、后台让行与重开恢复实测](docs/v0.13-runtime.md)
