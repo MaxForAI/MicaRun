@@ -55,12 +55,16 @@ def run(engine, home):
         reply = b.done("retry")
         assert reply["text"].strip()
         model = reply["model"]
+        warm = b.state(warm=model)["workers"]["chat"]
         print("PASS pause during cold load, worker reaped, clean retry", flush=True)
         ask(b,"veryLong","哈x"*21000)
         failure = b.wait(lambda e:e.get("id")=="veryLong" and e["event"]=="failed")
         context = next(m["context"] for m in json.loads((local/"catalog.json").read_text()) if m["id"]==model)
         assert str(context) in failure["message"], failure
+        assert b.state(tasks=[],warm=model)["workers"]["chat"] == warm
+        b.send("releaseIdle")
         b.state(tasks=[],workers={})
+        check_pid_gone(warm)
         cfg = local/"models"/model/"config.json"
         before = cfg.read_bytes()
         cfg.write_bytes(b"!" + before[1:])

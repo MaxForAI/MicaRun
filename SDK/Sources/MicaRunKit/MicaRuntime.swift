@@ -6,7 +6,7 @@ import Foundation
     /// In .whileConnected only previously authorized, connected compute clients
     /// extend service lifetime. The default ends every grant with its owner.
     public enum Sharing: Sendable { case privateProcess, whileConnected }
-    public static let version = "0.17.0"
+    public static let version = "0.18.0"
     public static let protocolVersion = 1
     public enum Idle: Int, Sendable { case immediate = 0, short = 30, standard = 120, fiveMinutes = 300, fifteenMinutes = 900 }
     public enum Preference: String, Sendable { case balanced, quality, speed, compact }
@@ -238,6 +238,25 @@ import Foundation
         return plan
     }
 
+    /// An admission snapshot without reading the input or loading any models.
+    /// For tokenizer-aware text estimates use estimate(_:options:exact:).
+    public func estimateTask(_ kind: TaskKind, model: String? = nil, precision: Precision? = nil,
+                             profile: VideoProfile? = nil, audio: Bool = false, audioModel: String? = nil,
+                             persistent: Bool = false, inputBytes: Int = 0, voice: String? = nil) async throws -> Estimate {
+        try await require("taskPlan")
+        var args: [String:Any] = ["kind":kind.rawValue, "persistent":persistent, "inputBytes":inputBytes]
+        if let model { args["model"] = model }
+        if let precision { args["precision"] = precision.json }
+        if let profile { args["profile"] = profile.rawValue }
+        if audio { args["audio"] = true }
+        if let audioModel { args["audioModel"] = audioModel }
+        if let voice { args["voice"] = voice }
+        guard let plan = try await result("taskPlan", ["args":args]).plan else {
+            throw MicaError("无法预估本次请求。")
+        }
+        return plan
+    }
+
     public func cacheUsage() async throws -> CacheUsage {
         guard let usage = try await result("cacheStatus").cache else { throw MicaError("无法获取缓存用量。") }
         return usage
@@ -263,9 +282,12 @@ import Foundation
     /// Prepare the standard macOS speech worker using a built-in greeting.
     /// No microphone, speaker, exported file or client audio event is used.
     @discardableResult public func prepareSpeech(language: ModelLanguage = .zh,
-                                                 voice: String = "auto") async throws -> Packet {
+                                                 voice: String = "auto", model: String = "macos-speech",
+                                                 lightweight: Bool = false) async throws -> Packet {
         try await require("prepareSpeech")
-        return try await result("prepareSpeech", ["args":["language":language.rawValue,"voice":voice]])
+        if model != "macos-speech" { try await require("prepareNeuralSpeech") }
+        let args: [String:Any] = ["language":language.rawValue, "voice":voice, "model":model, "lightweight":lightweight]
+        return try await result("prepareSpeech", ["args":args])
     }
 
     public func transcribe(_ file: URL, language: String = "auto", model: String = "whisper-base",
@@ -280,8 +302,7 @@ import Foundation
     }
 
     public func speak(_ text: String, options: SpeechOptions = .init()) async throws -> Stream {
-        var args: [String: Any] = ["model": options.model, "text": text, "voice": options.voice,
-                                   "rate": options.rate, "instructions": options.instructions]
+        var args = try options.arguments(text)
         if let timeout = options.firstAudioTimeout, !(timeout > 0 && timeout <= 3600) {
             throw MicaError("语音等待时间应大于 0 且不超过 3600 秒。")
         }
@@ -317,9 +338,14 @@ import Foundation
         return value
     }
 
-    public func invite(name: String, scopes: [Scope], seconds: Int = 300) async throws -> Invitation {
-        guard let grant = try await result("invite", ["name": name, "scopes": scopes.map(\.rawValue),
-                                                       "ttl": seconds]).invitation
+    public func invite(name: String, scopes: [Scope], seconds: Int = 300,
+                       voiceIDs: [String] = []) async throws -> Invitation {
+        var args: [String:Any] = ["name":name, "scopes":scopes.map(\.rawValue), "ttl":seconds]
+        if !voiceIDs.isEmpty {
+            try await require("voicePresets")
+            args["voiceIDs"] = voiceIDs
+        }
+        guard let grant = try await result("invite", args).invitation
         else { throw MicaError("无法生成本机连接邀请。") }
         return grant
     }

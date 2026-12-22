@@ -1,5 +1,7 @@
 """Optional, authenticated loopback API. It never exposes administrative actions."""
 import base64
+import hashlib
+import re
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -16,16 +18,27 @@ from .api_inputs import (ANALYSIS, ASR, AUDIO_LIMIT, CHAT, ENDPOINTS, GENERATE, 
                          MODELS, READ_ONLY, SCHEMA, SPEECH, VOICE_LIST, voices_filter, UPLOADS, Problem, audio_request,
                          chat_request, generation_request, need, safe_data, speech_request,
                          video_request, object_from)
-from .api_jobs import route as job_route, submission
+from .api_jobs import ApiJobs, JOB_MEDIA, route as job_route, submission
 from . import responses, embeddings
-from .engines import RunError
+from .engines import QueueFull, RunError
 from .chat_contract import Output, ContractError
 from .routing import SYSTEM, api_defaults, available_models
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 11439
 RUNTIME = b"/v1/runtime"
+ESTIMATE = RUNTIME + b"/estimate"
 INVITATIONS = b"/v1/runtime/invitations"
+
+
+def job_owner(headers, required):
+    """Independent of the rotating HTTP credential. Never save or echo a key."""
+    key = headers.get(b"x-micarun-job-key")
+    if key is None and not required:
+        return None  # Preserve the legacy desktop shelf.
+    need(key is not None and re.fullmatch(b"[a-f0-9]{64}",key),
+         "请提供此客户端专用的 X-MicaRun-Job-Key。",403)
+    return hashlib.sha256(b"micarun.http.jobs\0" + key).hexdigest()
 
 
 def encode(data):
@@ -57,13 +70,15 @@ class LocalServer(ThreadingTCPServer):
         self.kit = bool(hub and hub.data is not None)
         self.endpoints = set(READ_ONLY) | set(ENDPOINTS) | {responses.PATH, embeddings.PATH}
         if self.kit:
-            self.endpoints -= {ANALYSIS, GENERATE}
+            if not hasattr(control, "api_jobs"):
+                control.api_jobs = ApiJobs(control,hub.data,lambda _:None)
+            self.endpoints -= {path for path, kind in ENDPOINTS.items() if kind not in hub.components}
             if "asr" not in hub.components:
                 self.endpoints.discard(ASR)
             if "tts" not in hub.components:
                 self.endpoints -= {VOICE_LIST, SPEECH}
         if hub:
-            self.endpoints.update((RUNTIME, INVITATIONS))
+            self.endpoints.update((RUNTIME, ESTIMATE, INVITATIONS))
         self.closing = threading.Event()
         self.lock = threading.Lock()
         self.jobs = set()
@@ -192,6 +207,15 @@ class Handler(BaseRequestHandler):
                 self.jobs(target,ctype,body,state)
             elif target == RUNTIME:
                 self.runtime(state)
+            elif target == ESTIMATE:
+                from .task_plan import FIELDS, task_plan
+                try:
+                    plan=task_plan(self.control,object_from(body,FIELDS),self.server.hub.components,
+                                   defaults=defaults,storage=self.control.api_jobs.root.parent,http=True,
+                                   shelf=self.control.api_jobs)
+                except RunError as exc:
+                    raise Problem(400,str(exc)) from None
+                self.json(plan)
             elif target == INVITATIONS:
                 self.invite(body)
             elif target == SCHEMA:
@@ -199,7 +223,8 @@ class Handler(BaseRequestHandler):
                 shared = any(row["available"] for row in self.control.voices.public(state["installed"]))
                 entry=self.control.engines.models.get(embeddings.DEFAULT_MODEL)
                 automatic=bool(entry and embeddings.DEFAULT_MODEL in self.available["chat"] and embeddings.member(entry))
-                doc = schema(self.available, defaults, self.server.port, shared=shared, embedding_auto=automatic)
+                doc = schema(self.available, defaults, self.server.port, shared=shared, embedding_auto=automatic,
+                             components=self.server.hub.components if self.server.kit else None)
                 self.json(self.runtime_schema(doc))
             elif target == MODELS:
                 self.list_models()
@@ -236,9 +261,11 @@ class Handler(BaseRequestHandler):
         paths = doc["paths"]
         if s.kit:
             for path in list(paths):
-                if path.encode() not in s.endpoints:
+                if path.encode() not in s.endpoints and not path.startswith("/v1/jobs"):
                     del paths[path]
         if s.hub:
+            from .task_plan import describe
+            paths[ESTIMATE.decode()]=describe(k for k in self.available if k in s.hub.components)
             paths[RUNTIME.decode()] = {"get":{"operationId":"runtimeStatus",
                 "responses":{"200":{"description":"Aggregate scheduler and budget. No client names or prompts."}}}}
             paths[INVITATIONS.decode()] = {"post":{"operationId":"connectRuntime",
@@ -254,6 +281,8 @@ class Handler(BaseRequestHandler):
         from . import VERSION
         hub = self.server.hub
         self.json(dict(version=VERSION, profile=hub.profile, workers=len(state["workers"]),
+                       components=sorted(hub.components),jobs=True,jobKeyRequired=self.server.kit,
+                       availableModels={k:v for k,v in self.available.items() if k in hub.components},
                        active=len(state["tasks"]), warm=state["warm"], bits=state["warmBits"],
                        pressure=state["pressure"], cap=state["cap"], idle=state["idle"],
                        scopes=sorted(hub.public & {"chat","tts","asr"})))
@@ -303,7 +332,7 @@ class Handler(BaseRequestHandler):
                 headers = dict(pairs)
                 need(len(pairs) <= 64 and all(
                     sum(k == key for k, _ in pairs) <= 1 for key in (
-                        b"host", b"authorization", b"content-type", b"content-length")))
+                        b"host", b"authorization", b"content-type", b"content-length", b"x-micarun-job-key")))
                 hosts = [f"{host}:{self.server.port}".encode() for host in (HOST, "localhost")]
                 need(headers.get(b"host") in hosts and b"origin" not in headers and
                      b"sec-fetch-site" not in headers, "仅限本机非浏览器客户端。", 403)
@@ -313,8 +342,11 @@ class Handler(BaseRequestHandler):
                      "请提供当前会话的访问密钥。", 401)
                 target, sep, self.query = req.target.partition(b"?")
                 need(not sep or target==VOICE_LIST,"接口不存在。",404)
-                self.job_route = None if self.server.kit else job_route(target,req.method)
+                self.job_route = job_route(target,req.method)
                 if self.job_route:
+                    if self.server.kit and target in JOB_MEDIA:
+                        need(JOB_MEDIA[target] in self.server.hub.components,"当前组件不支持此作业。",404)
+                    self.job_owner = job_owner(headers,self.server.kit)
                     has_body,upload = self.job_route[:2]
                 else:
                     need(target in self.server.endpoints, "接口不存在。", 404)
@@ -385,23 +417,41 @@ class Handler(BaseRequestHandler):
     def jobs(self,target,ctype,body,state):
         _,_,key,action = self.job_route
         shelf = self.control.api_jobs
-        if action=="list":
-            self.json(dict(object="list",data=shelf.listing()))
-        elif action=="result":
-            stream,size,mime = shelf.output(key)
+        owner = self.job_owner
+        s = self.server
+        def authorized():
+            need(not s.closing.is_set(),"接口已关闭。",503)
+            need(secrets.compare_digest(s.secret,self.authorized),"会话密钥已变更。",401)
+        if action=="result":
+            with s.lock:
+                authorized()
+            # File verification can outlive an API credential. Check again
+            # before sending the first byte without holding either lock for I/O.
+            stream,size,mime = shelf.output(key,owner=owner)
             with stream:
+                with s.lock:
+                    authorized()
                 self.begin(mime.encode(),size)
                 while data:=stream.read(65536):
                     self.send(data)
                 self.end()
-        elif action=="submit":
-            params=submission(self.control,target,ctype,body,self.defaults,self.available,state["installed"])
-            with self.server.lock:
-                need(not self.server.closing.is_set(),"接口已关闭。",503)
-                reply=shelf.submit(*params)
-            self.json(reply,202)
-        else:
-            self.json(shelf.action(key,action))
+            return
+        # Use the same lock order as live requests, including after a slow upload.
+        with self.control.condition,s.lock:
+            authorized()
+            if action=="list":
+                reply = dict(object="list",data=shelf.listing(owner=owner))
+            elif action=="submit":
+                params=submission(self.control,target,ctype,body,self.defaults,self.available,state["installed"])
+                reply=shelf.submit(*params,owner=owner)
+            else:
+                if action=="resume" and s.kit:
+                    meta=shelf.find(key,owner=owner).meta
+                    need(meta["kind"] in s.hub.components and
+                         (meta["kind"]!="tts" or meta["model"]==SYSTEM or "neuralVoice" in s.hub.components),
+                         "当前组件无法恢复此作业，请使用原组件。",409)
+                reply=shelf.action(key,action,owner=owner)
+        self.json(reply,202 if action=="submit" else 200)
 
     def list_models(self):
         rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,
@@ -431,7 +481,7 @@ class Handler(BaseRequestHandler):
             try:
                 self.control.submit(self.task_id, kind, args, sink=enqueue)
             except RunError as exc:
-                raise Problem(429 if "队列" in str(exc) else 503, str(exc)) from None
+                raise Problem(429 if isinstance(exc,QueueFull) else 503, str(exc)) from None
             s.jobs.add(self.task_id)
 
         def receive():

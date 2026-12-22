@@ -1,17 +1,37 @@
 """Private application job shelves on the existing validated API journal format."""
 import base64
 import hashlib
+import os
+from pathlib import Path
 import re
+import stat
 
-from .api_inputs import Problem
+from .api_inputs import AUDIO_LIMIT, Problem
 from .api_jobs import ApiJobs
-from .kit_audio import CHUNK
+from .kit_audio import CHUNK, speech_params
 from .kit_config import RequestError
 from .planner import validate
-from .routing import SYSTEM, VOICES, WHISPER
+from .routing import SYSTEM, SYSTEM_MODELS, WHISPER
 
-OPS = {"openJobs", "enqueue", "jobs", "job", "readJob", "closeJob"}
-KINDS = {"chat", "tts", "asr"}
+OPS = {"openJobs", "enqueue", "jobs", "job", "closeJob"}
+KINDS = {"chat", "tts", "asr", "video", "generate"}
+
+
+def movie_payload(path):
+    """Copy a bounded, regular local movie. Only the host can supply a path."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in (".mov", ".mp4", ".m4v"):
+        raise RequestError("invalidRequest", "请选择 MOV、MP4 或 M4V 文件。")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+        before = os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode) or not 8 <= before.st_size <= AUDIO_LIMIT:
+            raise RequestError("invalidRequest", "开发包持久作业支持最大 25 MiB 的本机短视频。")
+        data = source.read(before.st_size + 1)
+        if (len(data) != before.st_size or os.fstat(source.fileno()).st_mtime_ns != before.st_mtime_ns
+                or data[4:8] not in (b"ftyp", b"wide", b"moov", b"mdat", b"free")):
+            raise RequestError("integrity", "视频容器无效或文件已变更。")
+    # Match HTTP and the restart validator's canonical private input name.
+    return data, ".mp4"
 
 
 def open_jobs(session, secret):
@@ -36,11 +56,10 @@ def open_jobs(session, secret):
     previous = hub.workspaces.get(identity)
     if previous and any(item.job for item in previous.jobs.values()):
         raise RequestError("busy", "上次任务正在保存，请稍后重试。")
-    # Keep only shelves with work still draining. An old session never gains
-    # authority over a new session that happens to reuse the same display name.
-    hub.workspaces = {k:v for k,v in hub.workspaces.items() if any(i.job for i in v.jobs.values())}
+    # A session with an idle shelf can still enqueue work later. The hub keeps
+    # weak references to those shelves and the task sink retains draining ones.
     data.mkdir(mode=0o700, exist_ok=True)
-    shelf = ApiJobs(session.control, data, lambda _:None, client=session.label)
+    shelf = ApiJobs(session.control, data, lambda _:None, client=session.label, voice_ids=session.voice_ids)
     hub.workspaces[identity] = session.shelf = shelf
 
 
@@ -54,18 +73,19 @@ def park(session):
     close_reader(session)
     if session.shelf:
         for item in list(session.shelf.jobs.values()):
-            if item.job:
+            if item.job and not item.cancelling:
                 session.shelf.pause(item.key)
 
 
 def enqueue(session, msg):
     kind = msg.get("kind")
     raw = msg.get("args")
-    if kind not in KINDS or kind not in session.scopes or type(raw) is not dict:
+    if (not isinstance(kind, str) or kind not in KINDS or kind not in session.scopes or type(raw) is not dict
+            or kind in ("video", "generate") and "manage" not in session.scopes):
         raise RequestError("forbidden", "该连接未获此类任务的权限。")
     if msg.get("approved") is not True:
         raise RequestError("forbidden", "请确认允许保存作业输入、进度与结果。")
-    payload = None
+    payload = preset = None
     if kind == "asr":
         audio = session.upload
         if not audio or audio.key != raw.get("upload") or "path" in raw:
@@ -74,22 +94,46 @@ def enqueue(session, msg):
         try:
             args = validate("asr", dict(model=raw.get("model", WHISPER), path=str(audio.path),
                                          language=raw.get("language","auto")))
+            args["precision"] = raw.get("precision", "auto")
             payload = (audio.path.read_bytes(), ".wav")
         finally:
             session._discard_audio()
+    elif kind == "video":
+        args = validate("video", raw)
+        if args["audio"] and ("asr" not in session.scopes or
+                args["audioModel"] not in session.control.installed or
+                session.control.engines.models[args["audioModel"]]["kind"] != "asr"):
+            raise RequestError("unavailable", "请先安装字幕所需的转写模型。")
+        payload = movie_payload(args["path"])
+    elif kind == "generate":
+        args = validate("generate", raw)
     elif kind == "tts":
-        args = validate("tts", dict(raw, stream=False))
-        if ("manage" not in session.scopes and
-                (args["model"] != SYSTEM or args["voice"] not in VOICES)):
-            raise RequestError("forbidden", "受邀应用只能使用标准系统声音。")
-        if args["model"] != SYSTEM and "neuralVoice" not in session.hub.components:
-            raise RequestError("unsupported", "当前组件不含神经语音模型。")
+        args = validate("tts", dict(speech_params(session, raw), stream=False))
+        if raw.get("voice", "").startswith("preset_"):
+            preset = raw["voice"]
     else:
         args = validate("chat", raw)
         args["precision"] = raw.get("precision", "auto")
-    if args["model"] not in ("auto", SYSTEM) and args["model"] not in session.control.installed:
+    if (kind in ("chat","asr") and args["precision"] not in ("auto","saved","source")
+            and (type(args["precision"]) is not int or args["precision"] <= 0)):
+        raise RequestError("invalidRequest", "请指定有效的精度。")
+    if (args["model"] != "auto" and args["model"] not in session.control.installed
+            and SYSTEM_MODELS.get(args["model"], (None,))[0] != kind):
         raise RequestError("unavailable", "请先安装此模型。")
-    return session.shelf.submit(kind, args, payload)
+    return session.shelf.submit(kind, args, payload, preset)
+
+
+def target_job(session, msg, *, deleting=False):
+    if not session.shelf:
+        raise RequestError("forbidden", "请先打开本应用的作业区。")
+    target=msg.get("target")
+    if not isinstance(target,str) or not re.fullmatch("job_[0-9a-f]{32}",target):
+        raise RequestError("invalidRequest", "作业 ID 无效。")
+    item=session.shelf.find(target[4:])
+    if item.meta["kind"] not in session.scopes and not (
+            item.meta["kind"]=="unknown" and "manage" in session.scopes and deleting):
+        raise RequestError("forbidden", "未授权访问这类作业。")
+    return item
 
 
 def operate(session, op, msg):
@@ -107,18 +151,15 @@ def operate(session, op, msg):
     if op == "closeJob":
         close_reader(session)
         return {}
-    target = msg.get("target")
-    if not isinstance(target,str) or not re.fullmatch("job_[0-9a-f]{32}", target):
-        raise RequestError("invalidRequest", "作业 ID 无效。")
-    key = target[4:]
-    item = shelf.find(key)
-    if item.meta["kind"] not in session.scopes and not (
-            item.meta["kind"]=="unknown" and "manage" in session.scopes and msg.get("action")=="delete"):
-        raise RequestError("forbidden", "未授权访问这类作业。")
     if op == "job":
         action = msg.get("action")
+        item = target_job(session,msg,deleting=action=="delete")
+        key = item.key
         if action == "pause":
             return dict(job=shelf.pause(key))
+        if (action == "resume" and item.meta["kind"] == "tts" and item.meta["model"] != SYSTEM
+                and "neuralVoice" not in session.hub.components):
+            raise RequestError("unsupported", "当前组件不含神经语音模型。")
         if action == "delete":
             if session.job_reader and session.job_reader[0] == key:
                 close_reader(session)
@@ -126,13 +167,38 @@ def operate(session, op, msg):
             return dict(result="deleted")
         return dict(job=shelf.action(key,action))
 
+
+def read_job(session, request, msg, active):
     offset = msg.get("offset")
     if type(offset) is not int or offset < 0:
         raise RequestError("invalidRequest", "请按顺序获取结果。")
-    if offset == 0:
-        close_reader(session)
-        file, size, _ = shelf.output(key)
-        session.job_reader = (key,file,size)
+    source = None
+    try:
+        with session.control.condition:
+            if not active():
+                return False
+            item = target_job(session,msg)
+            if offset == 0:
+                close_reader(session)
+        if offset == 0:
+            source, size, _ = item.shelf.output(item.key)
+        with session.control.condition:
+            if not active():
+                return False
+            if source is not None:
+                session.job_reader = (item.key,source,size)
+                source = None
+            result = read_chunk(session,item.key,offset)
+            session.send(dict(event="done",id=request,**result))
+            return True
+    except Problem as exc:
+        raise RequestError("unavailable" if exc.code==404 else "integrity",str(exc)) from exc
+    finally:
+        if source is not None:
+            source.close()
+
+
+def read_chunk(session, key, offset):
     current = session.job_reader
     if not current or key != current[0] or offset != current[1].tell():
         raise RequestError("invalidRequest", "请按顺序获取结果。")

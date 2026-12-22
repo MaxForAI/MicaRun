@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import sys
 import plistlib
+import subprocess
 
 from smoke import Bridge, ask
 from update_feed import sha256
@@ -51,12 +52,21 @@ def check_follow_precision(bridge):
     bridge.wait(lambda e:e["event"]=="api" and not e["enabled"])
 
 
-def run(old, new, model, expanded=False, preserve=None):
+def run(old, new, model, expanded=False, preserve=None, seed_models=None):
     name = "qwen3-06-8bit"
     routes = {"chat": name, "api:chat": name, "asr": "whisper-base"}
     with tempfile.TemporaryDirectory(prefix="MicaRun-data-check-") as folder:
         home = Path(folder)
         support = home / "support"
+        if seed_models:
+            # Recent app bundles contain only Gemma. Simulate a previous
+            # installation with optional weights, never use its real library.
+            assert expanded and not preserve
+            (support/"models").mkdir(parents=True)
+            for item in ("qwen3-06-4bit", "whisper-base"):
+                source = seed_models/item
+                assert source.is_dir() and not source.is_symlink()
+                subprocess.run(["/bin/cp", "-cR", source, support/"models"/item], check=True)
         previous_minor=int(plistlib.loads((old/"Contents/Info.plist").read_bytes())["CFBundleShortVersionString"].split(".")[1])
         catalog=read_catalog(new/"Contents/Resources/engine/catalog.json") if preserve else {}
         if preserve and previous_minor>=13:
@@ -165,7 +175,11 @@ if __name__ == "__main__":
     parser.add_argument("--old", type=Path, required=True)
     parser.add_argument("--new", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True, help="Local qwen3-06-8bit directory")
-    parser.add_argument("--expanded", action="store_true", help="v0.11 -> v0.12 copy, API, and voice checks")
+    parser.add_argument("--expanded", action="store_true", help="Check quantized copies, API routing and voices")
+    parser.add_argument("--seed-models", type=Path, help="Populate a simulated previous home with Qwen and Whisper")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--preserve", type=Path, help="Retain bundled Qwen and Whisper from this old .app")
     args = parser.parse_args()
-    run(args.old, args.new, args.model, args.expanded, args.preserve)
+    data=run(args.old, args.new, args.model, args.expanded, args.preserve, args.seed_models)
+    if args.output:
+        args.output.write_text(json.dumps(data,indent=2)+"\n")

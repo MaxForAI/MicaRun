@@ -8,7 +8,7 @@ PROTOCOL = 1
 PROFILES = {
     "text": ("chat",),
     "speech": ("chat", "asr", "tts"),
-    "full": ("chat", "asr", "tts", "neuralVoice"),
+    "full": ("chat", "asr", "tts", "neuralVoice", "video", "generate"),
 }
 PUBLIC = frozenset(("chat", "tts", "asr", "observe", "jobs"))
 OWNER = PUBLIC | {"manage"}
@@ -39,6 +39,10 @@ def load(root):
                 required.update(("bin/whisper-cli", "bin/whisper-quantize"))
             if "neuralVoice" in PROFILES[name]:
                 required.add("speech.py")
+            if "video" in PROFILES[name]:
+                required.add("bin/video-worker")
+            if "generate" in PROFILES[name]:
+                required.update(("motion.py", "bin/movie-writer"))
             if all((root/file).is_file() for file in required):
                 return name
     except (ValueError, KeyError, TypeError, OSError):

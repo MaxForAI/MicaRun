@@ -7,11 +7,53 @@ import unittest
 from unittest.mock import patch
 
 from test_core import Task  # loads local runtime
-from micarun.prefix import prefix_keys, PrefixCache, Snapshot
+from micarun.prefix import prefix_keys, PrefixCache, Snapshot, Turn
 from micarun.prefix_store import Disk, model_key, LIFETIME, RESERVE
 
 
 class PrefixTests(unittest.TestCase):
+    def test_adaptive_disk_requires_a_repeated_costly_prefix(self):
+        bank=PrefixCache()
+        turn=Turn(bank)
+        turn.adaptive=True
+        turn.disk=self.disk
+        turn.capture=Snapshot(self.key,512,{},[],42,1000)
+        with patch.object(self.disk,"write",return_value=True) as write:
+            self.assertEqual(turn.finish(True,300,600)["diskDecision"],"firstUse")
+            write.assert_not_called()
+            turn.offset=512
+            self.assertEqual(turn.finish(True,1,600)["diskDecision"],"stored")
+            write.assert_called_once()
+            self.assertEqual(turn.finish(True,1,600)["diskDecision"],"cached")
+            write.assert_called_once()
+
+    def test_growing_prefix_keeps_observed_cost_but_requires_reuse(self):
+        turn=Turn(PrefixCache())
+        turn.adaptive=True
+        turn.disk=self.disk
+        turn.offset=256
+        turn.restored_ms=40
+        turn.capture=Snapshot(self.key,512,{},[],42,1000)
+        with patch.object(self.disk,"write",return_value=True) as write:
+            self.assertEqual(turn.finish(True,200,768)["diskDecision"],"firstUse")
+            self.assertEqual(turn.capture.prefill_ms,140)
+            write.assert_not_called()
+            turn.offset=512
+            self.assertEqual(turn.finish(True,1,768)["diskDecision"],"stored")
+            write.assert_called_once()
+
+    def test_cancelled_short_or_cheap_prefix_stays_off_disk(self):
+        turn=Turn(PrefixCache())
+        turn.adaptive=True
+        turn.disk=self.disk
+        for offset,cost,decision in ((256,900,"shortPrefix"),(512,2,"cheapPrefill")):
+            turn.offset=offset
+            turn.capture=Snapshot(self.key,offset,{},[],42,1000,prefill_ms=cost)
+            self.assertEqual(turn.finish(True)["diskDecision"],decision)
+        turn.capture=Snapshot(self.key,512,{},[],42,1000,prefill_ms=800)
+        self.assertFalse(turn.finish(False)["diskSaved"])
+        self.assertFalse(self.disk.root.exists())
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

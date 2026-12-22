@@ -22,6 +22,11 @@ class RunError(Exception):
     pass
 
 
+class QueueFull(RunError):
+    """Transient admission failure shared by the native and HTTP adapters."""
+    code = "busy"
+
+
 class InferenceTimeout(RunError):
     pass
 
@@ -142,6 +147,8 @@ def pcm_duration(audio):
 
 
 class Chat:
+    EXITED = "文本引擎提前退出。请检查模型文件、内存和 Metal 支持。"
+
     def __init__(self, python, worker, changed):
         self.python = python
         self.worker = worker
@@ -195,6 +202,17 @@ class Chat:
             except OSError:
                 self.unload()
 
+    def _write(self, packet):
+        # The child can exit while the parent is still hashing a weight file,
+        # or between select() and a command. Treat both as a dead decoder.
+        try:
+            written = os.write(self.p.stdin.fileno(), packet)
+        except (BrokenPipeError, ConnectionResetError) as exc:
+            raise RunError(self.EXITED) from exc
+        if not written:
+            raise RunError(self.EXITED)
+        return written
+
     def _read(self, task, deadline, *, streaming=False):
         while True:
             remaining(task.cancel, deadline)
@@ -210,23 +228,23 @@ class Chat:
                                           "allowance":task.cache_limit})+"\n").encode()
                     if not select.select([], [self.p.stdin], [], 0)[1]:
                         raise Yielded
-                    if os.write(self.p.stdin.fileno(),packet)!=len(packet):
+                    if self._write(packet)!=len(packet):
                         raise Yielded
                     self.handoff_at = time.monotonic()
             elif streaming and task.adaptive and task.sent_target != task.target:
                 level = task.target
                 packet = (json.dumps({"id": task.id, "target": level}) + "\n").encode()
                 if select.select([], [self.p.stdin], [], 0)[1]:
-                    if os.write(self.p.stdin.fileno(), packet) != len(packet):
+                    if self._write(packet) != len(packet):
                         raise RunError("无法发送精度变更。")
                     task.sent_target = level
             if b"\n" in self.buffer:
                 break
-            if not select.select([self.p.stdout], [], [], .025 if streaming and (task.background or task.client) else .12)[0]:
+            if not select.select([self.p.stdout], [], [], .025 if streaming else .12)[0]:
                 continue
             data = os.read(self.p.stdout.fileno(), 65536)
             if not data or len(self.buffer) > 512 * 1024:
-                raise RunError("文本引擎提前退出。请检查模型文件、内存和 Metal 支持。")
+                raise RunError(self.EXITED)
             self.buffer += data
         line, self.buffer = self.buffer.split(b"\n", 1)
         result = json.loads(line)
@@ -264,7 +282,7 @@ class Chat:
                 raise IntegrityError(model["id"])
             verified = time.monotonic()
             remaining(task.cancel, started + 90)
-            if os.write(self.p.stdin.fileno(), b"verified\n") != 9:
+            if self._write(b"verified\n") != 9:
                 raise RunError("文本引擎未就绪。")
             ready = self._read(task, started + 90)
             if ready["event"] != "ready":
@@ -301,7 +319,7 @@ class Chat:
         if self.saved_key == task.resume_key:
             self.saved_key = ""
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
-                       resumeKey=task.resume_key, interruptible=task.background or bool(task.client),
+                       resumeKey=task.resume_key, interruptible=not task.maintenance,
                        calibration=task.calibration, maintenance=task.maintenance)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:
@@ -311,7 +329,7 @@ class Chat:
             if not select.select([], [self.p.stdin], [], .12)[1]:
                 continue
             try:
-                packet = packet[os.write(self.p.stdin.fileno(), packet):]
+                packet = packet[self._write(packet):]
             except BlockingIOError:
                 continue
         while True:

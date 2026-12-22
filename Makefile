@@ -6,6 +6,41 @@ UI_FLAGS := --full
 UI_VARIANT := full/
 endif
 .PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
+.PHONY: kit-archive kit-delivery-test check-preview-image kit-export-test kit-lines-test
+.PHONY: kit-termination-test kit-queue-test kit-quota-test
+kit-quota-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_quota.py --output .build/logs/quota.json
+
+kit-termination-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_termination.py --output .build/logs/termination.json
+
+kit-queue-test:
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_queue.py --output .build/logs/queue.json
+
+kit-lines-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B tools/kit_lines.py --cli SDK/.build/release/micactl --output .build/logs/kit-lines.json
+
+kit-export-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B tools/kit_export.py --cli SDK/.build/release/micactl --output .build/logs/kit-export.json
+
+check-preview-image:
+	./tools/check_image.sh preview
+
+kit-archive: kit-verify
+	$(PYTHON) -B -u tools/kit_archive.py --output dist/archives dist/MicaRunKit dist/MicaRunKit-Text dist/MicaRunKit-Speech
+
+kit-delivery-test:
+	mkdir -p .build/logs .build/swift-cache
+	swiftc -target arm64-apple-macosx14.0 -parse-as-library -O -module-cache-path .build/swift-cache tools/MakeClip.swift -o .build/make-clip
+	@set -e; out=$$(mktemp -d "$$PWD/.build/kit-sample.XXXXXXXX"); \
+	 .build/make-clip "$$out"; \
+	 $(PYTHON) -B -u tools/kit_delivery.py --clip "$$out/演示 01.mov" $(DELIVERY_PACKS) --output .build/logs/delivery.json
+
 developer-kits: sdk-build
 	$(PYTHON) -B tools/stage.py --kit --with-cli --profile text
 	$(PYTHON) -B tools/stage.py --kit --with-cli --profile speech
@@ -64,6 +99,7 @@ kit-endpoint-test: sdk-build
 kit-prefix-test:
 	mkdir -p .build/logs
 	$(PYTHON) -B -u tools/kit_prefix.py --output .build/logs/prefix.json
+	$(PYTHON) -B -u tools/kit_prefix.py --adaptive --output .build/logs/adaptive.json
 
 kit-shared-test:
 	mkdir -p .build/swift-cache .build/logs
@@ -102,7 +138,7 @@ kit-library-test:
 kit-jobs-test:
 	mkdir -p .build/swift-cache
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitJobsCheck.swift -o .build/kit-jobs-check
-	.build/kit-jobs-check "$$PWD/dist/MicaRunKit/engine"
+	.build/kit-jobs-check "$$PWD/dist/MicaRunKit/engine" $(if $(CLIP),"$(CLIP)")
 
 .NOTPARALLEL:
 

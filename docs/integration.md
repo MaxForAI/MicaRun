@@ -1,6 +1,6 @@
 # Integrate MicaRun on macOS
 
-[Home](../README.md) · [Quickstart](../README.md#quickstart) · [Benchmarks](benchmarks.md) · [中文接入指南](runtime-kit.md)
+[Home](../README.md) · [Quickstart](../README.md#quickstart) · [Benchmarks](benchmarks.md) · [中文接入指南](runtime-kit.md) · [日本語](../README.ja.md) · [한국어](../README.ko.md)
 
 **Choose who runs the model.** If someone already uses the desktop app, connect to its local API to reuse its library. If you ship your own Mac app, include a MicaRunKit engine and start a private host. A host can let other clients use its loaded model without giving them control of the library.
 
@@ -42,20 +42,59 @@ printf '%s\n' "$voice_dir/hello.wav"
 
 - **Speech synthesis** · `POST /v1/audio/speech` accepts system voices or installed neural models such as Fish and VoxCPM2.
 - **Transcription** · `POST /v1/audio/transcriptions` requires a speech-enabled host and Whisper weights.
-- **Video analysis** · The desktop app uses Apple Vision at `POST /v1/videos/analysis`. Set `audio=false` for visuals alone, or install Whisper for subtitles.
-- **Video generation** · The desktop app returns a silent MP4 from `POST /v1/videos/generations` with an installed FastMetal or FastWan model.
+- **Video analysis** · The desktop app and full kit use Apple Vision at `POST /v1/videos/analysis`. Set `audio=false` for visuals alone, or install Whisper for subtitles.
+- **Video generation** · The desktop app and full kit return a silent MP4 from `POST /v1/videos/generations` with an installed FastMetal or FastWan model.
 
 Run `unset MICARUN_API_KEY` when you finish. Turn off the API when finished. The next session uses a new key. Do not save keys or invitation files in source control.
 
-The desktop API implements a subset of OpenAI-style routes, including chat completions, stateless responses and embeddings. The caller executes tools. Real-time requests end with the session. For work that needs to survive a restart, submit a desktop job to `/v1/jobs` and keep its ID. The desktop retains up to 32 jobs and keeps completed results for seven days. See the [HTTP reference in Chinese](api.md) for speech, video, schemas and job examples.
+The local API implements a subset of OpenAI-style routes, including chat completions, stateless responses and embeddings. The caller executes tools. Real-time requests end with the session. To continue after a restart, submit a [saved job](#saved-jobs). See the [HTTP reference in Chinese](api.md) for speech, video, schemas and job examples.
+
+## Check a task before submitting
+
+From the root of the **full** kit, check video analysis with and without subtitles. These commands read the current state without opening your media or loading model weights.
+
+```sh
+./micactl plan video --persistent
+./micactl plan video --persistent --audio
+```
+
+Look at `supported`, `modelReady` and `action`. The possible actions are `run`, `evict`, `wait` and `reject`. When no Whisper model is installed, the visual-only job can still run. The CLI defaults to visual-only analysis. HTTP video analysis defaults to subtitles enabled, so pass `"audio":false` in the JSON estimate or `audio=false` in the multipart upload to disable them.
+
+Use `estimateTask` in Swift or `POST /v1/runtime/estimate` over HTTP. The resource estimate covers the current queue, requested capability and model, memory budget, input size and relevant permissions. The scheduler checks again when you submit. A plan does not reserve resources.
+
+## Saved jobs
+
+Use a saved job for work that should survive the end of an HTTP session. Start a host in one terminal as shown [below](#share-one-model). In a second terminal, create a client job key **once** and keep it private.
+
+```sh
+host="$HOME/.micarun-local.json"
+key="$HOME/.micarun-jobs"
+./micactl job-key "$key"
+./micactl --connect "$host" --job-key "$key" job submit chat "Say hello." --approve
+./micactl --connect "$host" --job-key "$key" job list
+```
+
+Set `job` to the returned `job_…` ID. Check the status first. After `completed`, export the result to a new file.
+
+```sh
+./micactl --connect "$host" --job-key "$key" job get "$job"
+./micactl --connect "$host" --job-key "$key" job result "$job" --output "$HOME/micarun-result.json"
+```
+
+- For a paused job, use `./micactl --connect "$host" --job-key "$key" job resume "$job" --approve`. Reopen the same data directory after a restart and use the new connection file with the original job key.
+- Kit HTTP clients send a session Bearer key and a separate `X-MicaRun-Job-Key` on every `/v1/jobs` request. The desktop API also accepts its original shared job list without a job key. Distinct keys separate visibility. The host limit of 32 HTTP jobs applies across keys. Inactive records expire after seven days.
+- Text resumes from committed tokens, speech synthesis from completed segments, transcription from audio checkpoints, video analysis from sampled frames and generation from saved steps. Keep the original inputs, model files and any required voice permissions. A resumed output can differ.
+- The scheduler reserves one waiting slot for a live request when 19 background jobs are waiting. A busy queue can still return HTTP 429. Check `queueFull` and `jobLimit` before retrying.
+
+For the Swift lifecycle and HTTP routes, see the [SDK guide](runtime-kit.md) and [HTTP job reference](api.md#需要跨重启保留时) in Chinese.
 
 ## Embed in Swift
 
-[Build the kits](#build-and-test) first. Each output directory contains the engine, SDK, CLI and a [standalone Swift example](../Examples/QuickStart/Sources/QuickStart/Example.swift). The text kit is enough for this example.
+Start with a [downloaded kit](../README.md#developer-kits) or [build from source](#build-and-test). Each output directory contains the engine, SDK, CLI and a [standalone Swift example](../Examples/QuickStart/Sources/QuickStart/Example.swift). The text kit is enough for this example.
 
 1. In your Swift package dependencies, add `.package(name: "MicaRunKit", path: "../MicaRunKit-Text/SDK")`. Adjust the relative path to the exported kit.
 2. Add `.product(name: "MicaRunKit", package: "MicaRunKit")` to your app target's dependencies.
-3. Copy `engine`, `ThirdParty` and `version.txt` into the app's `Contents/Resources`. Keep the directory layout and executable permissions. Use a separate writable Application Support directory for the app's data.
+3. Copy `engine`, `ThirdParty`, `version.txt` and `build.txt` into the app's `Contents/Resources`. Keep the directory layout and executable permissions. Use a separate writable Application Support directory for the app's data.
 4. Pass the bundled engine directory and the data directory to this function.
 
 ```swift
@@ -81,7 +120,7 @@ func greet(engine: URL, data: URL) async throws {
 
 For a long-lived app, keep the runtime alive across turns. `ready()` starts the scheduler. `warm()` asks it to load weights if the budget allows. `estimate` can check token counts before a large request. Use the `started` or `done` event for the model and precision actually used. A private host opens no HTTP listener by default.
 
-The SDK can persist text jobs. Video, the workspace and durable HTTP jobs belong to the desktop app. Use `supports` to check optional features before showing controls. See [profiles](../README.md#how-it-works) and the [Swift source](../SDK/Sources/MicaRunKit).
+All kits support saved jobs for the tasks they can run. The full kit includes video analysis, subtitle generation and video generation. The desktop app adds a workspace for meetings and documents. Use `supports` to check optional features before showing controls. See [profiles](../README.md#developer-kits) and the [Swift source](../SDK/Sources/MicaRunKit).
 
 ## Share one model
 
@@ -114,6 +153,20 @@ func connectReader(to owner: MicaRuntime) async throws -> MicaRuntime {
 
 Call `close()` on the guest when finished. Only the host manages the library and releases idle workers. Invitations issued through `POST /v1/runtime/invitations` are single-use and valid for up to 300 seconds. Rotating the API key revokes those invitations and their connections. Direct SDK invitations have an independent lifetime.
 
+## Verify a download
+
+Get the ZIP and matching `.zip.sha256` from the [v0.18.0 release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0). For the Text kit, put the two files in an empty writable directory and run the following commands.
+
+```sh
+shasum -a 256 -c MicaRunKit-Text-0.18.0-arm64.zip.sha256
+ditto -x -k MicaRunKit-Text-0.18.0-arm64.zip .
+cd MicaRunKit-Text
+shasum -a 256 --quiet -c MANIFEST.sha256
+./micactl version
+```
+
+The official ZIPs contain Developer ID signed native components. macOS may need to contact Apple on first launch to verify the [notarization ticket for a standalone executable](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). The desktop DMG includes a stapled ticket. Developer kits do not auto-update. Replace the engine and SDK together and retain the data directory.
+
 ## Build and test
 
 Use an Apple silicon Mac running macOS 14 or later, Xcode Command Line Tools, Swift 5.9+, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). These tools are for **building**. End users can run the bundled engine offline.
@@ -129,7 +182,7 @@ uv --version
 If `uv` is already installed but the shell cannot find it, open a new terminal or add the directory containing the executable to `PATH`. For example, if `$HOME/.local/bin/uv` exists, run `export PATH="$HOME/.local/bin:$PATH"`.
 
 ```sh
-git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.18.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
 cd MicaRun
 make deps
 make test sdk-test
@@ -147,4 +200,4 @@ swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickst
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0) is distributed separately.
+The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) is distributed separately.

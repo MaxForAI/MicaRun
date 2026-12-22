@@ -60,10 +60,15 @@ import Foundation
         try verify(asr.text?.lowercased().contains("morning") == true, "Unexpected ASR")
         print("PASS voices", voices.count, "multi-frame PCM bytes", pcm16.count, "recognized", asr.text ?? "")
         try await guest.openJobs(key: JobKey())
-        let saved = try await guest.enqueueTranscription(pcm16k: pcm16, language: "en", approved: true)
+        let plan = try await guest.estimateTask(.asr, precision: .source, persistent: true, inputBytes: pcm16.count)
+        try verify(plan.inputLimitBytes == 9_600_000 && plan.jobLimitChecked == true, "Incorrect PCM admission")
+        let saved = try await guest.enqueueTranscription(pcm16k: pcm16, language: "en", precision: .source, approved: true)
         for _ in 0..<600 {
             let state = try await guest.job(saved.id)
-            if state.status == "completed" { break }
+            if state.status == "completed" {
+                try verify(state.bits == plan.bits && state.phaseModel == plan.model, "ASR differed from estimate")
+                break
+            }
             try verify(!["failed", "cancelled", "paused"].contains(state.status), state.error ?? state.status)
             try await Task.sleep(nanoseconds: 100_000_000)
         }

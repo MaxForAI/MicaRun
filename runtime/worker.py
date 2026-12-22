@@ -223,7 +223,7 @@ def complete(model, tokenizer, adapter, task, context):
     duration = time.monotonic() - decoded if decoded else elapsed
     prefill_ms = round((prefill_end-prefill_start)*1000, 2) if prefill_end else None
     decode_ms = round((time.monotonic()-prefill_end)*1000, 2) if prefill_end else None
-    cache_info = prefix.finish(not changes and not asked_to_yield())
+    cache_info = prefix.finish(not changes and not asked_to_yield(), prefill_ms, len(prompt))
     emit("done", tokens=count, promptTokens=len(prompt), tail=final_segment(detok.last_segment, stopped),
          tokenizeMs=tokenize_ms, prefillMs=prefill_ms, decodeMs=decode_ms,
          tps=round(max(0,count-start_count-1) / max(.001,duration), 2),

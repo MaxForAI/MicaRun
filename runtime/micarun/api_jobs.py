@@ -1,9 +1,11 @@
 """Opt-in local API jobs. Only explicit submissions can create this private shelf."""
 import json
+import os
 from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import tempfile
 import time
 
@@ -14,11 +16,11 @@ from .engines import RunError
 from .json_contract import normalize
 from .machine import MIB
 from .precision import write_json
-from .recovery import Record, KEY, BAD, digest, encoded, fingerprint
+from .recovery import Record, KEY, BAD, digest, encoded, fingerprint, stream_digest
 
 JOBS = b"/v1/jobs"
 JOB_MEDIA = {b"/v1/jobs/audio/transcriptions":"asr", b"/v1/jobs/videos/analysis":"video"}
-JOB_URL = re.compile(rb"/v1/jobs/job_([0-9a-f]{32})(?:/(resume|cancel|result))?")
+JOB_URL = re.compile(rb"/v1/jobs/job_([0-9a-f]{32})(?:/(pause|resume|cancel|result))?")
 LIFETIME = 7*86400
 MAX_JOBS = 32
 KINDS = ("chat","asr","video","tts","generate")
@@ -42,7 +44,7 @@ def route(target, method):
     if not match:
         return None
     action=match[2].decode() if match[2] else "delete" if method==b"DELETE" else "get"
-    expected = {"delete":b"DELETE","resume":b"POST","cancel":b"POST"}.get(action,b"GET")
+    expected = {"delete":b"DELETE","pause":b"POST","resume":b"POST","cancel":b"POST"}.get(action,b"GET")
     need(method==expected,"方法不支持。",405)
     return False,False,match[1].decode(),action
 
@@ -119,6 +121,7 @@ class Journal(Record):
         self.meta={}
         self.last_progress=0.0
         self.pause_requested=False
+        self.prepared_result=None
 
     def discard(self):
         # Controller.discard releases worker resources before delivering completion.
@@ -146,7 +149,7 @@ class Journal(Record):
         self.frozen=False
         super().discard()
 
-    def create_dir(self,kind,args,payload,preset):
+    def create_dir(self,kind,args,payload,preset,owner=None):
         self.root.mkdir(mode=0o700)
         (self.root/".micarun-task").write_text(self.key)
         self.work.mkdir(mode=0o700)
@@ -158,6 +161,8 @@ class Journal(Record):
             args["path"]=str(path)
         self.meta=dict(kind=kind,model=args["model"],created_at=int(time.time()),
                        precision=args.get("precision",""),preset=preset)
+        if owner is not None:
+            self.meta["owner"]=owner
         self.set_status("queued")
 
     def set_status(self,status,**fields):
@@ -168,7 +173,11 @@ class Journal(Record):
         if "error" not in fields:
             meta.pop("error",None)
         if self.job:
+            if self.job.kind!=self.meta.get("phase") and "total" not in fields:
+                meta.pop("total",None)
             meta["phase"]=self.job.kind
+            meta["bits"]=self.job.bits
+            meta["phase_model"]=self.job.args["model"]
         write_json(self.status,meta)
         self.meta=meta
 
@@ -176,12 +185,16 @@ class Journal(Record):
         if not self.owned():
             raise RunError(BAD)
         meta=read_file(self.status,8192)
+        if "owner" in meta and not re.fullmatch("[a-f0-9]{64}",meta["owner"]):
+            raise RunError(BAD)
         if (meta["kind"] not in KINDS or meta["status"] not in (*TERMINAL,"queued","running","paused")
                 or not isinstance(meta["model"],str) or not re.fullmatch("[a-zA-Z0-9_-]{1,72}",meta["model"])
                 or any(type(meta[k]) is not int for k in ("created_at","updated_at","expires_at"))):
             raise RunError(BAD)
         phase=meta.get("phase",meta["kind"])
         if ((phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"))
+                or ("phase_model" in meta and not re.fullmatch("[a-zA-Z0-9_-]{1,72}",meta["phase_model"]))
+                or type(meta.get("bits",0)) is not int or not 0<=meta.get("bits",0)<=32
                 or any(not 0<=meta[k]<2**40 for k in ("created_at","updated_at","expires_at"))
                 or type(meta.get("cursor",0)) is not int or not 0<=meta.get("cursor",0)<=86_400_000
                 or ("error" in meta and meta["error"] not in ("inference_failed","schema_mismatch","storage_or_inference_error","retry_available"))):
@@ -194,11 +207,14 @@ class Journal(Record):
         self.meta=meta
         if meta["status"] not in TERMINAL:
             s=self.read()
+            if phase!=s["kind"]:
+                meta.pop("phase_model",None)
+                meta.pop("total",None)
             phase=s["kind"]
             if phase!=meta["kind"] and (meta["kind"],phase)!=("video","asr"):
                 raise RunError(BAD)
             # Use the validated status model, not arbitrary checkpoint fields.
-            meta.update(status="paused",**progress(phase,s["cursor"],s["progress"]))
+            meta.update(status="paused",bits=s["bits"],**progress(phase,s["cursor"],s["progress"]))
         else:
             self.trim()
 
@@ -216,13 +232,42 @@ class Journal(Record):
                 elif item.name=="work" and item.is_dir():
                     shutil.rmtree(item)
 
+    @property
+    def cancelling(self):
+        # Acknowledged cancellation is terminal on disk, even if the worker
+        # has not stopped using the private input directory yet.
+        return self.job is not None and self.meta["status"] == "cancelled"
+
+    def request_cancel(self):
+        if self.cancelling:
+            return
+        try:
+            self.set_status("cancelled", **progress(self.job.kind, self.job.cursor, self.job.progress))
+        except EXCEPTIONS as exc:
+            raise Problem(507, "无法记录取消操作，请检查作业目录和剩余磁盘空间。") from exc
+        self.pause_requested = False
+        self.shelf.control.cancel(self.job.id)
+
     def view(self):
         details={k:self.meta[k] for k in ("kind","model","created_at","updated_at","expires_at","status",
-                                          "error","cursor","content_type","size") if k in self.meta}
+                                          "error","cursor","content_type","size","bits","phase_model") if k in self.meta}
         if self.job:
             details.update(attempt=self.job.resumed,**progress(self.job.kind,self.job.cursor,self.job.progress))
+            # Stable, scoped machine codes only. Worker labels may contain input.
+            if self.cancelling:
+                # A live caller may delete only after the worker has drained.
+                details.update(status="running", wait_code="cancelling")
+            elif self.pause_requested:
+                details["wait_code"]="saving"
+            elif self.job.cancel.is_set():
+                details["wait_code"]="cancelling"
+            elif self.job.wait_code:
+                details["wait_code"]=self.job.wait_code
+                details["status"]="queued"
         elif "cursor" in details:
             details.update(progress(self.meta.get("phase",self.meta["kind"]),details["cursor"],self.meta))
+        if details["status"]=="paused":
+            details["wait_code"]="resumeRequired"
         return dict(id="job_"+self.key,object="local.job",**details)
 
     def run(self,kind,args,state=None):
@@ -251,7 +296,8 @@ class Journal(Record):
                 args["precision"]=self.meta["precision"]
         if kind=="tts" and self.meta.get("preset"):
             c=self.shelf.control
-            current=c.voices.resolve(self.meta["preset"],c.installed)
+            current=(c.voices.private_voice(self.meta["preset"],c.installed,self.shelf.voice_ids)
+                     if self.shelf.client else c.voices.resolve(self.meta["preset"],c.installed))
             if not current or any(args[k]!=v for k,v in current.items() if k!="voice" or v!="auto"):
                 raise RunError("请重新授权原音色后继续。")
         self.run(kind,args,state)
@@ -307,6 +353,19 @@ class Journal(Record):
             return self.video_result(event)
         raise RunError(BAD)
 
+    def prepare_result(self,job):
+        if job.kind not in SUFFIX:
+            return
+        path=self.shelf.control.engines.temp/(job.id+SUFFIX[job.kind])
+        try:
+            before=fingerprint(path)
+            checksum=digest(path)
+            if before==fingerprint(path):
+                self.prepared_result=(before,checksum)
+        except (OSError,RunError):
+            # The normal commit path validates the actual destination.
+            pass
+
     def finish(self,event):
         kind=self.meta["kind"]
         dest=self.root/("result"+SUFFIX.get(kind,".json"))
@@ -317,8 +376,12 @@ class Journal(Record):
             if result is None:
                 return
             write_json(dest,result)
+        # A same-volume rename preserves file identity. Recheck a copied or
+        # changed result rather than associating it with a stale checksum.
+        prepared=self.prepared_result
+        checksum=prepared[1] if prepared and prepared[0]==fingerprint(dest) else digest(dest)
         self.set_status("completed",**progress(self.job.kind,self.job.cursor,self.job.progress),size=dest.stat().st_size,
-                        sha256=digest(dest),content_type=MIME.get(kind,"application/json"))
+                        sha256=checksum,content_type=MIME.get(kind,"application/json"))
         self.job=None
         self.trim()
 
@@ -328,6 +391,16 @@ class Journal(Record):
             if not self.job or event["id"]!=self.job.id:
                 return
             what=event["event"]
+            if self.cancelling:
+                if what in ("done", "failed", "cancelled"):
+                    self.job = None
+                    try:
+                        self.trim()
+                    except OSError:
+                        # load_meta retries cleanup from the terminal record.
+                        pass
+                    self.shelf.publish()
+                return
             try:
                 if what=="videoInfo":
                     write_json(self.root/"video.json",{k:event[k] for k in ("duration","interval")})
@@ -380,9 +453,10 @@ class Journal(Record):
 
 
 class ApiJobs:
-    def __init__(self,control,data,emit,*,client=""):
+    def __init__(self,control,data,emit,*,client="",voice_ids=frozenset()):
         self.control,self.emit=control,emit
         self.client=client
+        self.voice_ids=voice_ids
         self.models=control.engines.models
         self.root=Path(data)/"api-jobs"
         self.jobs={}
@@ -411,18 +485,26 @@ class ApiJobs:
                 except OSError:
                     pass
 
-    def listing(self):
+    def listing(self, *, owner=None):
         with self.control.condition:
             self.expire()
-            return [j.view() for j in sorted(self.jobs.values(),key=lambda r:-r.meta["created_at"])]
+            return [j.view() for j in sorted(self.jobs.values(),key=lambda r:-r.meta["created_at"])
+                    if j.meta.get("owner")==owner]
 
     def publish(self):
         self.emit(dict(event="apiJobs",items=self.listing()))
 
-    def submit(self,kind,args,payload=None,preset=None):
+    def full(self):
+        """Read-only even during admission estimates. Do not expire a caller's files here."""
+        now = time.time()
+        return sum(1 for j in self.jobs.values() if j.job or not j.meta.get("expires_at")
+                   or j.meta["expires_at"] > now) >= MAX_JOBS
+
+    def submit(self,kind,args,payload=None,preset=None,*,owner=None):
         with self.control.condition:
             self.expire()
             need(len(self.jobs)<MAX_JOBS,"最多保留 32 个作业，请先清除旧作业。",429)
+            need(not self.control.queue_full(background=True),"后台队列已满，请稍后再试。",429)
             need(not self.root.is_symlink(),"作业目录不可用。",409)
             self.root.mkdir(mode=0o700,exist_ok=True)
             amount=len(payload[0]) if payload else 0
@@ -431,7 +513,7 @@ class ApiJobs:
             self.jobs[journal.key]=journal
             try:
                 request=dict(args)
-                journal.create_dir(kind,request,payload,preset)
+                journal.create_dir(kind,request,payload,preset,owner)
                 journal.run(kind,request)
             except EXCEPTIONS as exc:
                 self.jobs.pop(journal.key,None)
@@ -441,34 +523,38 @@ class ApiJobs:
                 raise Problem(503,"无法保存或排队此作业，请检查磁盘与调度状态。") from exc
             return journal.view()
 
-    def find(self,key):
+    def find(self,key,*,owner=None):
         self.expire()
-        need(isinstance(key,str) and key in self.jobs,"找不到作业。",404)
+        need(isinstance(key,str) and key in self.jobs and self.jobs[key].meta.get("owner")==owner,
+             "找不到作业。",404)
         return self.jobs[key]
 
-    def pause(self, key):
-        """A private SDK connection may park just its own durable work."""
+    def pause(self, key, *, owner=None):
+        """Persist the next acknowledged boundary, without switching to another shelf."""
         with self.control.condition:
-            item = self.find(key)
-            need(self.client and item.job is not None, "当前作业无法暂停。", 409)
+            item = self.find(key,owner=owner)
+            need(item.job is not None and not item.cancelling, "当前作业无法暂停。", 409)
             item.pause_requested = True
             self.control.cancel(item.job.id)
             return item.view()
 
-    def action(self,key,action):
+    def action(self,key,action,*,owner=None):
         with self.control.condition:
-            item=self.find(key)
+            item=self.find(key,owner=owner)
             if action=="get":
                 return item.view()
+            if action=="pause":
+                return self.pause(key,owner=owner)
             if action=="resume":
                 need(not item.job and item.meta["status"]=="paused","此作业当前不可继续。",409)
+                need(not self.control.queue_full(background=True),"后台队列已满，进度已保留，请稍后再试。",429)
                 try:
                     item.resume()
                 except EXCEPTIONS as exc:
                     raise Problem(409,"无法继续，请检查原模型、音色授权和进度文件。") from exc
             elif action=="cancel":
                 if item.job:
-                    self.control.cancel(item.job.id)
+                    item.request_cancel()
                 elif item.meta["status"]=="paused":
                     item.set_status("cancelled")
                     item.trim()
@@ -493,13 +579,32 @@ class ApiJobs:
             shutil.copyfileobj(source,out,2*MIB)
         self.emit(dict(event="jobOutput",path=out.name))
 
-    def output(self,key):
+    def output(self,key,*,owner=None):
+        # Verify the same descriptor we send. A large movie must not block
+        # unrelated work or allow a path replacement between check and use.
+        bad="作业结果校验失败。"
         with self.control.condition:
-            item=self.find(key)
+            item=self.find(key,owner=owner)
             need(item.meta["status"]=="completed" and item.owned(),"作业尚无结果。",409)
             kind=item.meta["kind"]
             path=item.root/("result"+SUFFIX.get(kind,".json"))
-            need(not path.is_symlink() and path.is_file() and path.stat().st_nlink==1
-                 and path.stat().st_size==item.meta["size"] and digest(path)==item.meta["sha256"],
-                 "作业结果校验失败。",409)
-            return path.open("rb"),item.meta["size"],MIME.get(kind,"application/json")
+            size,expected=item.meta["size"],item.meta["sha256"]
+        source=None
+        try:
+            source=os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),"rb")
+            before=os.fstat(source.fileno())
+            need(stat.S_ISREG(before.st_mode) and before.st_nlink==1 and before.st_size==size,bad,409)
+            need(stream_digest(source)==expected,bad,409)
+            source.seek(0)
+            with self.control.condition:
+                need(self.find(key,owner=owner) is item and item.owned(),bad,409)
+                after=path.lstat()
+                need(os.path.samestat(before,after) and after.st_nlink==1 and after.st_size==size
+                     and after.st_mtime_ns==before.st_mtime_ns and after.st_ctime_ns==before.st_ctime_ns,bad,409)
+            return source,size,MIME.get(kind,"application/json")
+        except (OSError,Problem) as exc:
+            if source is not None:
+                source.close()
+            if isinstance(exc,Problem):
+                raise
+            raise Problem(409,bad) from None

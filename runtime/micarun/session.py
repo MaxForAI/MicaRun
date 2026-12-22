@@ -14,11 +14,11 @@ import uuid
 from . import VERSION
 from .kit_config import OWNER, PROTOCOL, RequestError
 from .kit_library import OPERATIONS
-from .kit_audio import Upload, voices
+from .kit_audio import Upload, speech_params, voices
 from . import kit_jobs
 from .engines import RunError
 from .planner import ID_PATTERN, validate
-from .routing import SYSTEM, VOICES
+from .routing import SYSTEM, VOICES, SYSTEM_MODELS
 
 MAX_LINE = 512 * 1024
 TERMINAL = ("failed", "cancelled", "done")
@@ -35,7 +35,7 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
                     "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
-                    "diskReadMs", "diskWriteMs", "diskSaved", "percent", "diagnostics", "batchResults"))
+                    "diskReadMs", "diskWriteMs", "diskSaved", "diskDecision", "percent", "diagnostics", "batchResults"))
 
 
 def check_id(value):
@@ -67,10 +67,13 @@ def decode_line(raw):
 
 
 class Session:
+    MAX_LIVE = 12
+
     def __init__(self, control, client, send, scopes=OWNER, hub=None):
         self.control = control
         self.label, self.send, self.scopes = check_id(client), send, frozenset(scopes)
         self.hub = hub
+        self.voice_ids = None if "manage" in self.scopes else frozenset()
         self.jobs = {}
         self.measuring = None
         self.shelf = self.job_reader = None
@@ -78,6 +81,7 @@ class Session:
         self.recent = deque(maxlen=1024)
         self.closed = False
         self.aggregate = False
+        self.expires_at = None
         self.memory_scope = uuid.uuid4().hex
 
     def inventory(self):
@@ -99,6 +103,11 @@ class Session:
         if "tts" in self.scopes:
             models.append(dict(id=SYSTEM, title="macOS", kind="tts", bits=[],
                                context=0, bundled=True, estimatedBytes=0))
+        if "video" in self.scopes:
+            from .planner import VIDEO_RESERVE
+            models.extend(dict(id=name,title=title,kind=kind,bits=[],context=0,
+                               bundled=True,estimatedBytes=VIDEO_RESERVE)
+                          for name,(kind,title) in SYSTEM_MODELS.items() if kind=="video")
         return models
 
     def state(self, snap):
@@ -123,7 +132,7 @@ class Session:
         return state
 
     def features(self):
-        features = ["tasks"]
+        features = ["tasks","taskPlan"]
         if "chat" in self.scopes and hasattr(self.control.engines, "meter"):
             features.append("context")
             features.append("prefixCache")
@@ -132,12 +141,17 @@ class Session:
                 features.append("batchChat")
             if "manage" in self.scopes and getattr(self.control, "prefix_disk", None):
                 features.append("ssdCache")
+                features.append("adaptiveSSD")
         if "asr" in self.scopes:
             features.append("pcm16")
         if "tts" in self.scopes:
             features.append("voices")
             if "manage" in self.scopes:
                 features.append("prepareSpeech")
+                if self.hub and self.hub.data:
+                    features.append("voicePresets")
+                if self.hub and "neuralVoice" in self.hub.components:
+                    features.append("prepareNeuralSpeech")
         if self.hub and "manage" in self.scopes:
             features.append("sharing")
             features.append("localAPI")
@@ -155,7 +169,7 @@ class Session:
                            capabilities=sorted(self.scopes), models=self.inventory(),
                            profile=self.hub.profile if self.hub else "full",
                            shared=bool(self.hub and self.hub.shared), rejoined=rejoined,
-                           features=self.features(),
+                           features=self.features(), leaseExpiresAt=self.expires_at,
                            state=self.state(self.control.snapshot())))
 
     def update(self, snap):
@@ -199,12 +213,15 @@ class Session:
     def library(self):
         return self.hub.library if self.hub and "manage" in self.scopes else None
 
-    def handle(self, msg):
-        with self.control.condition:
-            if self.closed:
-                return False
-            request = None
-            try:
+    def handle(self, msg, *, lease=None):
+        def active():
+            return not self.closed and (lease is None or lease())
+
+        request = None
+        try:
+            with self.control.condition:
+                if not active():
+                    return False
                 if msg.get("op") == "close":
                     self.close()
                     return False
@@ -213,8 +230,16 @@ class Session:
                     raise RunError("请求编号重复。")
                 request = key
                 self.recent.append(key)
-                self._handle(key, msg)
-            except (RunError, TypeError, ValueError, OSError, RecursionError) as exc:
+                if msg.get("op") != "readJob":
+                    self._handle(key, msg)
+                    return True
+            # Each connection is serial. The checksum pass may block this
+            # reader, but must not hold up another app's inference.
+            return kit_jobs.read_job(self,key,msg,active)
+        except (RunError, TypeError, ValueError, OSError, RecursionError) as exc:
+            with self.control.condition:
+                if not active():
+                    return False
                 self.send(dict(event="failed", id=request, code=getattr(exc, "code", "invalidRequest"), message=(
                     str(exc) if isinstance(exc, RunError) else "无法完成请求，请检查参数。")))
             return True
@@ -279,11 +304,35 @@ class Session:
         if op in kit_jobs.OPS:
             kit_jobs.handle(self, key, op, msg)
             return
+        if op=="taskPlan":
+            from .task_plan import task_plan
+            scope=set(self.scopes)
+            if self.hub and "manage" in scope and "neuralVoice" in self.hub.components:
+                scope.add("neuralVoice")
+            storage=self.hub.data if self.hub and "jobs" in scope else None
+            plan=task_plan(c,msg.get("args"),scope,storage=storage,session=self,shelf=self.shelf)
+            self.send(dict(event="done",id=key,plan=plan))
+            return
         if op in ("beginAudio", "appendAudio", "discardAudio"):
             self._audio(key, op, msg)
             return
         if op == "voices" and "tts" in self.scopes:
             self.send(dict(event="done", id=key, voices=voices(self)))
+            return
+        if op in ("saveVoice", "removeVoice"):
+            if ("manage" not in self.scopes or "tts" not in self.scopes or not self.hub
+                    or not self.hub.data or msg.get("approved") is not True):
+                raise RequestError("forbidden", "管理音色需要启动应用明确授权。")
+            if op == "saveVoice":
+                params = msg.get("args")
+                if type(params) is not dict or params.get("model", SYSTEM) != SYSTEM and (
+                        "neuralVoice" not in self.hub.components or params["model"] not in c.installed):
+                    raise RequestError("unavailable", "请先安装所需语音模型。")
+                saved = c.voices.update(dict(action="create", name=msg.get("name"), params=params, shared=False))
+                self.send(dict(event="done", id=key, result=saved["selected"]))
+            else:
+                c.voices.update(dict(action="remove", preset=msg.get("preset")))
+                self.send(dict(event="done", id=key, result="deleted"))
             return
         if op in OPERATIONS:
             if not self.library:
@@ -349,10 +398,10 @@ class Session:
         cache = None
         if op == "chat":
             mode = raw.get("cache", "memory")
-            if mode == "ssd":
+            if mode in ("ssd", "adaptive-ssd"):
                 if "manage" not in self.scopes or not getattr(c, "prefix_disk", None):
                     raise RequestError("forbidden", "仅启动应用可以选择本地 SSD 缓存。")
-                cache = ("owner:"+self.label, mode)
+                cache = (("adaptive:" if mode == "adaptive-ssd" else "owner:")+self.label, mode)
             elif mode == "memory":
                 cache = (self.memory_scope, mode)
             elif mode != "off":
@@ -370,15 +419,16 @@ class Session:
                 raise RequestError("forbidden", "只有启动应用可以启用自动预热。")
             phrases = {"zh":"好。","en":"Hi.","ja":"はい。","ko":"네."}
             language = raw.get("language", "zh")
-            if language not in phrases or raw.get("voice", "auto") not in VOICES:
-                raise RequestError("invalidRequest", "请选择系统预热音色和支持的语言。")
-            args = dict(model=SYSTEM, text=phrases[language], voice=raw.get("voice", "auto"))
+            if language not in phrases:
+                raise RequestError("invalidRequest", "请选择支持的语言。")
+            args = dict(model=raw.get("model", SYSTEM), text=phrases[language],
+                        voice=raw.get("voice", "auto"), lightweight=raw.get("lightweight",False))
+            if args["model"] == SYSTEM and args["voice"] not in VOICES:
+                raise RequestError("invalidRequest", "请选择标准系统音色。")
+            if args["model"] != SYSTEM and args["model"] not in c.installed:
+                raise RequestError("unavailable", "请先安装要预热的语音模型。")
         if kind == "tts":
-            if self.hub and "neuralVoice" not in self.hub.components and args.get("model", SYSTEM) != SYSTEM:
-                raise RequestError("unsupported", "当前运行组件仅含系统语音。")
-            if "manage" not in self.scopes and (args.get("model", SYSTEM) != SYSTEM or
-                                                args.get("voice", "auto") not in VOICES):
-                raise RequestError("forbidden", "该连接只能使用标准系统声音。")
+            args = speech_params(self, args)
             args.update(stream=True, direct=True, retrySlowVoice=raw.get("retrySlowVoice") is True)
         if preparing and kind == "chat":
             args.update(messages=[dict(role="user", content="…")], maxTokens=1)
@@ -400,7 +450,7 @@ class Session:
                     return self._measure(key, validate("chat", args), plan)
             self.send(dict(event="done", id=key, plan=plan))
             return
-        if len(self.jobs) >= 12:
+        if len(self.jobs) >= self.MAX_LIVE:
             raise RequestError("busy", "当前连接的任务过多，请稍后再试。")
         if upload:
             args["path"] = upload.commit()
@@ -417,6 +467,11 @@ class Session:
                 if upload and self.upload is upload:
                     self._discard_audio()
             data = {k: v for k, v in event.items() if k in OUTPUT}
+            if (kind == "tts" and "voice" in data and "manage" not in self.scopes
+                    and str(raw.get("voice", "")).startswith("preset_")):
+                # Workers may report the resolved system identifier or speaker.
+                # Guests receive only the opaque handle they presented.
+                data["voice"] = raw["voice"]
             if op == "quantize" and event["event"] == "done":
                 data.update(models=self.inventory(), bits=args["bits"], model=args["model"])
             if op in ("prepareChat","prepareSpeech") and event["event"] == "done":

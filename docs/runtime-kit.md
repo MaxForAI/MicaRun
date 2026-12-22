@@ -1,10 +1,16 @@
-# MicaRunKit 0.17.0 · Apple Silicon 本地开发包
+# MicaRunKit 0.18.0 · Apple Silicon 本地开发包
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
+
+[English](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MaxForAI/MicaRun/blob/v0.18.0/README.ko.md)
+
+开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
 
 ## 先跑通一轮
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
+
+可从 [GitHub Releases](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0) 下载对应的开发包及同名校验文件。正式 ZIP 内的原生组件使用 Developer ID 签名，发布包提交 Apple 公证。独立命令行程序的公证票据由 macOS 在线查询，首次打开时请保持联网。用源码自行运行 `make developer-kits` 生成的包使用本机临时签名。使用 ZIP 时先在压缩包所在目录执行 `shasum -a 256 -c 文件名.zip.sha256`，再解压并进入开发包根目录。首次运行前执行 `shasum -a 256 -c MANIFEST.sha256` 可校验随包文件。请从可信来源获取校验值。随包的 `docs/api.md` 提供 HTTP 接口示例，实际可用能力以当前包的 `GET /v1/openapi.json` 为准。
 
 ```sh
 ./micactl version
@@ -20,9 +26,9 @@
 | --- | --- | --- |
 | MicaRunKit-Text | 本地文本、调度、共享、模型管理、持久文本作业 | 更多对话模型 |
 | MicaRunKit-Speech | 文字包全套能力、macOS 系统语音、Whisper 转写 | 转写权重 |
-| MicaRunKit | 语音包全套能力和神经语音引擎 | 转写及 Fish、VoxCPM2 等语音权重 |
+| MicaRunKit | 语音包全部能力、神经语音、Apple Vision 视频分析、可选字幕、视频生成 | Whisper、Kokoro、Fish、VoxCPM2、FastMetal 等权重 |
 
-三个包只预装一个小型对话模型。每个包都能在授权后创建兼容的本地量化副本，并可显式开启对应组件的本机 HTTP 接口。视频、桌面工作区和 HTTP 持久作业随桌面产品提供。不同模型有各自的许可和硬件需求。目录可见、已经安装和当前能运行是三个独立状态。
+三个包只预装一个小型对话模型。每个包都支持本地量化、显式开启本机 HTTP 服务和持久作业。不同模型有各自的许可和硬件需求。下载前先检查组件、模型状态和内存预算。桌面控制台可选。
 
 ## 接入自己的应用
 
@@ -32,7 +38,7 @@
 swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "给我一个问候"
 ```
 
-在 SwiftPM 应用中添加 `.package(name: "MicaRunKit", path: "../MicaRunKit/SDK")`，应用 target 依赖 `.product(name: "MicaRunKit", package: "MicaRunKit")`。按实际相对位置调整路径。将 `engine`、`ThirdParty` 和 `version.txt` 放进应用的 `Contents/Resources`，保留文件权限和目录层级。`micactl`、示例与 SDK 源码只在开发时需要。分发前由宿主签名嵌套可执行文件，完成应用公证和升级测试。本地包没有公开下载源或自动更新。
+在 SwiftPM 应用中添加 `.package(name: "MicaRunKit", path: "../MicaRunKit/SDK")`，应用 target 依赖 `.product(name: "MicaRunKit", package: "MicaRunKit")`。按实际相对位置调整路径。将 `engine`、`ThirdParty`、`version.txt` 和 `build.txt` 放进应用的 `Contents/Resources`，保留文件权限和目录层级。`micactl`、示例与 SDK 源码只在开发时需要。分发前由宿主签名嵌套可执行文件，完成应用公证和升级测试。开发包不自动更新，升级时请使用同一版本的 SDK 和引擎。
 
 ```swift
 import Foundation
@@ -66,11 +72,29 @@ func ask() async throws {
 
 ## 预估、内存和 SSD 缓存
 
+`estimateTask(.chat)`、`./micactl plan video --persistent` 和 `POST /v1/runtime/estimate` 都只读取当前状态。可选任务为 `chat`、`asr`、`tts`、`video`、`generate`。先看 `supported` 和 `modelReady`，再看 `action`。可能立即运行、回收闲置资源、排队或拒绝，对应 `run`、`evict`、`wait`、`reject`。估算不锁定资源。`bits` 为 0 时没有可报告的精度。视频生成的 `peakStageBytes` 是最重阶段的调度预留。`diskRequiredBytes` 仅含持久作业输入量和 256 MiB 保留空间，不保证足以保存最终结果。
+
+传入 `inputBytes` 后，`inputLimitBytes` 给出对应接口的字节上限。开发包持久视频最大 25 MiB，持久转写使用单声道 16 kHz、16 位 PCM，最长 5 分钟。输入过大时返回 `inputTooLarge`。HTTP 按整个请求体计算，包括媒体表单。调用 `openJobs()` 后再预估持久作业，`jobLimitChecked` 为真表示已检查作业数量。`jobLimit` 提示先删除不再需要的旧作业，`queueFull` 或 `clientBusy` 提示稍后提交。
+
+默认队列最多等待 20 个新请求。全部为后台任务时，第 20 个位置留给实时请求。正在运行的任务不计入等待队列，已接收的任务在让行或切换阶段后可以重新排队。提交或继续作业遇到 `busy` 时请稍后重试，未入队的作业不会新增记录，原有断点保持不变。
+
+语音预估可以传 `voice`，例如 `try await host.estimateTask(.tts, model: option.model, voice: option.id)`。按实际合成时的授权检查预设。`voiceUnavailable` 表示音色尚未就绪或当前连接没有权限。
+
 `estimate(messages, options: options)` 用本地分词器和实际聊天模板计算输入长度，不加载权重。查看 `contextChecked`、`promptTokens` 和 `maxOutputTokens`，超限会返回 `reject`。首次检查新内容需要启动分词进程，建议在长文本提交前按需调用。短问答可以直接发送，或传 `exact: false` 只做快速资源预估。`bytes` 是调度预算，`kvBytes` 是按 16 位稠密注意力估算的 KV 大小，遇到混合结构时可能为空。滑动窗口可能使实际占用更低。
 
 `ChatOptions(cache: .memory)` 为默认值。同一连接可复用一个完整匹配的输入前缀，最多 96 MiB，最长 120 秒，卸载时清除。关闭用 `.off`。仅在用户同意后由启动应用传入 `.ssd`，可在原资料目录和同一应用名下跨进程复用。普通受邀应用不能读写 SSD 缓存。桌面端可在设置中独立启用，默认关闭。SSD 缓存文件可能包含敏感信息，没有单独加密。24 小时后失效，下次启动、访问或空闲巡检时清理。总量上限 512 MiB，最多 24 条。用 `cacheUsage()` 查询，等待对话完成后用 `clearCache()` 清空。关闭新写入不会删除旧条目。
 
 仅在预算允许、内存压力正常、原始权重精度且 KV 类型受支持时，按完整的 256 token 分块复用前缀。模型、权重、模板、应用作用域、精度或实际 token 不一致时重新计算。中断恢复有独立的检查点。`cacheSource` 显示 `memory`、`ssd` 或 `none`，`prefixTokens` 表示此次跨轮复用量。`savedPrefixTokens`、`diskSaved`、`diskReadMs` 和 `diskWriteMs` 描述本次缓存行为。SSD 命中仍要加载模型，短文本或小模型可能没有收益。
+
+显式选择 `.adaptiveSSD` 或 `--cache adaptive-ssd` 时，第一次只在内存保存。再次命中至少 512 个 token 的相同前缀，且按首次处理输入的时间估算可省下至少 120 毫秒时，才尝试写盘。该阈值用于减少无效写入，实际重载耗时还取决于设备和系统负载。`diskDecision` 记录原因。这种模式与 `.ssd` 分开匹配，二者都要取得用户同意。
+
+单独执行一次 `ask` 就会结束当前宿主。需要复用内存中的前缀时，用 `ask --jsonl` 在同一进程连续提交独立问题。每行一个 JSON 对象，`text` 必填，可选 `temperature` 与 `maxTokens`。命令行每完成一条就返回一行 JSON，不会自动拼接前面的问答。输入结束后关闭宿主。下面的示例使用默认内存缓存。
+
+```sh
+printf '%s\n' '{"text":"你好","maxTokens":24}' '{"text":"Good morning","maxTokens":24}' | ./micactl ask --jsonl
+```
+
+需要测试自适应写盘时，在得到用户同意后加 `--cache adaptive-ssd`，使用有相同长前缀的多条输入。查看 `cacheSource`、`prefixTokens`、`diskDecision` 和 `diskSaved`。`firstUse` 表示首次处理，`cheapPrefill` 表示估算节省时间未达阈值，`stored` 表示已写盘。短问候通常不会写盘。`--connect` 连接无 SSD 缓存权限。
 
 ## 在 SDK 中管理本地精度
 
@@ -143,7 +167,7 @@ func share(engine: URL, data: URL) async throws {
 - 默认 `.privateProcess` 跟随启动应用退出。`.whileConnected` 下，已连接且有计算授权的应用可以在启动应用关闭或崩溃后继续当前任务、提交新任务。旧邀请全部失效，原授权有效期不延长。观察者、未使用邀请和未完成握手都不能让服务常驻。最后一个计算连接退出或到期且启动方已离开时，服务结束并释放资料目录。
 - v0.17 支持重新接入。原服务仍有计算连接时，启动方用同一个私有目录（0700）、应用名、组件版本、配置和预算重开，检查 `ready().rejoined`。访问这个目录就有机会接回推理和观察权限，切勿使用共享目录。需要恢复管理权限时，首次启动前生成 `OwnerKey()` 并存入应用自己的钥匙串，每次都传给 `ownerKey`。开启密钥后，缺少密钥或密钥不匹配都无法重连。恢复凭据经匿名管道传入，资料库仅在等待重连期间保存一次性握手信息。它不提供针对同账号恶意进程的隔离。
 - 默认只用私有管道。发出邀请时才创建本机 Unix 套接字。每张票只能连接一次，期限 1–3600 秒，同时最多 8 张有效授权。使用受信的应用间通道传递，避免复制到剪贴板、写入日志、命令行参数或公共目录。这里没有自动发现、登录启动、公开端口或客户端代码签名校验。多个独立启动的私有实例各有自己的预算，不会自动合并。
-- `.chat` 允许提交文本和预热，`.asr` 允许传入音频采样，`.tts` 允许用标准系统声音合成。`.observe` 允许查看模型、内存、客户端名称与任务计数。`.jobs` 还需要至少一种计算权限。管理操作只在启动连接开放。受邀连接不能用宿主文件路径或私有音色，也看不到其他连接的提示词、结果或任务编号。
+- `.chat` 可提交文本和预热，`.asr` 可传入音频，`.tts` 可使用标准系统声音和单独获授权的音色。`.observe` 可查看模型、内存、客户端名称与任务计数。`.jobs` 还需至少一种计算权限。管理操作仅向启动方开放。受邀方无法读取宿主的文件或其他连接的内容。`leaseExpiresAt` 是本次授权到期的 Unix 时间戳，单位为秒。
 - 控制台观察可以单独调用 `StatusShare.open(runtime)` 并保留返回对象，在「运行状态」中打开已授权应用。票据默认 10 分钟，调用 `end()` 撤销。每次重新连接需新邀请。
 
 ## 让命令行、Swift 和 HTTP 使用同一个调度器
@@ -177,9 +201,40 @@ func shareLocalAPI(_ runtime: MicaRuntime) async throws {
 }
 ```
 
-通过受信通道传递凭据。HTTP 继续使用 Bearer 验证和 `/v1/chat/completions`。通过 `GET /v1/runtime` 读取汇总状态和预算，通过 `GET /v1/openapi.json` 查看此组件实际提供的路径。`POST /v1/runtime/invitations` 仅签发短期、单次、本机推理邀请，权限仅限组件支持的 chat、asr 或 tts，最长 300 秒。通过此入口连接的应用无法取得管理权、其他应用名称、作业或私有文件。启动方可以调用 `rotateLocalKey()`，换钥、关闭接口和启动方退出会撤销由该接口发出的邀请及连接。普通 SDK 直连邀请保持原生命周期。仅启动方可以释放闲置模型。SDK 的 HTTP 接口只提供对应组件的实时推理，桌面端另外提供视频和持久 HTTP 作业。
+通过受信通道传递凭据。HTTP 继续使用 Bearer 验证和 `/v1/chat/completions`。通过 `GET /v1/runtime` 读取汇总状态和预算，通过 `GET /v1/openapi.json` 查看此组件实际提供的路径。`POST /v1/runtime/invitations` 仅签发短期、单次、本机推理邀请，权限仅限组件支持的 chat、asr 或 tts，最长 300 秒。通过此入口连接的应用无法取得管理权、其他应用名称、作业或私有文件。启动方可以调用 `rotateLocalKey()`，换钥、关闭接口和启动方退出会撤销由该接口发出的邀请及连接。普通 SDK 直连邀请保持原生命周期。仅启动方可以释放闲置模型。
+
+## 在命令行管理可恢复作业
+
+使用 `serve` 的连接文件。每个应用另建一把作业密钥，只需创建一次。它和连接文件都必须是当前用户独占的普通文件。不要把两把密钥写进日志或提交到仓库。
+
+```sh
+./micactl job-key "$HOME/.micarun-jobs"
+host="$HOME/.micarun-local.json"
+key="$HOME/.micarun-jobs"
+./micactl --connect "$host" plan chat --persistent
+./micactl --connect "$host" --job-key "$key" job submit chat '写一份简短周报' --approve
+./micactl --connect "$host" --job-key "$key" job list
+```
+
+复制返回的 `id` 到变量 `job` 后执行单个操作。已完成的作业可以直接取回结果。删除后无法恢复。
+
+```sh
+./micactl --connect "$host" --job-key "$key" job get "$job"
+./micactl --connect "$host" --job-key "$key" job pause "$job"
+# 等状态为 paused，重开服务后仍用原作业密钥
+./micactl --connect "$host" --job-key "$key" job resume "$job" --approve
+# 等状态为 completed
+./micactl --connect "$host" --job-key "$key" job result "$job" --output "$HOME/result.json"
+./micactl --connect "$host" --job-key "$key" job delete "$job" --approve
+```
+
+`job cancel "$job"` 取消并清理中间进度。把提交部分换成 `job submit tts '早上好' --approve`、`job submit asr clip.wav --approve`、`job submit video clip.mov --step 1 --audio --approve` 或 `job submit generate 'Sunrise over a bay' --profile quick --seed 42 --approve`。二进制结果用 `--output` 指定新文件。媒体上传连同表单合计不超过 25 MiB。需先安装转写、字幕和生成所需模型，画面分析默认不带字幕。服务会先校验结果文件，命令行按块写入并核对接收长度，只在接收完整后创建目标文件。同名文件会保留。
+
+直接调用 HTTP 时，作业路径都要同时携带当前服务的 Bearer 密钥和客户端自己的 `X-MicaRun-Job-Key`。后者为 32 个随机字节编码的 64 位小写十六进制字符串。密钥丢失后不能通过接口找回作业。原生 SDK 的作业区与 HTTP 作业区分别保存。每个 HTTP 服务的所有应用合计最多 32 条作业。它们共享同一个本机用户的存储，不防范能直接读取资料目录的进程。
 
 ## 让行、取消与跨重启作业
+
+取消或断线会停止向调用方输出。常驻开启、内存压力正常、工作进程在安全位置确认停止时，下一位调用方可以复用权重。加载中、内存紧张、等待确认超时或用户明确释放时会退出进程。
 
 `ChatOptions(background: true)` 让长文在前台请求到达时让行。相同模型、位宽和精度层级下，预算允许时保留一份短期 KV 缓存，上限 192 MiB、30 秒。只有原调用及完全匹配的 token 前缀能取回缓存，`reusedTokens` 包含已复用的输入部分。缓存不落盘。丢失缓存后，同模型、同精度的贪心解码按原顺序重建已提交部分，重建时间随长度增长。随机采样、换精度或换运行环境可能改变后续文字。
 
@@ -197,8 +252,53 @@ func saveWork(_ host: MicaRuntime, approved: Bool) async throws -> String {
 
 1. 启动方用同一资料目录和固定 `client` 调用 `openJobs()`。受邀应用先取得 `.jobs` 和相应计算权限，自己生成 `JobKey()`，把编码后的值存入自己的钥匙串，每次连接用 `openJobs(key:)` 打开。重连需原客户端名、原密钥和新邀请。密钥只用于区分作业区，作业在宿主资料库本地保存，并未对宿主加密。请仅连接可信宿主。
 2. 也可以用 `enqueueSpeech` 或 `enqueueTranscription(pcm16k:)`。`jobs()` 列出可见作业，`job(id)` 获取进度。文本按 token、语音按分段、转写按音频进度恢复。`job(id, action: .pause)` 发出暂停请求，等状态变为 `paused` 再恢复。退出后重新打开不会隐式启动推理。检查模型、状态和 `error`，用 `job(id, action: .resume)` 继续。异常退出只能恢复到最后一次落盘的进度。
-3. `completed` 后用 `readJob(id) { chunk in … }` 顺序消费分片。对话和转写结果为 JSON，合成结果为 WAV。`.cancel` 取消，`deleteJob(id)` 删除。每个作业区上限 32 条，留意 `expiresAt`。运行库会清理过期任务，重要结果及时导出。
+3. `completed` 后用 `readJob(id) { chunk in … }` 顺序消费分片。对话和转写结果为 JSON，合成结果为 WAV。`.cancel` 取消，`deleteJob(id)` 删除。每个作业区上限 32 条，`expiresAt` 为最近一次状态写入后的第七天。打开或访问对应作业区时，运行库会清理过期且未运行的任务。单独重启宿主不会遍历未打开的作业区。请及时导出重要结果。
+
+转写作业支持 `enqueueTranscription(pcm16k: pcm, precision: .source, approved: true)`。也可选择 `.auto`、`.saved` 或可用的 `.bits(n)`。`SavedJob.phaseModel` 和 `bits` 显示当前阶段的模型及权重位宽。视频进入字幕阶段，`model` 仍指画面模型，`phaseModel` 变成转写模型。位宽为 0 或缺失时，当前阶段尚未选定或没有单一位宽可报告。已确认取消的任务不会因断线变为可恢复。看到 `waitCode == "cancelling"` 时，等 `status == "cancelled"` 再删除。
 4. `releaseIdle()` 只清理闲置工作进程。`idle: .short` 约 30 秒自动清理。连接仍可提交工作，最后关闭 `close()`。指定 `capMiB` 可以收紧该宿主的调度预算。它用于准入和让行，无法替代操作系统级硬限额，也不代表物理内存更小的真机。
+
+## 画面、字幕与视频生成
+
+完整包在宿主进程上开放以下 Swift 调用。视频采样间隔有 1、2、5、10、30 秒五档，最多 120 个采样点。启动应用选择一个不超过 25 MiB 的本机 MOV、MP4 或 M4V，用户同意后才复制到私有作业目录。受邀客户端不能指示宿主读取文件。HTTP 上传独立的文件内容。
+
+```swift
+@MainActor
+func analyzeMovie(_ host: MicaRuntime, file: URL, approved: Bool) async throws -> SavedJob? {
+    let plan = try await host.estimateTask(.video, audio: true, persistent: true,
+        inputBytes: file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+    guard plan.action == "run", approved else { return nil }
+    try await host.openJobs()
+    return try await host.enqueueVideoAnalysis(file, step: 2, audio: true, approved: approved)
+}
+
+@MainActor
+func renderClip(_ host: MicaRuntime, approved: Bool) async throws -> SavedJob? {
+    let plan = try await host.estimateTask(.generate, profile: .quick, persistent: true)
+    guard plan.action == "run", approved else { return nil }
+    try await host.openJobs()
+    return try await host.enqueueVideoGeneration("Sunrise over a bay", profile: .quick,
+                                                  seed: 42, approved: approved)
+}
+```
+
+画面分析结果为带时间戳的 JSON，包含文字、标签和可选字幕。开启字幕后，`phase` 从 `video` 变为 `asr`，进度单位从帧变为毫秒。生成作业按阶段保存进度，结果是 MP4。重启后先读取原作业状态，再显式继续。
+
+## 单独授权音色
+
+宿主保存音色参数并选择可以使用它的应用。受邀方只能使用名称、模型和 ID，不会收到声音描述、语速或系统内部标识。API 共享与应用邀请独立。这里保存合成参数，不采集任何录音。
+
+```swift
+@MainActor
+func shareVoice(_ host: MicaRuntime, approved: Bool) async throws -> Invitation? {
+    guard approved else { return nil }
+    let id = try await host.saveVoice("播报", options: .init(voice: "Tingting", rate: 175),
+                                      approved: approved)
+    return try await host.invite(name: "Reader", scopes: [.tts, .jobs], seconds: 300,
+                                 voiceIDs: [id])
+}
+```
+
+受邀方从 `voices()` 选择音色，用 `SpeechOptions(model: choice.model, voice: choice.id)` 调用。使用预设时不能覆盖其他参数。用 `revoke("Reader")` 撤销连接，再次邀请时重新指定音色。执行或恢复任务时会复核授权。用 `removeVoice(id, approved: true)` 删除预设。
 
 ## 语音与轮次
 
@@ -228,6 +328,8 @@ func answerTogether(_ runtime: MicaRuntime) async throws {
 ## 提前准备
 
 v0.17 的启动方可以在用户聚焦输入框时调用 `prepareChat()`，或在进入语音界面时调用 `prepareSpeech(language: .zh)`。也可以在创建会话时使用 `Conversation(runtime, prewarm: ChatOptions(), prewarmSystemVoice: .zh)`，默认两项都关闭。文本仅加载模型，系统语音合成一条固定短句后丢弃样本，不使用用户输入、麦克风或扬声器。准备和首次生成耗时分开记录。
+
+完整包的 `prepareSpeech(model: "kokoro-82m")` 可以只加载已安装的神经语音权重，不产生音频。预热会提前占用内存，建议在用户即将使用语音时调用。实际合成和首包仍需时间。关闭常驻或存在内存压力时会跳过。
 
 返回 `prepared` 或 `resident` 表示已就绪。忙碌、内存紧张、预算不足、已有其他常驻模型、刚预热过或已关闭常驻时会跳过，分别返回 `busy`、`pressure`、`budget`、`keepResident`、`cooldown` 或 `disabled`。无需重试，可直接提交正常请求。预热让行后不会自行排队重启。开发者可以用 `make kit-load-test` 在语音包上跑中英文三轮混合负载测试。
 

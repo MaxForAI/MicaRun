@@ -1,41 +1,46 @@
 <p align="center">
-  <img src="app/web/mark.svg" alt="" width="64" height="64">
+  <img src="app/web/mark.svg" width="64" height="64" alt="">
 </p>
 
 <h1 align="center">MicaRun</h1>
 
 <p align="center">
   <strong>面向 Apple 芯片 Mac 的开源本地 AI 运行时。</strong><br>
-  把推理引擎嵌入自己的应用，或用桌面控制台运行文字、语音和视频任务。
+  把文字、语音和视频处理嵌入 Mac 应用，通过 Swift、命令行或本地 HTTP API 调用。
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
+  <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>下载 Mac 版</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/runtime-kit.md">Swift SDK</a> ·
+  <a href="#开发包">开发包</a> ·
   <a href="#本地-api">本地 API</a> ·
   <a href="#新旧版实测">基准测试</a> ·
-  <a href="#项目对比">项目对比</a> ·
-  <a href="README.md">English</a>
+  <a href="#项目对比">项目对比</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
-写作应用还在生成长文，语音助手又收到一个提问。**两个应用可以共用一份模型。** MicaRun 能让长文先暂停，回答完眼前的问题再接着写。空闲时自动卸载模型。
+**两个应用可以共用一份模型。** 写作应用正在生成长文，语音助手又收到一个提问。MicaRun 能让长文先暂停，回答完问题再接着写。空闲时自动卸载模型。
 
-Swift 应用可以自带 **MicaRunKit**，首次启动就能离线对话。运行时默认私有，授权后，多个应用可共用已加载的模型、任务队列和内存预算。桌面控制台还提供会议、文档和视频工具。两种方式都能按需开启本机 HTTP 接口。
+**MicaRunKit** 可以独立运行，无需打开桌面控制台。运行时默认私有，受邀应用可共用已加载的模型、任务队列和内存预算。桌面版还提供模型库、文档检索和会议工具。
+
+**[v0.18.0 新增](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · 三种开发包可直接下载。提交前可先检查模型和内存，保存的文字、语音与视频作业可在应用重启后继续。[开发接入](docs/runtime-kit.md)
 
 ## 快速开始
 
-[安装桌面版](#安装桌面版) · [通过 HTTP 调用](#本地-api) · [从源码运行命令行和 Swift 范例](#构建与验证)
+[安装桌面版](#安装桌面版) · [无需界面直接运行](#开发包) · [通过 HTTP 调用](#本地-api) · [从源码运行命令行和 Swift 范例](#构建与验证)
 
 ### 安装桌面版
 
-1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
+1. [下载已签名并通过 Apple 公证的 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
 2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
 3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
 
@@ -60,9 +65,53 @@ Swift 应用可以自带 **MicaRunKit**，首次启动就能离线对话。运�
 
 截图使用合成的周会录音、Whisper Base 和 Qwen3 0.6B。后两款模型需另装。要点和待办从原文提取，模型回答附相关片段，日期、金额和负责人可以回到原文核对。
 
+## 开发包
+
+三个 ZIP 均含引擎、Swift SDK、`micactl`、Gemma 和[可运行的 Swift 示例](Examples/QuickStart/Sources/QuickStart/Example.swift)。选一个即可。
+
+| 下载 | 包含能力 | 按需安装 |
+| --- | --- | --- |
+| [文字包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | 流式对话、模型管理、本地量化、共享调度和可恢复作业 | 其他 MLX 文本模型 |
+| [语音包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | 文字包全部功能、macOS 系统语音和 Whisper 转写 | Whisper 权重 |
+| [完整包](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | 语音包全部功能、神经语音、Apple Vision 视频分析、字幕和视频生成 | Fish、VoxCPM2、Whisper、FastMetal 或 FastWan 等权重 |
+
+解压后在终端进入 `micactl` 所在目录。首次运行时 macOS 可能需要联网核实公证信息。
+
+```sh
+shasum -a 256 --quiet -c MANIFEST.sha256
+./micactl status
+./micactl plan chat --persistent
+./micactl ask "请用中文打个招呼。"
+```
+
+新资料库的 `status` 会显示 `0 workers`。`plan` 在不加载权重的情况下检查模型与预算。`ask` 首次调用才加载模型。需要多次复用时，可用 [`serve` 和 `--connect`](docs/runtime-kit.md#让命令行swift-和-http-使用同一个调度器)，或把多条独立问题逐行交给 `./micactl ask --jsonl`。
+
+运行 Swift 示例需要 Swift 5.9 或更高版本。以下命令把编译缓存放在开发包以外。
+
+```sh
+swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
+  -c release QuickStart "$PWD/engine" "你好"
+```
+
+完整包可用 `./micactl plan video --persistent` 预估可保存的视频分析作业，加 `--audio` 检查字幕模型。预估只反映当前状态，提交时会重新检查。
+
+![Swift、命令行与本地 HTTP 客户端共用同一宿主，按内存预算调度文字、语音和视频任务](docs/images/runtime-host.zh-CN.svg)
+
 ## 新旧版实测
 
-[分语言实测与复现命令（英文）](docs/benchmarks.md) · [五款模型怎么选](#五款模型怎么选) · [原始测量记录](docs/measurements/runtime-17.json)
+### v0.18 中断生成后，下一条请求要等多久
+
+第一个客户端主动停止生成或断开 HTTP 连接，另一个客户端立即用同一模型发起短问。两种中断路径合计 24 次，v0.17.0 全部重载，v0.18.0 初版和构建 1802 的复测都没有重载。
+
+| 构建 1802 · 中文 | HTTP 断线后 | 桌面端停止后 |
+| --- | ---: | ---: |
+| Gemma 3 270M IT | 48.17 ms | 31.96 ms |
+| Qwen3 4B Instruct | 194.85 ms | 152.28 ms |
+
+在一台 Apple M3 Pro、36 GiB 统一内存的 Mac 上，每种条件测三次，取第二个客户端收到首段文字的等待时间中位数。[中英文对照](docs/benchmarks.md#interruption-and-recovery) · [1802 验收记录](docs/v0.18.0-1802.md) · [逐轮数据](docs/measurements/runtime-18-1802.json)
+
+
+[分语言实测与复现命令（英文）](docs/benchmarks.md) · [五款模型怎么选](#五款模型怎么选) · [v0.17 原始测量记录](docs/measurements/runtime-17.json)
 
 ### v0.17 一次超长输入不再让其他客户端重载模型
 
@@ -155,7 +204,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 ```
 
 - 支持部分 OpenAI 风格接口，包括 Chat Completions、无状态 Responses、文本向量、JSON Schema 子集和流式函数参数。工具由调用方执行。模型缺失时不会擅自下载。
-- 普通 HTTP 请求随会话结束。需要重开后取回结果，请显式提交到 `/v1/jobs` 并保存作业 ID。最多保留 32 个作业，完成结果保留 7 天。重启后用新密钥可管理旧作业。关闭 API 时仍可在[桌面作业列表](docs/images/api-jobs-14.png)继续或清除作业。
+- 普通 HTTP 请求随会话结束。需要重开后取回结果，请显式提交到 `/v1/jobs` 并保存作业 ID。最多保留 32 个作业，完成结果保留 7 天。桌面版默认作业区重开后用新的服务密钥访问。开发包还需提供原来的 `X-MicaRun-Job-Key`。关闭 API 时仍可在[桌面作业列表](docs/images/api-jobs-14.png)继续或清除作业。
 
 [接口与完整示例](docs/api.md) · [调用「我的音色」](docs/api.md#调用我的音色) · [可恢复作业](docs/api.md#需要跨重启保留时) · [SDK 与中断测试](docs/v0.14.0.md#本地-api)
 
@@ -165,7 +214,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 | 项目 | 典型用法 | 调度与内存管理 |
 | --- | --- | --- |
-| **[MicaRun](docs/runtime-kit.md)** | Swift 应用自带离线引擎，也可通过本机 API 调用 | 按邀请共享模型和预算，前台优先，空闲卸载 |
+| **[MicaRun](docs/runtime-kit.md)** | Swift 应用自带文字、语音和视频引擎，也可通过本机 API 调用 | 按邀请共享模型和预算，前台优先，空闲卸载 |
 | [Ollama](https://docs.ollama.com/cli) | 在终端运行模型，或用脚本调用[对话 API](https://docs.ollama.com/api/chat) | [并行请求，按请求设置 `keep_alive`](https://docs.ollama.com/faq) |
 | [LM Studio](https://lmstudio.ai/docs/app) | 用图形界面试用 GGUF、MLX，或通过无界面的 `llmster` 提供 [SDK 和 HTTP 服务](https://lmstudio.ai/docs/developer) | [按需加载、空闲超时与自动卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
 | [oMLX](https://github.com/jundot/omlx) | 在 Mac 上用菜单栏应用为多个工具处理重复的长提示 | [连续批处理](https://github.com/jundot/omlx#continuous-batching)，内存与 SSD 分层 KV 缓存 |
@@ -175,7 +224,7 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 ## 数据与隐私
 
-- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，v0.17 预览版使用同级的独立目录 `MicaRun Preview 0.17/`。
+- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，预览版使用独立资料库。
 - 「设置 → SSD 对话缓存」默认关闭。开启后可在模型卸载后复用相同的对话前缀。缓存可能包含敏感信息，未单独加密，总量上限 512 MiB，24 小时后失效。关闭新写入后，已有条目可在「本机缓存」里点「清空缓存」删除。
 - 会议、文档和归档的对话默认只在本次使用，也可保留 7 天、30 天或直到手动删除。录音副本单独选择。请在退出前另存临时音视频。
 - 桌面未完成任务默认在本机暂存输入、所需录音和进度。完成、取消或删除后移除进度。可在「设置 → 保留未完成的任务」关闭新任务保存。实时语音不进入跨会话恢复列表。API 作业的输入和结果另行保留，请只把密钥交给可信的本机程序。
@@ -186,10 +235,10 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 需要 Apple 芯片 Mac、Apple 命令行工具、Swift 5.9+、Git、Python 3.11+ 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。请先在当前终端运行 `uv --version` 确认可以找到它。首次构建联网获取锁定的运行库与模型。普通用户只需打开已经构建的应用。
 
-开发者可在不启动控制台的情况下验证推理。构建会导出文字、系统语音与完整语音三种运行包。在新目录运行下面的命令。已有对应源码可直接从 `make deps` 开始。
+开发者可在不启动控制台的情况下验证推理。构建会导出文字、语音和完整多媒体三种开发包。在新目录运行下面的命令。已有对应源码可直接从 `make deps` 开始。
 
 ```sh
-git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+git clone --branch v0.18.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
 cd MicaRun
 make deps
 make developer-kits
@@ -200,7 +249,7 @@ swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickst
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.17.0.md)
+[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.18.0-1802.md)
 
 如需单独构建桌面预览，请回到仓库根目录。
 
@@ -221,11 +270,11 @@ make recovery-ui-test
 make preview-input-test
 ```
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.17 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
+若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.18 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
 
 ## 设计与版本
 
-[v0.17.0 使用说明、实测与复现](docs/v0.17.0.md) · [源码许可](LICENSE) · [更新流程](docs/updates.md) · [参与开发](CONTRIBUTING.md) · [第三方许可](licenses/README.md)
+[v0.18.0 发布说明与复测](docs/v0.18.0-1802.md) · [v0.18 初版对照](docs/v0.18.0.md) · [v0.17.0 使用说明](docs/v0.17.0.md) · [源码许可](LICENSE) · [更新流程](docs/updates.md) · [参与开发](CONTRIBUTING.md) · [第三方许可](licenses/README.md)
 
 <details>
 <summary>设计文档、历史版本和测试记录</summary>

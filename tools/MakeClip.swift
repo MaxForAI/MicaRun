@@ -70,8 +70,10 @@ func card(_ index:Int, pool:CVPixelBufferPool) throws -> CVPixelBuffer {
         try check(writer.startWriting())
         writer.startSession(atSourceTime:.zero)
         let pool = frames.pixelBufferPool!
-        for i in 0..<3 {
-            let pixel = try card(i,pool:pool)
+        let repeats = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2]) ?? 0 : 1
+        try check((1...20).contains(repeats))
+        for i in 0..<(3 * repeats) {
+            let pixel = try card(i % 3,pool:pool)
             for j in 0..<12 {
                 var wait = 0
                 while !input.isReadyForMoreMediaData {

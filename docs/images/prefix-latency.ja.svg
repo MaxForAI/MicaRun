@@ -1,0 +1,64 @@
+<svg xml:lang="ja" xmlns="http://www.w3.org/2000/svg" width="896" height="386" viewBox="0 0 896 386" role="img" aria-labelledby="title desc">
+  <title id="title">Qwen3 4B・最初のテキストが届くまで</title>
+  <desc id="desc">Qwen3 4B のキャッシュ無効時とヒット時の中央値。英語の常駐時は 1,697.7 ms から 938.3 ms、中国語では 1,305.4 ms から 550.1 ms に短縮。</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Hiragino Sans", Arial, sans-serif; fill: #172234; font-size: 17px; font-variant-numeric: tabular-nums }
+    .title { font-size: 23px; font-weight: 650; letter-spacing: -.45px }
+    .label { font-weight: 600 }
+    .sub { fill: #53627a; font-size: 15px }
+    .number { font-size: 15px; font-weight: 600 }
+    .board { fill: #f7f9fc; stroke: #dfe5ee }
+    .card { fill: #ffffff; stroke: #d6dee9 }
+    .accent { fill: #e9f2ff; stroke: #8eb9ec }
+    .blue { fill: #0a64c9 }
+    .gray { fill: #91a1b6 }
+    .arrow { fill: none; stroke: #73869c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+    .rule { stroke: #d6dee9 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f1f5fc } .sub { fill: #b6c3d6 }
+      .board { fill: #121923; stroke: #354153 } .card { fill: #1b2432; stroke: #465469 }
+      .accent { fill: #122d50; stroke: #357ac7 } .blue { fill: #65aaff }
+      .gray { fill: #74859f } .rule { stroke: #364354 } .arrow { stroke: #9fb2c9 }
+    }
+  </style>
+  <rect x=".5" y=".5" width="895" height="385" rx="16" class="board"/>
+  <text x="30" y="40" class="title">Qwen3 4B・最初のテキストが届くまで</text>
+  <text x="30" y="67" class="sub">先頭 512 トークンを共有・3 回の中央値（ms）・短いほど高速</text>
+  <rect x="596" y="31" width="15" height="15" rx="4" class="gray"/>
+  <text x="619" y="44" class="sub">再利用なし</text>
+  <rect x="731" y="31" width="15" height="15" rx="4" class="blue"/>
+  <text x="754" y="44" class="sub">再利用あり</text>
+  <path d="M30 87H866M30 233H866" class="rule"/>
+  <g transform="translate(0,107)">
+    <text x="30" y="17" class="label">英語</text>
+    <text x="30" y="38" class="sub">常駐・RAM</text>
+    <rect x="168" y="0" width="322.6" height="17" rx="4" class="gray"/>
+    <text x="500.6" y="14" class="number">1,697.7</text>
+    <rect x="168" y="24" width="178.3" height="17" rx="4" class="blue"/>
+    <text x="356.3" y="38" class="number blue">938.3</text>
+  </g>
+  <g transform="translate(0,170)">
+    <text x="30" y="17" class="label">中国語</text>
+    <text x="30" y="38" class="sub">常駐・RAM</text>
+    <rect x="168" y="0" width="248.0" height="17" rx="4" class="gray"/>
+    <text x="426.0" y="14" class="number">1,305.4</text>
+    <rect x="168" y="24" width="104.5" height="17" rx="4" class="blue"/>
+    <text x="282.5" y="38" class="number blue">550.1</text>
+  </g>
+  <g transform="translate(0,255)">
+    <text x="30" y="17" class="label">英語</text>
+    <text x="30" y="38" class="sub">再読込・SSD</text>
+    <rect x="168" y="0" width="599.1" height="17" rx="4" class="gray"/>
+    <text x="777.1" y="14" class="number">3,153.4</text>
+    <rect x="168" y="24" width="459.9" height="17" rx="4" class="blue"/>
+    <text x="637.9" y="38" class="number blue">2,420.7</text>
+  </g>
+  <g transform="translate(0,318)">
+    <text x="30" y="17" class="label">中国語</text>
+    <text x="30" y="38" class="sub">再読込・SSD</text>
+    <rect x="168" y="0" width="515.1" height="17" rx="4" class="gray"/>
+    <text x="693.1" y="14" class="number">2,710.8</text>
+    <rect x="168" y="24" width="400.7" height="17" rx="4" class="blue"/>
+    <text x="578.7" y="38" class="number blue">2,108.9</text>
+  </g>
+</svg>

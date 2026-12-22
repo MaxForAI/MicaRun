@@ -16,6 +16,54 @@ PROMPTS = [
 ]
 
 
+def adaptive(engine, path, *, model="auto"):
+    """Exercise policy and real disk reads without assuming a particular prefill speed."""
+    rows = []
+    def sample(c, key, content):
+        args = dict(prompt(content, 16, model=model), cache="adaptive-ssd")
+        start = c.send(key, "chat", args=args)
+        first, _ = c.wait(key, "delta")
+        _, row = c.wait(key)
+        fields = {k:row[k] for k in ("model", "bits", "cold", "promptTokens", "prefixTokens",
+                                     "cacheSource", "diskSaved", "diskDecision", "savedPrefixTokens",
+                                     "diskReadMs", "diskWriteMs", "prefixBytes")}
+        fields.update(firstMs=round((first-start)*1000, 2))
+        return row["text"], fields
+
+    with launch(engine, path) as (c, _, info):
+        assert "adaptiveSSD" in info["features"]
+        packet = c.call("invite", "invite", name="peer", scopes=["chat"], ttl=30)
+        sock, guest = attach(packet["invitation"])
+        try:
+            assert "adaptiveSSD" not in guest.wait(None, "ready")[1]["features"]
+            guest.send("denied", "chat", args=dict(prompt("Hi"), cache="adaptive-ssd"))
+            assert guest.wait("denied", "failed")[1]["code"] == "forbidden"
+        finally:
+            close(sock)
+        for index in range(2):
+            _, short = sample(c, f"short{index}", " hello"*320+" Say hi.")
+            assert short["diskDecision"] == "shortPrefix" and not short["diskSaved"], short
+        assert not c.call("shortState", "cacheStatus")["cache"]["count"]
+        for lang, content, _ in PROMPTS:
+            assert not c.call(lang+"clear", "clearCache")["cache"]["bytes"]
+            initial, first = sample(c, lang+"a", content)
+            assert first["diskDecision"] == "firstUse" and not first["diskSaved"], first
+            assert not c.call(lang+"empty", "cacheStatus")["cache"]["count"]
+            repeated, second = sample(c, lang+"b", content)
+            assert second["cacheSource"] == "memory" and second["diskDecision"] in ("stored","cheapPrefill"), second
+            promote = second["diskDecision"] == "stored"
+            assert c.call(lang+"count", "cacheStatus")["cache"]["count"] == int(promote)
+            assert not c.call(lang+"release", "release")["state"]["workers"]
+            reloaded, third = sample(c, lang+"c", content)
+            assert third["cold"] and third["cacheSource"] == ("ssd" if promote else "none"), third
+            assert initial == repeated == reloaded and initial
+            rows.append(dict(language=lang,first=first,repeated=second,reloaded=third,matched=True))
+            print(lang, model, first["diskDecision"], second["diskDecision"], third["cacheSource"],flush=True)
+        assert not c.call("end", "release")["state"]["workers"]
+        assert not c.call("clean", "clearCache")["cache"]["bytes"]
+    return dict(trials=rows, guestIsolated=True, shortNotWritten=True, cleared=True)
+
+
 def run(engine, path, *, model="auto"):
     def sample(c, name, messages, mode):
         args = dict(prompt("Hi", 16, model=model), messages=messages, cache=mode)
@@ -113,6 +161,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", type=Path, default=ROOT/"dist/MicaRunKit/engine")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--adaptive", action="store_true", help="Check the opt-in cost and reuse policy")
     parser.add_argument("--model-dir", type=Path, help="Existing catalog pack. Make an isolated APFS clone.")
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="MicaRun-Prefix-") as td:
@@ -121,7 +170,8 @@ if __name__ == "__main__":
             (path/"models").mkdir(parents=True)
             (path/".micarunkit").write_text("MicaRunKit-1\n")
             subprocess.run(["cp", "-cR", opts.model_dir, path/"models"], check=True)
-        result = run(opts.engine.resolve(), path, model=opts.model_dir.name if opts.model_dir else "auto")
-    print("PASS", result["medianFirstMs"])
+        check = adaptive if opts.adaptive else run
+        result = check(opts.engine.resolve(), path, model=opts.model_dir.name if opts.model_dir else "auto")
+    print("PASS", result.get("medianFirstMs","adaptive policy"))
     if opts.output:
         opts.output.write_text(json.dumps(result, indent=2)+"\n")

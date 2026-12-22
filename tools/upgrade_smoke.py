@@ -78,24 +78,31 @@ def seed(engine, data):
     return partial, {p:p.read_bytes() for p in (piece, dl.marker, *data.glob("*.json"))}
 
 
-def check(engine, app, home, limits):
-    subprocess.run(["/usr/bin/codesign","--verify","--deep","--strict",str(app)],check=True)
-    version = plistlib.loads((app/"Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+def check(engine, app, home, limits, *, packs=None):
     data = home/"support"
     partial, saved = seed(engine, data)
-    with closing(new_bridge(engine, home, None)) as b:
-        event = next(e for e in b.events if e["event"]=="ready")
-        assert event["event"] == "ready" and event["first"] is False
-        voices = b.wait(lambda e:e["event"] == "voices")
-        assert voices["presets"][0]["name"] == "My Voice" and not voices["presets"][0]["shared"]
-        before = b.state(**OPTIONS)
-        assert not {CHAT,WHISPER}.intersection(before["installed"])
-        for key in ["added", "retained"]:
-            b.send("importLegacy", folder=str(app))
-            row = b.wait(lambda e:e.get("name")=="legacy-app" and "result" in e)
-            assert row["result"] == "installed" and set(row[key]) == {CHAT, WHISPER}, row
-            assert all(row["items"][n]=="managed" for n in row[key])
-            assert row["partial"][partial] == len(b"preserve me")
+    if packs:
+        # A recent installation stores optional weights outside the app.
+        version = "isolated-model-copies"
+        for name in (CHAT, WHISPER):
+            assert (packs/name).is_dir() and not (packs/name).is_symlink()
+            subprocess.run(["/bin/cp","-cR",packs/name,data/"models"/name],check=True)
+    else:
+        subprocess.run(["/usr/bin/codesign","--verify","--deep","--strict",str(app)],check=True)
+        version = plistlib.loads((app/"Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+        with closing(new_bridge(engine, home, None)) as b:
+            event = next(e for e in b.events if e["event"]=="ready")
+            assert event["event"] == "ready" and event["first"] is False
+            voices = b.wait(lambda e:e["event"] == "voices")
+            assert voices["presets"][0]["name"] == "My Voice" and not voices["presets"][0]["shared"]
+            before = b.state(**OPTIONS)
+            assert not {CHAT,WHISPER}.intersection(before["installed"])
+            for key in ["added", "retained"]:
+                b.send("importLegacy", folder=str(app))
+                row = b.wait(lambda e:e.get("name")=="legacy-app" and "result" in e)
+                assert row["result"] == "installed" and set(row[key]) == {CHAT, WHISPER}, row
+                assert all(row["items"][n]=="managed" for n in row[key])
+                assert row["partial"][partial] == len(b"preserve me")
     results = []
     machine = Mac()
     for limit in [None, *(n for n in limits if n*GIB < machine.total)]:
@@ -137,13 +144,15 @@ def check(engine, app, home, limits):
                                 nonempty=True,asr=WHISPER,asrMs=asr_ms,keywords=["library","tomorrow"],
                                 released=True,releaseMs=release_ms))
     return dict(source=version,verified=True,settingsAndPartialUnchanged=True,
-                duplicateImportRetained=True,runs=results)
+                duplicateImportRetained=True if app else None,runs=results)
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--engine",required=True,type=Path)
-    parser.add_argument("--source",action="append",required=True,type=Path)
+    sources=parser.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--source",action="append",type=Path)
+    sources.add_argument("--seed-models",type=Path,help="Use separate copies of local Qwen and Whisper weights")
     parser.add_argument("--limits",action="store_true")
     parser.add_argument("--offline",action="store_true",help="Deny IP egress in the test tree")
     parser.add_argument("--verify-denied",action="store_true",help=argparse.SUPPRESS)
@@ -168,9 +177,10 @@ def main():
         app=plistlib.loads(bundle.read_bytes())
         target=dict(version=app["CFBundleShortVersionString"],build=app["CFBundleVersion"])
     runs=[]
-    for path in a.source:
+    for path in a.source or [None]:
         with tempfile.TemporaryDirectory(prefix="MicaRun-Migration-") as tmp:
-            run = check(a.engine.resolve(),path.resolve(),Path(tmp),[8,16] if a.limits else [])
+            run = check(engine,path.resolve() if path else None,Path(tmp),[8,16] if a.limits else [],
+                        packs=a.seed_models.resolve() if a.seed_models else None)
             runs.append(run)
             print(json.dumps(run,ensure_ascii=False),flush=True)
     if a.out:

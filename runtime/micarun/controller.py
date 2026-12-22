@@ -11,9 +11,9 @@ from .elastic import policy, RESTORE_DELAY
 from .handoff import MAX_BYTES
 from .capabilities import supports_layers
 from .calibration import identity
-from .engines import Advance, IntegrityError, RequestRejected, RunError, Yielded
+from .engines import Advance, IntegrityError, QueueFull, RequestRejected, RunError, Yielded
 from .motion_spec import label, final_precision
-from .routing import SYSTEM, updated_routes
+from .routing import FISH, SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
@@ -22,6 +22,8 @@ from .planner import IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, light
 
 
 class Controller:
+    MAX_QUEUE = 20
+
     def __init__(self, machine, engines, emit, settings=None, *, wait_seconds=60):
         self.machine, self.engines, self.emit = machine, engines, emit
         self.empty_interval = 1.0
@@ -295,10 +297,12 @@ class Controller:
             raise RunError("指定精度需要选择已安装的模型和本地精度副本。")
         job.precision_modes[name] = str(precision)
 
-    def forecast(self, kind, args, *, precision="auto"):
+    def forecast(self, kind, args, *, precision="auto", http=False):
         # Never evict, warm, calibrate, or mutate an existing task during a quote.
         job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
-        return self._quote(job, precision)
+        if http and kind=="chat":
+            job.args["precision"]=precision
+        return self._quote(job, precision, http=http)
 
     def warm_advice(self, args, precision, *, kind="chat"):
         """An intent to type must never allocate under pressure or evict a peer."""
@@ -316,7 +320,10 @@ class Controller:
                 if not worker:
                     return "disabled"
                 if worker.pid:
-                    return "resident" if worker.model == SYSTEM else "keepResident"
+                    same = worker.model == args.get("model", SYSTEM)
+                    if same and worker.model == FISH:
+                        same = worker.lightweight == args.get("lightweight", False)
+                    return "resident" if same else "keepResident"
                 if plan.action != "run" or plan.amount > available - 768*MIB:
                     return "budget"
                 if time.monotonic()-self.last_voice_hint < min(30,self.idle):
@@ -343,12 +350,17 @@ class Controller:
         job = Task("advice", "chat", dict(model="auto"), intent=(language, purpose), sink=lambda _: None)
         return self._quote(job, "auto")
 
-    def _quote(self, job, precision):
+    def _quote(self, job, precision, *, http=False):
         with self.condition:
             self._configure(job)
-            self._client_policy(job, precision)
+            if not http:
+                self._client_policy(job, precision)
             job.deep = self.deep
             _, footprints, available, pressure = self._read()
+            voice = getattr(self.engines, "voice", None)
+            if (job.kind == "tts" and voice and voice.pid and "tts" not in self.busy
+                    and voice.model == job.args["model"] and available is not None):
+                available += min(voice.charge, footprints.get("tts") or 0)
             active = self.busy.get("chat")
             yielding = active if active and active.maintenance else None
             return self._plan(job, available, pressure, footprints, time.monotonic(), releasing=yielding)
@@ -368,6 +380,21 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
+    def queue_full(self, *, background):
+        """Caller holds condition. Reserve the final waiting spot for live work.
+
+        Already admitted work can return after yielding or changing phase. If
+        that refills the queue with only background work, keep one live slot.
+        All requests still need normal memory and lane admission to run.
+        """
+        count = len(self.queue)
+        if count < self.MAX_QUEUE-1:
+            return False
+        only_background = all(item.background for item in self.queue)
+        if background:
+            return count >= self.MAX_QUEUE or only_background
+        return count >= self.MAX_QUEUE and not only_background
+
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
                journal=None, client="", prepare=False, precision="auto", prefix_cache=None, batch=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
@@ -381,10 +408,12 @@ class Controller:
         if kind == "chat" and not prepare and not restore and not journal:
             if sink is None:
                 prefix_cache = ("desktop", "ssd" if self.ssd_cache else "memory")
-            if prefix_cache and prefix_cache[1] in ("memory", "ssd"):
+            if prefix_cache and prefix_cache[1] in ("memory", "ssd", "adaptive-ssd"):
                 job.prefix_config = dict(scope=prefix_cache[0])
-                if prefix_cache[1] == "ssd" and self.prefix_disk:
+                if prefix_cache[1] in ("ssd", "adaptive-ssd") and self.prefix_disk:
                     job.prefix_config["directory"] = str(self.prefix_disk.root)
+                    if prefix_cache[1] == "adaptive-ssd":
+                        job.prefix_config["adaptive"] = True
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
         if kind=="chat" and sink is not None and args.get("embedding") is True:
@@ -430,8 +459,12 @@ class Controller:
                 raise RunError("已暂停，请先恢复接单。")
             if task_id in self.recent or any(t.id == task_id for t in [*self.queue, *self.busy.values()]):
                 raise RunError("任务编号重复。")
-            if len(self.queue) >= 20:
-                raise RunError("队列已满，请稍后再试。")
+            # An admitted movie already owns its subtitle pass. Never lose
+            # the completed frames because other apps filled the waiting list.
+            caption = (kind=="asr" and journal is not None and journal.job is not None
+                       and journal.job.kind=="video")
+            if not caption and self.queue_full(background=job.background):
+                raise QueueFull("队列已满，请稍后再试。")
             if restore is not None:
                 record,state=restore
                 record.populate(job,state)
@@ -468,16 +501,18 @@ class Controller:
             for job in self.busy.values():
                 if job.id == task_id:
                     job.stage = "正在停止"
-                    if (job.kind == "chat" and job.client and self.idle and (not job.background or job.batch)
+                    force = self.suspended or self.paused or self.stopping or not self.idle
+                    if (job.kind == "chat" and not force and (not job.background or job.batch)
                             and (job.cursor or job.prefilling) and not job.preparing
+                            and not job.maintenance and not job.probing and not job.args.get("embedding")
                             and not job.yield_requested.is_set() and not job.cancel.is_set()
-                            and not self.suspended and not self.paused and not self.stopping):
-                        # Stop sending immediately. Allow an active SDK decoder one
-                        # short boundary acknowledgement, retaining weights only.
+                            and not job.next_bits and self._read()[3] == "normal"):
+                        # Stop delivery immediately regardless of transport. Only
+                        # a synchronized handoff can keep weights, never private KV.
                         job.stop_at_boundary = job.interrupted = True
                         job.cache_limit = 0
                         job.yield_requested.set()
-                    elif not job.stop_at_boundary:
+                    elif force or not job.stop_at_boundary:
                         job.cancel.set()
                     self.condition.notify_all()
                     return True
@@ -642,6 +677,11 @@ class Controller:
             if job.cancel.is_set():
                 raise Cancelled
             result = self.engines.run(job, progress)
+            # Hash completed media on this worker before the short journal
+            # commit. The scheduler remains available to other clients.
+            prepare_result = getattr(job.record, "prepare_result", None)
+            if prepare_result and not job.cancel.is_set():
+                prepare_result(job)
             if (job.kind=="asr" and job.sink is None and not job.interactive and
                     self.notebook and "noteTitle" in job.args):
                 # Capture before the original recovery record is retired.
@@ -705,6 +745,7 @@ class Controller:
                 job.started = job.charge = 0
                 job.requeued = time.monotonic()
                 job.stage = "等待" + label(job.cursor)
+                job.wait_code = "nextStage"
                 job.advancing = True
                 job.yield_requested.clear()
                 self.queue.append(job)
@@ -713,6 +754,7 @@ class Controller:
             if status == "deferred":
                 job.started = job.charge = 0
                 job.resumed += 1
+                job.wait_code = "handoff"
                 if job.kind == "tts" and job.checkpoint is not None:
                     job.checkpoint.deferred(job.cursor)
                 job.requeued = time.monotonic()
@@ -762,7 +804,7 @@ class Controller:
                       if q.automatic_copy and q.args["model"]==name and not q.cancel.is_set()),None)
         if not pending:
             if (self.bank.selected.get(name)!=ON_DEMAND or self._preparing(name)
-                    or len(self.queue)>=20):
+                    or self.queue_full(background=True)):
                 return False
             # Do not produce a file that cannot run even on an idle machine.
             voice=self._asr_budget()
@@ -935,6 +977,7 @@ class Controller:
             self.emit(dict(event="released", **self.last_release))
         if self.suspended:
             for task in self.queue:
+                task.wait_code = "paused"
                 task.stage=("已暂停，已在本机保存进度" if task.record and not task.record.warned
                             else "已暂停 · "+("恢复时从头重试" if task.resumed and not task.cursor else "等待继续"))
             return
@@ -962,6 +1005,9 @@ class Controller:
             self.relaxed_since=0
         for kind, job in self.busy.items():
             if pressure == "critical" or (job.background and pressure == "warning"):
+                if job.background and not job.yield_requested.is_set():
+                    job.pressure_yields += 1
+                    job.stable_since = 0
                 job.interrupted = False
                 job.yield_requested.set()
                 job.stage = "因内存压力暂时退出"
@@ -1003,7 +1049,7 @@ class Controller:
                 task.requeued=now
             # A local quality pass consists of short, cancellable background turns.
             # Let its next turn wait for memory like other resumable work.
-            patient = task.resumed or task.advancing or task.automatic_copy or task.probing
+            patient = task.resumed or task.advancing or task.automatic_copy or task.probing or task.record
             timeout = self.wait_seconds * (10 if patient else 1)
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
@@ -1020,12 +1066,23 @@ class Controller:
                 self._send(task, "failed", message="当前资源不可用，已跳过预热。")
                 continue
             if task.background and pressure in ("warning","critical"):
+                task.wait_code = "memoryPressure"
+                task.stable_since = 0
                 if speech is not None:
                     speech.may_resume(now, False)
                 task.stage = "等待内存恢复"
                 continue
+            if task.background and task.pressure_yields >= 2:
+                # Flapping VM pressure must not repeatedly reload the same
+                # large worker on every brief normal reading.
+                task.stable_since = task.stable_since or now
+                if now - task.stable_since < min(10, 2 * (task.pressure_yields-1)):
+                    task.wait_code = "stabilizing"
+                    task.stage = "等待系统内存稳定"
+                    continue
             if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
+                task.wait_code = "memoryPressure" if pressure in ("critical","warning") else "handoff"
                 if speech is not None:
                     speech.may_resume(now, False)
                     task.stage = "等待内存恢复"
@@ -1035,6 +1092,7 @@ class Controller:
                 if speech is not None:
                     speech.may_resume(now, False)
                 task.stage = "等待前台任务"
+                task.wait_code = "foreground"
                 continue
             room = available
             cached = voice and voice.model and "tts" not in self.busy
@@ -1068,9 +1126,11 @@ class Controller:
             if speech is not None:
                 ready = speech.may_resume(now, decision.action == "run")
                 if not ready and decision.action == "run":
+                    task.wait_code = "stabilizing"
                     task.stage = "等待内存稳定"
                     continue
             if decision.action == "evict":
+                task.wait_code = "releaseIdle"
                 engine.unload()
                 self.reason = decision.reason
                 return  # resample, then reconsider the same queue
@@ -1081,6 +1141,8 @@ class Controller:
                     and self._request_copy(task,wait=True)):
                 continue
             if decision.action == "wait":
+                task.wait_code = ("busy" if task.kind in self.busy else "memoryPressure"
+                                  if pressure in ("critical", "warning") else "capacity")
                 if not task.background and decision.reason == "等待可用内存":
                     for other in self.busy.values():
                         if other.background or (task.kind in ("asr", "tts") and other.kind == "chat"):
@@ -1135,6 +1197,7 @@ class Controller:
             task.saved_tokens = task.cache_limit = 0
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
+            task.wait_code = ""
             if task.record:
                 task.record.flush(task,force=True)
             self.busy[task.kind] = task

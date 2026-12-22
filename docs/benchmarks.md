@@ -1,11 +1,13 @@
 # MicaRun benchmarks
 
-[Home](../README.md) · [Run the tests](#reproduce-the-results) · [v0.17 measurements](measurements/runtime-17.json) · [中文测试说明](v0.17.0.md)
+[Home](../README.md) · [Run the tests](#reproduce-the-results) · [Build 1802 data](measurements/runtime-18-1802.json) · [v0.17 data](measurements/runtime-17.json) · [中文测试说明](v0.18.0-1802.md)
 
-These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. The v0.17 runs used macOS 27.3. Each section identifies the build, model and workload. Older tests show how particular design choices behaved on that hardware. EN and ZH refer to English and Chinese. The [runtime comparison](../README.md#compare-runtimes) covers features only.
+These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. The v0.18 and v0.17 runs used macOS 27.3. Each section identifies the build, model and workload. Older tests show how particular design choices behaved on that hardware. EN and ZH refer to English and Chinese. The [runtime comparison](../README.md#compare-runtimes) covers features only.
 
 | Question | Measurement |
 | --- | --- |
+| What happens when a user stops generation? | [Interruption and recovery](#interruption-and-recovery) |
+| Can a saved job crowd out a chat? | [Queue capacity and file export](#saved-jobs-and-live-requests) |
 | Can one app disrupt another? | [Context errors](#context-errors) and [sharing a worker](#sharing-a-worker) |
 | Will a long repeated prompt start faster? | [Memory and SSD prefix reuse](#prefix-reuse) |
 | How does the runtime handle interruptions? | [Mixed traffic](#mixed-traffic) and [foreground handoff](#foreground-handoff) |
@@ -13,6 +15,49 @@ These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. T
 | Which model fits this Mac? | [Five models, four languages](#choosing-a-model) |
 
 **Reading the numbers.** First text measures the time from submitting a request to receiving the first text chunk. Lower is better. Generation speed is measured in tokens per second. Worker memory excludes the host, the UI and unrelated apps. MiB and GiB use powers of 1,024. GB uses powers of 1,000.
+
+## Interruption and recovery
+
+**v0.17.0 vs v0.18.0** · Apple M3 Pro · 36 GiB · three trials per language and condition
+
+Client A stopped generating as soon as text arrived. Client B immediately asked a short question using the same model and precision. The control let A finish. Each cell shows the median milliseconds from B's submission to its first text, **English / Chinese**.
+
+| Model and action | v0.17 | Build 1800 | Build 1802 |
+| --- | ---: | ---: | ---: |
+| Gemma 270M · HTTP disconnect | 2,235.09 / 2,233.00 | 23.93 / 23.79 | 46.88 / 48.17 |
+| Gemma 270M · desktop stop | 2,241.66 / 2,218.83 | 18.71 / 18.74 | 27.73 / 31.96 |
+| Gemma 270M · SDK cancel | 19.05 / 18.61 | 18.58 / 18.66 | 32.81 / 31.71 |
+| Gemma 270M · normal finish | 13.45 / 13.76 | 12.69 / 12.86 | 27.45 / 17.70 |
+| Qwen3 4B · HTTP disconnect | 1,674.98 / 1,672.29 | 164.75 / 166.49 | 174.63 / 194.85 |
+| Qwen3 4B · desktop stop | 1,632.20 / 1,646.73 | 121.90 / 124.62 | 140.60 / 152.28 |
+| Qwen3 4B · SDK cancel | 123.17 / 120.97 | 125.38 / 124.78 | 161.35 / 147.20 |
+| Qwen3 4B · normal finish | 62.66 / 63.00 | 63.34 / 62.70 | 82.98 / 75.97 |
+
+**The first two columns came from one comparison.** The v0.17.0 desktop and HTTP paths reloaded the model after all 24 interruptions. Build 1800 kept the same worker after all 24. The SDK already reused its worker in v0.17.0. Both models ran with adaptive precision disabled and a 120-second idle interval.
+
+**Build 1802 was measured separately before distribution.** It kept the same worker in all 48 follow-up requests including controls. Output matched the reference in each trial. Absolute latencies changed, including the controls. Normal memory pressure, a healthy worker and matching model settings are required for reuse. These experiments measure recovery time. They give no estimate of sustained decoding speed.
+
+[Earlier comparison](measurements/runtime-18.json) · [1802 trials under `interruptions`](measurements/runtime-18-1802.json) · [Harness](../tools/kit_cancel.py)
+
+## Saved jobs and live requests
+
+**v0.18 build 1800 vs build 1802** · isolated libraries on the same Mac
+
+| Test | Build 1800 | Build 1802 |
+| --- | --- | --- |
+| Cancel a running job and reopen the host | All 6 came back paused with input retained | All 6 stayed cancelled with input removed |
+| Fill the background queue, then start a live chat | Both English and Chinese chats failed | Both succeeded. The next background submission returned 429 |
+| Export a 64 MiB synthetic WAV over loopback | 139.70 MiB peak CLI memory | 29.36 MiB peak CLI memory |
+
+The cancellation test used Gemma 3 270M after at least three tokens, with three trials per language. All four pause and disconnect controls retained checkpoints in build 1802. The queue test used one active background job and 20 waiting in build 1800, then 19 waiting plus one reserved live slot in build 1802. A free slot allows admission. Available memory still determines when inference can start.
+
+The export figures are medians of three maximum resident set measurements for the command-line client. The 79% reduction applies to file transfer only. Each result matched the source digest. A separate 256 MiB export peaked at 33.86 MiB.
+
+In a four-minute run with the build 1802 text kit, 48 cycles produced 192 client requests, 48 background resumes, 9 additional cancellations and 4 key rotations. All inference workers exited after idle eviction. A separate FastMetal test resumed at step 2 of 5 and produced the same 17 decoded frames as an uninterrupted run.
+
+The recorded figures use pre-release artifacts. For downloads, use the checksums attached to [the official release](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0).
+
+[Raw measurements](measurements/runtime-18-1802.json) · [Termination](../tools/kit_termination.py) · [Queue](../tools/kit_queue.py) · [File export](../tools/kit_export.py)
 
 ## Context errors
 
@@ -155,7 +200,15 @@ The tasks checked extraction, arithmetic, recall across turns, code output and c
 
 ## Reproduce the results
 
-Start in a [v0.17.0 source checkout](../README.md#build-a-headless-app) on Apple silicon. After building dependencies and exporting the kits, the following commands use the bundled model. The soak test runs for 20 minutes plus idle eviction.
+For **v0.18.0**, [build the developer kits](integration.md#build-and-test) first, then run these commands from the repository root.
+
+```sh
+make kit-termination-test kit-queue-test kit-quota-test
+make kit-export-test kit-lines-test
+make kit-soak-test SOAK_SECONDS=240
+```
+
+For the historical cache and context measurements, start in a separate [v0.17.0 source checkout](https://github.com/MaxForAI/MicaRun/tree/v0.17.0) on Apple silicon. After building dependencies and exporting the kits, the following commands use the bundled model. The soak test runs for 20 minutes plus idle eviction.
 
 ```sh
 make test sdk-test

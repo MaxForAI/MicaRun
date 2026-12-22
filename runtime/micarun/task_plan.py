@@ -1,0 +1,170 @@
+"""Read-only scheduling advice for SDK, CLI and local HTTP. Never open a client file."""
+import json
+import shutil
+
+from .api_inputs import AUDIO_LIMIT, JSON_LIMIT, Problem, speech_request
+from .api_jobs import CURSOR_UNITS
+from .kit_audio import MAX_PCM, speech_params
+from .kit_config import RequestError
+from .machine import MIB
+from .motion_spec import PROFILES, charges
+from .routing import DEFAULTS, SYSTEM, WHISPER, available_models
+
+FIELDS = {"kind", "model", "precision", "profile", "audio", "audioModel", "persistent", "inputBytes", "voice"}
+
+
+def task_plan(control, options, components, *, defaults=None, storage=None, http=False,
+              session=None, shelf=None):
+    """Snapshot only. Storage is a lower bound for journal admission, not a file-size prediction."""
+    if type(options) is not dict or options.keys()-FIELDS:
+        raise RequestError("invalidRequest","资源预估参数无效。")
+    kind=options.get("kind")
+    if not isinstance(kind,str) or kind not in CURSOR_UNITS:
+        raise RequestError("invalidRequest","请选择文本、语音或视频任务。")
+    model=options.get("model",(defaults or DEFAULTS)[kind])
+    persistent=options.get("persistent",False)
+    size=options.get("inputBytes",0)
+    # Multipart video enables subtitles by default. The native SDK and CLI
+    # explicitly opt out unless the caller requests them.
+    audio=options.get("audio",http and kind=="video")
+    precision=options.get("precision")
+    if (not isinstance(model,str) or type(persistent) is not bool or type(audio) is not bool
+            or type(size) is not int or not 0<=size<=4*1024**3
+            or ({"audio","audioModel"} & options.keys() and kind!="video")
+            or ("profile" in options and (kind!="generate" or not isinstance(options["profile"],str)
+                                         or options["profile"] not in PROFILES))
+            or ("audioModel" in options and not isinstance(options["audioModel"],str))
+            or ("voice" in options and (kind!="tts" or not isinstance(options["voice"],str)))
+            or (precision is not None and (kind not in ("chat","asr") or
+                (http and (kind!="chat" or precision not in ("source","desktop"))) or
+                (not http and type(precision) is not int and precision not in ("source","saved","auto"))))):
+        raise RequestError("invalidRequest","预估选项与任务类型不符。")
+    info=dict(kind=kind,model=model,action="reject",bits=0,level=0,bytes=0,supported=False,
+              modelReady=False,contextChecked=False,resumeUnit=CURSOR_UNITS[kind],
+              persistent=persistent,jobLimitChecked=False,
+              diskRequiredBytes=size+256*MIB if persistent else 0)
+    args={"model":model}
+    if kind=="chat":
+        args.update(messages=[dict(role="user",content="…")])
+    elif kind=="asr":
+        args.update(path="/estimate.wav")
+    elif kind=="tts":
+        args.update(text="…")
+        if "voice" in options and "tts" in components:
+            try:
+                if http:
+                    body=dict(voice=options["voice"],input="…")
+                    if "model" in options:
+                        body["model"]=model
+                    args=speech_request(json.dumps(body).encode(),model,control.voices,control.installed)
+                    model=info["model"]=args["model"]
+                elif session is not None:
+                    args=speech_params(session,dict(args,voice=options["voice"]))
+                    # Only the granted preset qualifies, never the raw model.
+                    if model!=SYSTEM:
+                        components=set(components) | {"neuralVoice"}
+                else:
+                    args["voice"]=options["voice"]
+            except (Problem,RequestError) as exc:
+                if (isinstance(exc,Problem) and exc.code==400) or exc.code=="invalidRequest":
+                    raise RequestError("invalidRequest",str(exc)) from None
+                # Do not reveal whether another app's private voice exists.
+                return dict(info,code="voiceUnavailable",reason="音色未授权或尚未就绪。")
+    elif kind=="video":
+        args.update(path="/estimate.mp4",audio=audio,audioModel=options.get("audioModel",(defaults or DEFAULTS).get("videoAsr", WHISPER)))
+    else:
+        args.update(prompt="…",profile=options.get("profile","standard"))
+    supported=(kind in components and (kind!="tts" or model==SYSTEM or "neuralVoice" in components)
+               and (not audio or "asr" in components))
+    info["supported"]=supported
+    if not supported:
+        return dict(info,code="unsupported",reason="当前组件或连接不支持此能力。")
+    if persistent and storage is None:
+        return dict(info,code="forbidden",reason="此连接未启用持久作业。")
+    if http:
+        info["inputLimitBytes"]=AUDIO_LIMIT if kind in ("video","asr") else JSON_LIMIT
+    elif kind=="video" and persistent:
+        info["inputLimitBytes"]=AUDIO_LIMIT
+    elif kind=="asr" and (persistent or session is not None and "manage" not in components):
+        info["inputLimitBytes"]=MAX_PCM
+        if persistent and size:
+            info["diskRequiredBytes"]+=44  # Header of the private PCM WAV file.
+    with control.condition:
+        installed=available_models(control.engines.models,control.installed)
+        ready=model in installed[kind] and (not audio or args["audioModel"] in installed["asr"])
+        if not ready:
+            return dict(info,code="missingModel",reason="模型或字幕所需的转写模型尚未就绪。")
+        info["modelReady"]=True
+        if "inputLimitBytes" in info and size>info["inputLimitBytes"]:
+            return dict(info,code="inputTooLarge",reason="输入超过此接口的大小上限，请分段处理。")
+        if kind=="asr" and not http and "inputLimitBytes" in info and size%2:
+            return dict(info,code="invalidInputSize",reason="16 位 PCM 音频需要完整的采样点。")
+        if kind=="video" and persistent and not http and 0<size<8:
+            return dict(info,code="invalidInputSize",reason="视频文件不完整。")
+        if persistent:
+            if shelf is not None:
+                info["jobLimitChecked"]=True
+                if shelf.full():
+                    return dict(info,code="jobLimit",reason="作业区已满，请先清除旧作业。")
+            try:
+                free=shutil.disk_usage(storage).free
+            except OSError:
+                return dict(info,code="storageUnavailable",reason="无法读取本机存储空间。")
+            if free<=info["diskRequiredBytes"]:
+                return dict(info,code="insufficientSpace",reason="可用磁盘空间不足以保存输入和进度。")
+        if control.paused or control.stopping or control.suspended or control.releasing or control.restart_ticket:
+            return dict(info,action="wait",code="paused",reason="正在释放资源或已暂停接单。")
+        background=persistent or kind in ("video","generate")
+        if control.queue_full(background=background):
+            return dict(info,action="wait",code="queueFull",reason="队列已满，请稍后再提交。")
+        if (not persistent and session is not None and len(session.jobs)>=session.MAX_LIVE):
+            return dict(info,action="wait",code="clientBusy",reason="当前连接的任务过多，请稍后再提交。")
+        # A saved job, video analysis or render always takes a background slot.
+        # The same model may still accept a short live request at warning level.
+        pressure=control._read()[3]
+        policy = "auto" if not http and precision is None else precision
+        d=control.forecast(kind,args,precision=policy,http=http)
+        code={"run":"ready","evict":"releaseIdle","wait":"capacity","reject":"budget"}.get(d.action,"unknown")
+        if d.action=="wait" and kind in control.busy:
+            code="busy"
+        elif d.action=="wait" and pressure in ("warning","critical"):
+            code="memoryPressure"
+        info.update(model=d.model or model,bytes=d.amount,bits=d.bits,level=d.level,
+                    action=d.action,code=code,reason=d.reason)
+        if kind=="generate":
+            info["peakStageBytes"]=max(charges(args["profile"],model))
+        if d.action=="reject":
+            return info
+        if pressure=="critical" or (background and pressure=="warning"):
+            return dict(info,action="wait",code="memoryPressure",reason="等待系统内存压力降低。")
+        if background and any(not item.background and item.kind not in control.busy for item in control.queue):
+            return dict(info,action="wait",code="foreground",reason="等待前台任务。")
+        return info
+
+
+def describe(kinds):
+    flag = {"type":"boolean"}
+    count = {"type":"integer","minimum":0}
+    fields = {
+        "kind":{"enum":list(kinds)}, "model":{"type":"string"},
+        "action":{"enum":["run","evict","wait","reject"]},
+        "code":{"type":"string","description":"建议按该字段判断能否重试。"},
+        "reason":{"type":"string"}, "bits":count, "bytes":count, "level":count,
+        "supported":flag, "modelReady":flag, "contextChecked":flag,
+        "resumeUnit":{"enum":sorted(set(CURSOR_UNITS.values()))},
+        "persistent":flag, "jobLimitChecked":flag, "diskRequiredBytes":count,
+    }
+    result = {"type":"object","required":list(fields),
+              "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count)}
+    return {"post":{"operationId":"estimateTask",
+        "description":"资源预估，不分词、不加载权重、不预留内存。磁盘需求仅为保存作业的最低空间。",
+        "requestBody":{"required":True,"content":{"application/json":{"schema":{
+            "type":"object","additionalProperties":False,"required":["kind"],"properties":{
+                "kind":fields["kind"],"model":{"type":"string"},
+                "precision":{"enum":["desktop","source"]},"persistent":{"type":"boolean"},
+                "inputBytes":{"type":"integer","minimum":0,"maximum":4*1024**3},
+                "voice":{"type":"string","description":"语音合成可选的音色或已授权预设 ID。"},
+                "audio":{"type":"boolean","default":True},
+                "audioModel":{"type":"string"},"profile":{"enum":["quick","standard","wide","native"]}}}}}},
+        "responses":{"200":{"description":"组件、模型、准入决策、恢复单位及内存和磁盘估算",
+                   "content":{"application/json":{"schema":result}}}}}}

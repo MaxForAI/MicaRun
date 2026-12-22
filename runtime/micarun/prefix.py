@@ -12,6 +12,9 @@ from .prefix_store import Disk, MAX_ENTRY
 
 STEP = 256
 MEMORY_TTL = 120
+# Require evidence of real reuse and a non-trivial amount of prefill work.
+# This guard is an opt-in I/O policy, not a promise of faster cold loads.
+MIN_ADAPTIVE_MS = 120
 OPTIONAL_ERRORS = (AttributeError, TypeError, KeyError, ValueError, IndexError, OSError,
                    RecursionError, RuntimeError, OverflowError, NotImplementedError)
 
@@ -48,6 +51,10 @@ class Snapshot:
     size: int
     expires: float
     persisted: bool = False
+    prefill_ms: float = 0
+
+    def worth_writing(self):
+        return self.offset >= 2 * STEP and self.prefill_ms >= MIN_ADAPTIVE_MS
 
     @classmethod
     def freeze(cls, key, layers, offset, limit):
@@ -146,6 +153,8 @@ class Turn:
         self.bank = bank
         self.key = self.disk = self.capture = None
         self.source = "none"
+        self.adaptive = False
+        self.restored_ms = 0
         self.offset = self.stop = self.read_ms = self.write_ms = 0
 
     def start(self, config, tokens, layers):
@@ -156,7 +165,8 @@ class Turn:
         keys = self.keys = prefix_keys(config["scope"], config["model"], tokens)
         self.key = next(reversed(keys))
         self.stop = keys[self.key]
-        if config.get("directory"):
+        self.adaptive = config.get("adaptive", False)
+        if config.get("directory") and (not self.adaptive or self.stop >= 2 * STEP):
             self.disk = Disk(config["directory"])
         snap = self.bank.saved
         # Evict a stale prefix before restoring or allocating a new one.
@@ -166,6 +176,10 @@ class Turn:
         if snap and snap.key in keys and snap.offset == keys[snap.key] and snap.size < self.limit:
             snap.validate(kinds, self.limit)
             self.source = "memory"
+            if self.adaptive and not snap.persisted and snap.worth_writing():
+                # Promote only the observed shared prefix, never the new tail.
+                # Don't pin two snapshots while the answer is generated.
+                self.key = None
         elif self.disk:
             del snap
             started = time.monotonic()
@@ -178,6 +192,7 @@ class Turn:
             return
         snap.restore(layers)
         self.offset = snap.offset
+        self.restored_ms = snap.prefill_ms
         self.capture = snap
 
     def progress(self, count, total, layers):
@@ -216,17 +231,38 @@ class Turn:
             except OPTIONAL_ERRORS:
                 trace()
 
-    def finish(self, save):
+    def finish(self, save, prefill_ms=None, prompt_tokens=0):
         snap = self.capture if save else None
+        decision = None
         if snap:
             self.bank.saved = snap
-            if self.disk and not snap.persisted:
+            if self.adaptive:
+                if snap.offset > self.offset and prefill_ms and prompt_tokens > self.offset:
+                    # During a growing conversation the worker only prefills
+                    # the suffix. Preserve observed cost without counting the
+                    # reused prefix twice or charging the final partial chunk.
+                    fraction = (snap.offset - self.offset) / (prompt_tokens - self.offset)
+                    snap.prefill_ms = self.restored_ms + prefill_ms * fraction
+                if snap.persisted:
+                    decision = "cached"
+                elif snap.offset < 2 * STEP:
+                    decision = "shortPrefix"
+                elif not self.offset or self.offset != snap.offset:
+                    decision = "firstUse"
+                elif not snap.worth_writing():
+                    decision = "cheapPrefill"
+                else:
+                    decision = "promote"
+            if self.disk and not snap.persisted and (not self.adaptive or decision == "promote"):
                 started = time.monotonic()
                 try:
                     snap.persisted = self.disk.write(snap.key, snap.size, snap.write)
                 except OPTIONAL_ERRORS:
                     trace()
                 self.write_ms = round(1000*(time.monotonic()-started), 2)
+                if self.adaptive:
+                    decision = "stored" if snap.persisted else "unavailable"
         return dict(prefixTokens=self.offset, cacheSource=self.source, diskReadMs=self.read_ms,
+                    **({"diskDecision":decision} if decision else {}),
                     diskWriteMs=self.write_ms, savedPrefixTokens=snap.offset if snap else 0,
                     prefixBytes=snap.size if snap else 0, diskSaved=bool(snap and snap.persisted))

@@ -3,32 +3,64 @@ import AudioToolbox
 import Foundation
 import MicaRunKit
 
-/// A caller-picked file is the only on-disk copy made by serve. Never
-/// overwrite a pre-existing path or unlink someone else's replacement.
-private final class LeaseFile {
+/// A private file created by the CLI. Never overwrite a pre-existing
+/// path or unlink someone else's replacement.
+final class LeaseFile {
     private let url: URL
     private let fd: Int32
 
-    init(_ url: URL, endpoint: LocalEndpoint) throws {
+    convenience init(_ url: URL, endpoint: LocalEndpoint) throws {
+        try self.init(url, data: JSONEncoder().encode(endpoint))
+    }
+
+    init(_ url: URL, data: Data) throws {
         self.url = url
-        let data = try JSONEncoder().encode(endpoint)
         fd = open(url.path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw MicaError("连接文件已存在或目录不可写，请选择一个新文件。") }
         do {
-            try FileHandle(fileDescriptor:fd, closeOnDealloc:false).write(contentsOf:data)
+            try write(data)
         } catch {
             remove()
             throw error
         }
     }
 
-    func remove() {
-        var original = stat(), current = stat()
-        if fstat(fd, &original) == 0 && lstat(url.path, &current) == 0 &&
-            original.st_ino == current.st_ino && original.st_dev == current.st_dev {
-            unlink(url.path)
+    func write(_ data: Data) throws {
+        try data.withUnsafeBytes { buffer in
+            guard let start = buffer.baseAddress else { return }
+            var offset = 0
+            while offset < buffer.count {
+                let n = Darwin.write(fd, start.advanced(by:offset), buffer.count - offset)
+                if n < 0 && errno == EINTR { continue }
+                guard n > 0 else { throw MicaError("写入文件失败，请检查磁盘空间。") }
+                offset += n
+            }
         }
     }
+
+    static func stage(for destination: URL) throws -> LeaseFile {
+        var existing = stat()
+        guard lstat(destination.path, &existing) != 0, errno == ENOENT else {
+            throw MicaError("导出文件已存在或路径不可用，请选择新文件。")
+        }
+        let folder = destination.deletingLastPathComponent()
+        return try LeaseFile(folder.appendingPathComponent(".micactl-" + UUID().uuidString), data: Data())
+    }
+
+    private var owned: Bool {
+        var original = stat(), current = stat()
+        return fstat(fd, &original) == 0 && lstat(url.path, &current) == 0 &&
+            original.st_ino == current.st_ino && original.st_dev == current.st_dev
+    }
+
+    func publish(to destination: URL) throws {
+        guard owned, fsync(fd) == 0,
+              renamex_np(url.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw MicaError("导出失败，请确认空间足够且文件名没有被占用。")
+        }
+    }
+
+    func remove() { if owned { unlink(url.path) } }
     deinit { if fd >= 0 { Darwin.close(fd) } }
 }
 
@@ -62,7 +94,15 @@ enum Service {
         throw MicaError("本机共享转写支持 5 分钟以内的音频。")
     }
 
+    static func writePrivate(_ path: String, data: Data) throws {
+        _ = try LeaseFile(URL(fileURLWithPath:path), data:data)
+    }
+
     static func read(_ path: String) throws -> LocalEndpoint {
+        try JSONDecoder().decode(LocalEndpoint.self, from: privateContents(path))
+    }
+
+    static func privateContents(_ path: String) throws -> Data {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw MicaError("找不到连接文件。") }
         defer { Darwin.close(fd) }
@@ -72,7 +112,7 @@ enum Service {
             throw MicaError("需要当前用户的私有连接文件。")
         }
         let handle = FileHandle(fileDescriptor:fd, closeOnDealloc:false)
-        return try JSONDecoder().decode(LocalEndpoint.self, from:handle.read(upToCount:4096) ?? Data())
+        return try handle.read(upToCount:4096) ?? Data()
     }
 
     @MainActor static func serve(_ kit: MicaRuntime, file: String, port: Int) async throws {

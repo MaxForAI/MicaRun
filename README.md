@@ -6,41 +6,59 @@
 
 <p align="center">
   <strong>An open-source local AI runtime for Apple silicon.</strong><br>
-  Embed text and speech in a Mac app, or run text, speech and video from the desktop console.
+  Embed text, speech and video in a Mac app. Use Swift, the CLI or a local HTTP API.
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="docs/integration.md">Swift SDK</a> ·
+  <a href="#developer-kits">Developer kits</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
-  <a href="#compare-runtimes">Compare runtimes</a> ·
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="#compare-runtimes">Compare runtimes</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
 **Two apps can use one copy of a model.** When a voice assistant needs a quick reply, MicaRun can pause a writing app’s background draft, answer the question and resume the draft. Idle workers unload automatically.
 
-**MicaRunKit** lets a Swift app run offline on first launch. Each host is private by default. Invited clients can share the model, queue and memory budget. The **desktop console** adds document search, meeting notes and video tools. Both offer a local HTTP API.
+**MicaRunKit** runs without the desktop console. Hosts are private by default. Invited clients share a model, a queue and a memory budget. The **desktop app** adds a model library, document search and meeting tools.
+
+**New in [v0.18.0](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)** · Download a ready-to-run developer kit, check whether a task fits before submitting it, and resume saved text, speech or video jobs after a restart. [Integration guide](docs/integration.md)
 
 ## Quickstart
 
-[Install the app](#try-the-desktop-app) · [Send an HTTP request](#call-the-local-api) · [Run without the GUI](#build-a-headless-app)
+[Desktop](#try-the-desktop-app) · [Command line](#run-without-the-gui) · [Local API](#call-the-local-api) · [Swift](docs/integration.md#embed-in-swift)
 
 ### Try the desktop app
 
-1. [Download the signed and notarized DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg), drag MicaRun to Applications and open it.
-2. Send a short greeting. The only bundled model is **Gemma 3 270M IT, 4-bit**. No account, Python install or model download is needed for this step.
-3. Open **Model Library** for larger models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac's memory budget.
+1. [Download the signed and notarized DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg), drag MicaRun to Applications and open it. To upgrade an existing installation, use **Settings → Software Update**.
+2. Send a greeting. **Gemma 3 270M IT, 4-bit** is the only bundled model. No account, Python setup or extra model download is required.
+3. Open **Model Library** to add models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac’s memory budget.
+
+### Run without the GUI
+
+Download [MicaRunKit-Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) and its [checksum](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256). Extract the ZIP, open Terminal in the folder containing `micactl` and run the following commands. macOS may need a network connection to verify the command-line tools on first launch.
+
+```sh
+shasum -a 256 --quiet -c MANIFEST.sha256
+./micactl status
+./micactl plan chat --persistent
+./micactl ask "Say hello in one sentence."
+```
+
+A new library starts with `0 workers`. The plan checks the model and budget without loading weights. The first question loads Gemma. To reuse a worker across calls, use [`serve` and `--connect`](docs/integration.md#share-one-model) or pipe independent prompts into `./micactl ask --jsonl`.
 
 ### Call the local API
 
-MicaRun supports a subset of OpenAI-compatible endpoints. In **Local API**, choose **Turn on API** and **Copy key**. In a terminal, run `read -rs MICARUN_API_KEY`, paste the key and press Return. Use the port shown in the app if it differs from `11439`.
+The desktop app supports a subset of OpenAI-compatible endpoints. In **Local API**, choose **Turn on API** and **Copy key**. In zsh or Bash, run `read -rs MICARUN_API_KEY` on its own, paste the key and press Return. Use the port shown in the app if it differs from `11439`.
 
 ```sh
 curl -fsS http://127.0.0.1:11439/v1/chat/completions \
@@ -51,59 +69,53 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 Read `choices[0].message.content` in the response. The API listens only on this Mac. It is off by default and issues a fresh key each time you enable it.
 
-[Stream text](docs/integration.md#local-http) · [Generate speech or process video](docs/integration.md#speech-and-video)
+[Stream text](docs/integration.md#local-http) · [Generate speech or process video](docs/integration.md#speech-and-video) · [Save and resume jobs](docs/integration.md#saved-jobs)
 
-### Build a headless app
+## Developer kits
 
-Build the developer kits from source. You’ll need Xcode Command Line Tools, Swift 5.9+, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). The first build needs internet access. Check `uv --version` before you start. [Build prerequisites](docs/integration.md#build-and-test)
+Each ZIP includes a matching engine, Swift SDK, `micactl`, Gemma and a [runnable Swift example](Examples/QuickStart/Sources/QuickStart/Example.swift). Choose one kit.
+
+| Download | Included | Add as needed |
+| --- | --- | --- |
+| [Text](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | Streaming chat, model selection, local quantization, shared scheduling and saved jobs | Other MLX text models |
+| [Speech](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text features, macOS system voices and Whisper transcription | Whisper models |
+| [Full](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MaxForAI/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech features, neural voices, Apple Vision video analysis, subtitles and video generation | Fish, VoxCPM2, Whisper, FastMetal or FastWan weights |
+
+To run the Swift sample with Swift 5.9+ in an extracted kit, use a separate build directory.
 
 ```sh
-git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
-cd MicaRun
-make deps
-make developer-kits
-cd dist/MicaRunKit-Text
-./micactl status
-./micactl ask "Say hello in one sentence."
-swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickstart \
+swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-`status` should report zero workers on a fresh install. The first question loads the bundled model. The [Swift example](Examples/QuickStart/Sources/QuickStart/Example.swift) streams the reply and releases the idle worker. Both commands work with the desktop app closed.
-
-[Embed the runtime in Swift](docs/integration.md#embed-in-swift) · [Connect two clients](docs/integration.md#share-one-model) · [Build and test](docs/integration.md#build-and-test)
+[Embed the runtime](docs/integration.md#embed-in-swift) · [Build from source](docs/integration.md#build-and-test) · [Release files](https://github.com/MaxForAI/MicaRun/releases/tag/v0.18.0)
 
 ## How it works
 
 ![A Swift app, micactl and a local HTTP client can share a MicaRun host. The scheduler checks memory, queues work and manages model workers.](docs/images/runtime-host.svg)
 
-| Package | Included | Add as needed |
-| --- | --- | --- |
-| `MicaRunKit-Text` | Streaming chat, model selection, local quantization and resumable text jobs | Other MLX text models |
-| `MicaRunKit-Speech` | Text features, macOS speech synthesis and Whisper transcription | Whisper models |
-| `MicaRunKit` | Speech features plus neural voices, including streaming Fish and VoxCPM2 | Voice models and reference audio |
-| Desktop console | Model library, chat, speech, document search, meetings, video analysis and generation, durable HTTP jobs | Whisper, neural voices and video models |
+Choose a fixed precision or let **Auto** pick from installed variants. On compatible models, Auto can lower precision on selected layers under memory pressure. Local quantization keeps the original weights. The scheduler checks estimated model costs against a shared budget. Total macOS memory use can be higher.
 
-Choose a fixed precision or let **Auto** pick from installed variants. On compatible models, Auto can also lower precision on selected layers under memory pressure. Local quantization saves a separate copy and keeps the source files. The scheduler checks estimated model costs against a shared budget. Total macOS memory use can be higher.
+In the full kit, `./micactl plan video --persistent` checks whether a saved video analysis job can run. Add `--audio` to include subtitles. A plan describes conditions now. The scheduler checks resources again on submission.
 
 ## Benchmarks
 
-All measurements below come from one **Apple M3 Pro with 36 GiB** of unified memory. Unless noted, latency is the wait for the first text chunk. [See methods and raw data](docs/benchmarks.md)
+All measurements below come from one **Apple M3 Pro with 36 GiB** of unified memory. [Methods, controls and data](docs/benchmarks.md)
 
-### What happens when a second app sends too much text?
+### What happens when a client stops generating?
 
-Two clients shared Gemma 3 270M IT at 4-bit with a 4,096-token context. The guest sent a long prompt. We timed the host's next short request after either a successful guest response or a context error. Each cell is the median of three runs.
+A second client asked a short question immediately after the first client stopped. Across HTTP disconnects and desktop stops, v0.17.0 reloaded the worker in **24 of 24** trials. The first v0.18.0 test build reloaded it in **0 of 24**. Build 1802 repeated the test with no reloads.
 
-| Guest request | Host language | v0.16.0 | v0.17.0 |
-| --- | --- | ---: | ---: |
-| Within budget | English | 11.9 ms | 11.8 ms |
-| Within budget | Chinese | 11.7 ms | 11.8 ms |
-| Over budget | English | 1,372.8 ms | **11.5 ms** |
-| Over budget | Chinese | 1,331.2 ms | **12.3 ms** |
+| Build 1802 · English | HTTP disconnect | Desktop stop |
+| --- | ---: | ---: |
+| Gemma 3 270M IT | 46.88 ms | 27.73 ms |
+| Qwen3 4B Instruct | 174.63 ms | 140.60 ms |
 
-After the error, v0.16 reloaded the worker in 6 of 6 trials. v0.17 kept it in all six. The time saved comes from avoiding a reload. [Test method and control runs](docs/benchmarks.md#context-errors)
+Each cell is the median wait for the second client’s first text chunk over three trials. These runs measure recovery after interruption. [English and Chinese samples](docs/benchmarks.md#interruption-and-recovery) · [Build 1802 data](docs/measurements/runtime-18-1802.json)
 
 ### How much does a cached prefix save?
+
+The v0.17 test used Qwen3 4B Instruct at 4-bit.
 
 ![Qwen3 4B first-text latency with and without reuse of 512 prefix tokens. All four measurements are lower with caching. See the data table in the benchmark report.](docs/images/prefix-latency.svg)
 
@@ -126,7 +138,7 @@ If your users should be able to open a Mac app and ask a question offline, start
 
 | Runtime | Typical workflow | Scheduling and memory |
 | --- | --- | --- |
-| **[MicaRun](docs/integration.md)** | Ship an offline Swift app with its own engine or call the local API | Share a model by invitation, give interactive work priority and release idle workers |
+| **[MicaRun](docs/integration.md)** | Ship a Swift app with text, speech and video or call a local API | Share a model by invitation, give interactive work priority and release idle workers |
 | [Ollama](https://docs.ollama.com/cli) | Run models in a terminal or call the [chat API](https://docs.ollama.com/api/chat) from a script | [Parallel requests and per-call `keep_alive`](https://docs.ollama.com/faq) |
 | [LM Studio](https://lmstudio.ai/docs/app) | Try GGUF or MLX in a GUI or use headless `llmster` with [SDKs and HTTP](https://lmstudio.ai/docs/developer) | [Load on demand, set idle timeouts and evict unused models](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
 | [oMLX](https://github.com/jundot/omlx) | Serve long, repeated prompts from a Mac menu bar app | [Continuous batching](https://github.com/jundot/omlx#continuous-batching) and a KV cache across RAM and SSD |
@@ -144,4 +156,4 @@ If your users should be able to open a Mac app and ask a question offline, start
 
 [Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MaxForAI/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
 
-Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Release notes](docs/v0.17.0.md) · [Version history](README.zh-CN.md#设计与版本)
+Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Build 1802 test report](docs/v0.18.0-1802.md) · [Version history](README.zh-CN.md#设计与版本)
