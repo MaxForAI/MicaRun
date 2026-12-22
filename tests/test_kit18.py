@@ -276,6 +276,93 @@ class PortableKit(unittest.TestCase):
             recovered.action(item.key,"resume")
 
 
+    def completed_speech(self,peer):
+        self.send(peer,"openJobs",key="9"*64)
+        key=self.send(peer,"enqueue",kind="tts",args={"text":"private"},approved=True)["job"]["id"]
+        task=self.c.queue.pop()
+        path=self.root/(task.id+".wav")
+        path.write_bytes(b"test audio")
+        task.discard()
+        self.c._send(task,"done")
+        self.assertEqual(peer.shelf.find(key[4:]).view()["status"],"completed")
+        return key
+
+    def test_media_commit_uses_only_matching_prepared_checksum(self):
+        for replace in (False,True):
+            peer=self.guest(["tts","jobs"])
+            self.send(peer,"openJobs",key=("1" if replace else "2")*64)
+            key=self.send(peer,"enqueue",kind="tts",args={"text":"private"},approved=True)["job"]["id"]
+            task=self.c.queue.pop()
+            path=self.root/(task.id+".wav")
+            path.write_bytes(b"audio")
+            task.record.prepare_result(task)
+            if replace:
+                path.write_bytes(b"longer audio")
+            task.discard()
+            from micarun.recovery import digest
+            with patch("micarun.api_jobs.digest",wraps=digest) as recheck:
+                self.c._send(task,"done")
+                self.assertEqual(recheck.call_count,int(replace))
+            stream,_,_=peer.shelf.output(key[4:])
+            with stream:
+                self.assertEqual(stream.read(),b"longer audio" if replace else b"audio")
+            peer.close()
+
+    def test_result_check_releases_scheduler_and_honors_revocation(self):
+        import threading
+        from micarun.recovery import stream_digest
+        peer=self.guest(["tts","jobs"])
+        key=self.completed_speech(peer)
+        start=threading.Event()
+        finish=threading.Event()
+        def hold(source):
+            start.set()
+            if not finish.wait(3):
+                raise TimeoutError("scheduler blocked behind verification")
+            return stream_digest(source)
+        packet=dict(op="readJob",id="one",target=key,offset=0)
+        with patch("micarun.api_jobs.stream_digest",hold):
+            thread=threading.Thread(target=peer.handle,args=(packet,))
+            self.c.condition.release()
+            try:
+                thread.start()
+                self.assertTrue(start.wait(2))
+                self.assertTrue(self.c.condition.acquire(timeout=1))
+                try:
+                    peer.close()
+                finally:
+                    self.c.condition.release()
+            finally:
+                finish.set()
+                thread.join(timeout=5)
+                self.c.condition.acquire()
+            self.assertFalse(thread.is_alive())
+        self.assertFalse(peer.job_reader or any(e.get("id")=="one" for e in self.events))
+
+    def test_expired_lease_or_replaced_file_during_verification_never_streams(self):
+        from micarun.recovery import stream_digest
+        peer=self.guest(["tts","jobs"])
+        key=self.completed_speech(peer)
+        packet=dict(op="readJob",id="expired",target=key,offset=0)
+        allowed=[True]
+        def expire(source):
+            allowed.clear()
+            return stream_digest(source)
+        with patch("micarun.api_jobs.stream_digest",expire):
+            self.assertFalse(peer.handle(packet,lease=lambda:bool(allowed)))
+        self.assertFalse(peer.job_reader or any(e.get("id")=="expired" for e in self.events))
+        def replace_file(source):
+            path=peer.shelf.find(key[4:]).root/"result.wav"
+            self.assertTrue(path.is_file())
+            path.rename(path.with_suffix(".old"))
+            path.write_bytes(b"other data")
+            return stream_digest(source)
+        with patch("micarun.api_jobs.stream_digest",replace_file):
+            result=self.send(peer,"readJob",target=key,offset=0)
+        self.assertEqual(result["code"],"integrity")
+        self.assertFalse(peer.job_reader or "chunk" in result)
+
+
     def test_only_owner_can_request_persistent_adaptive_ssd(self):
         guest=self.guest(["chat"])
         request=dict(PROMPT,cache="adaptive-ssd")

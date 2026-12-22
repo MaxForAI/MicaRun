@@ -1,9 +1,11 @@
 """Opt-in local API jobs. Only explicit submissions can create this private shelf."""
 import json
+import os
 from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import tempfile
 import time
 
@@ -14,7 +16,7 @@ from .engines import RunError
 from .json_contract import normalize
 from .machine import MIB
 from .precision import write_json
-from .recovery import Record, KEY, BAD, digest, encoded, fingerprint
+from .recovery import Record, KEY, BAD, digest, encoded, fingerprint, stream_digest
 
 JOBS = b"/v1/jobs"
 JOB_MEDIA = {b"/v1/jobs/audio/transcriptions":"asr", b"/v1/jobs/videos/analysis":"video"}
@@ -119,6 +121,7 @@ class Journal(Record):
         self.meta={}
         self.last_progress=0.0
         self.pause_requested=False
+        self.prepared_result=None
 
     def discard(self):
         # Controller.discard releases worker resources before delivering completion.
@@ -341,6 +344,19 @@ class Journal(Record):
             return self.video_result(event)
         raise RunError(BAD)
 
+    def prepare_result(self,job):
+        if job.kind not in SUFFIX:
+            return
+        path=self.shelf.control.engines.temp/(job.id+SUFFIX[job.kind])
+        try:
+            before=fingerprint(path)
+            checksum=digest(path)
+            if before==fingerprint(path):
+                self.prepared_result=(before,checksum)
+        except (OSError,RunError):
+            # The normal commit path validates the actual destination.
+            pass
+
     def finish(self,event):
         kind=self.meta["kind"]
         dest=self.root/("result"+SUFFIX.get(kind,".json"))
@@ -351,8 +367,12 @@ class Journal(Record):
             if result is None:
                 return
             write_json(dest,result)
+        # A same-volume rename preserves file identity. Recheck a copied or
+        # changed result rather than associating it with a stale checksum.
+        prepared=self.prepared_result
+        checksum=prepared[1] if prepared and prepared[0]==fingerprint(dest) else digest(dest)
         self.set_status("completed",**progress(self.job.kind,self.job.cursor,self.job.progress),size=dest.stat().st_size,
-                        sha256=digest(dest),content_type=MIME.get(kind,"application/json"))
+                        sha256=checksum,content_type=MIME.get(kind,"application/json"))
         self.job=None
         self.trim()
 
@@ -549,12 +569,31 @@ class ApiJobs:
         self.emit(dict(event="jobOutput",path=out.name))
 
     def output(self,key,*,owner=None):
+        # Verify the same descriptor we send. A large movie must not block
+        # unrelated work or allow a path replacement between check and use.
+        bad="作业结果校验失败。"
         with self.control.condition:
             item=self.find(key,owner=owner)
             need(item.meta["status"]=="completed" and item.owned(),"作业尚无结果。",409)
             kind=item.meta["kind"]
             path=item.root/("result"+SUFFIX.get(kind,".json"))
-            need(not path.is_symlink() and path.is_file() and path.stat().st_nlink==1
-                 and path.stat().st_size==item.meta["size"] and digest(path)==item.meta["sha256"],
-                 "作业结果校验失败。",409)
-            return path.open("rb"),item.meta["size"],MIME.get(kind,"application/json")
+            size,expected=item.meta["size"],item.meta["sha256"]
+        source=None
+        try:
+            source=os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),"rb")
+            before=os.fstat(source.fileno())
+            need(stat.S_ISREG(before.st_mode) and before.st_nlink==1 and before.st_size==size,bad,409)
+            need(stream_digest(source)==expected,bad,409)
+            source.seek(0)
+            with self.control.condition:
+                need(self.find(key,owner=owner) is item and item.owned(),bad,409)
+                after=path.lstat()
+                need(os.path.samestat(before,after) and after.st_nlink==1 and after.st_size==size
+                     and after.st_mtime_ns==before.st_mtime_ns and after.st_ctime_ns==before.st_ctime_ns,bad,409)
+            return source,size,MIME.get(kind,"application/json")
+        except (OSError,Problem) as exc:
+            if source is not None:
+                source.close()
+            if isinstance(exc,Problem):
+                raise
+            raise Problem(409,bad) from None

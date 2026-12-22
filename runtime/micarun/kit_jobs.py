@@ -13,7 +13,7 @@ from .kit_config import RequestError
 from .planner import validate
 from .routing import SYSTEM, SYSTEM_MODELS, WHISPER
 
-OPS = {"openJobs", "enqueue", "jobs", "job", "readJob", "closeJob"}
+OPS = {"openJobs", "enqueue", "jobs", "job", "closeJob"}
 KINDS = {"chat", "tts", "asr", "video", "generate"}
 
 
@@ -123,6 +123,19 @@ def enqueue(session, msg):
     return session.shelf.submit(kind, args, payload, preset)
 
 
+def target_job(session, msg, *, deleting=False):
+    if not session.shelf:
+        raise RequestError("forbidden", "请先打开本应用的作业区。")
+    target=msg.get("target")
+    if not isinstance(target,str) or not re.fullmatch("job_[0-9a-f]{32}",target):
+        raise RequestError("invalidRequest", "作业 ID 无效。")
+    item=session.shelf.find(target[4:])
+    if item.meta["kind"] not in session.scopes and not (
+            item.meta["kind"]=="unknown" and "manage" in session.scopes and deleting):
+        raise RequestError("forbidden", "未授权访问这类作业。")
+    return item
+
+
 def operate(session, op, msg):
     if op == "openJobs":
         open_jobs(session, msg.get("key"))
@@ -138,16 +151,10 @@ def operate(session, op, msg):
     if op == "closeJob":
         close_reader(session)
         return {}
-    target = msg.get("target")
-    if not isinstance(target,str) or not re.fullmatch("job_[0-9a-f]{32}", target):
-        raise RequestError("invalidRequest", "作业 ID 无效。")
-    key = target[4:]
-    item = shelf.find(key)
-    if item.meta["kind"] not in session.scopes and not (
-            item.meta["kind"]=="unknown" and "manage" in session.scopes and msg.get("action")=="delete"):
-        raise RequestError("forbidden", "未授权访问这类作业。")
     if op == "job":
         action = msg.get("action")
+        item = target_job(session,msg,deleting=action=="delete")
+        key = item.key
         if action == "pause":
             return dict(job=shelf.pause(key))
         if (action == "resume" and item.meta["kind"] == "tts" and item.meta["model"] != SYSTEM
@@ -160,13 +167,38 @@ def operate(session, op, msg):
             return dict(result="deleted")
         return dict(job=shelf.action(key,action))
 
+
+def read_job(session, request, msg, active):
     offset = msg.get("offset")
     if type(offset) is not int or offset < 0:
         raise RequestError("invalidRequest", "请按顺序获取结果。")
-    if offset == 0:
-        close_reader(session)
-        file, size, _ = shelf.output(key)
-        session.job_reader = (key,file,size)
+    source = None
+    try:
+        with session.control.condition:
+            if not active():
+                return False
+            item = target_job(session,msg)
+            if offset == 0:
+                close_reader(session)
+        if offset == 0:
+            source, size, _ = item.shelf.output(item.key)
+        with session.control.condition:
+            if not active():
+                return False
+            if source is not None:
+                session.job_reader = (item.key,source,size)
+                source = None
+            result = read_chunk(session,item.key,offset)
+            session.send(dict(event="done",id=request,**result))
+            return True
+    except Problem as exc:
+        raise RequestError("unavailable" if exc.code==404 else "integrity",str(exc)) from exc
+    finally:
+        if source is not None:
+            source.close()
+
+
+def read_chunk(session, key, offset):
     current = session.job_reader
     if not current or key != current[0] or offset != current[1].tell():
         raise RequestError("invalidRequest", "请按顺序获取结果。")

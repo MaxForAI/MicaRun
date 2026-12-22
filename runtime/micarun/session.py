@@ -213,12 +213,15 @@ class Session:
     def library(self):
         return self.hub.library if self.hub and "manage" in self.scopes else None
 
-    def handle(self, msg):
-        with self.control.condition:
-            if self.closed:
-                return False
-            request = None
-            try:
+    def handle(self, msg, *, lease=None):
+        def active():
+            return not self.closed and (lease is None or lease())
+
+        request = None
+        try:
+            with self.control.condition:
+                if not active():
+                    return False
                 if msg.get("op") == "close":
                     self.close()
                     return False
@@ -227,8 +230,16 @@ class Session:
                     raise RunError("请求编号重复。")
                 request = key
                 self.recent.append(key)
-                self._handle(key, msg)
-            except (RunError, TypeError, ValueError, OSError, RecursionError) as exc:
+                if msg.get("op") != "readJob":
+                    self._handle(key, msg)
+                    return True
+            # Each connection is serial. The checksum pass may block this
+            # reader, but must not hold up another app's inference.
+            return kit_jobs.read_job(self,key,msg,active)
+        except (RunError, TypeError, ValueError, OSError, RecursionError) as exc:
+            with self.control.condition:
+                if not active():
+                    return False
                 self.send(dict(event="failed", id=request, code=getattr(exc, "code", "invalidRequest"), message=(
                     str(exc) if isinstance(exc, RunError) else "无法完成请求，请检查参数。")))
             return True

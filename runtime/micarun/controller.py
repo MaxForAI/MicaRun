@@ -658,6 +658,11 @@ class Controller:
             if job.cancel.is_set():
                 raise Cancelled
             result = self.engines.run(job, progress)
+            # Hash completed media on this worker before the short journal
+            # commit. The scheduler remains available to other clients.
+            prepare_result = getattr(job.record, "prepare_result", None)
+            if prepare_result and not job.cancel.is_set():
+                prepare_result(job)
             if (job.kind=="asr" and job.sink is None and not job.interactive and
                     self.notebook and "noteTitle" in job.args):
                 # Capture before the original recovery record is retired.

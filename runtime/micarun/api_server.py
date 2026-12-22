@@ -419,15 +419,28 @@ class Handler(BaseRequestHandler):
         shelf = self.control.api_jobs
         owner = self.job_owner
         s = self.server
-        # Use the same lock order as live requests, including after a slow upload.
-        # Never write to a socket while holding the scheduler lock.
-        with self.control.condition,s.lock:
+        def authorized():
             need(not s.closing.is_set(),"接口已关闭。",503)
             need(secrets.compare_digest(s.secret,self.authorized),"会话密钥已变更。",401)
+        if action=="result":
+            with s.lock:
+                authorized()
+            # File verification can outlive an API credential. Check again
+            # before sending the first byte without holding either lock for I/O.
+            stream,size,mime = shelf.output(key,owner=owner)
+            with stream:
+                with s.lock:
+                    authorized()
+                self.begin(mime.encode(),size)
+                while data:=stream.read(65536):
+                    self.send(data)
+                self.end()
+            return
+        # Use the same lock order as live requests, including after a slow upload.
+        with self.control.condition,s.lock:
+            authorized()
             if action=="list":
                 reply = dict(object="list",data=shelf.listing(owner=owner))
-            elif action=="result":
-                stream,size,mime = shelf.output(key,owner=owner)
             elif action=="submit":
                 params=submission(self.control,target,ctype,body,self.defaults,self.available,state["installed"])
                 reply=shelf.submit(*params,owner=owner)
@@ -438,14 +451,7 @@ class Handler(BaseRequestHandler):
                          (meta["kind"]!="tts" or meta["model"]==SYSTEM or "neuralVoice" in s.hub.components),
                          "当前组件无法恢复此作业，请使用原组件。",409)
                 reply=shelf.action(key,action,owner=owner)
-        if action=="result":
-            with stream:
-                self.begin(mime.encode(),size)
-                while data:=stream.read(65536):
-                    self.send(data)
-                self.end()
-        else:
-            self.json(reply,202 if action=="submit" else 200)
+        self.json(reply,202 if action=="submit" else 200)
 
     def list_models(self):
         rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,

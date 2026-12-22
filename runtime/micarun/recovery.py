@@ -25,14 +25,18 @@ KINDS = {"chat","asr","tts","video","generate","quantize"}
 BAD = "进度文件不完整或版本不兼容，请移除后重新开始。"
 
 
+def stream_digest(f):
+    h=hashlib.sha256()
+    while block:=f.read(2*MIB):
+        h.update(block)
+    return h.hexdigest()
+
+
 def digest(path):
     if path.is_symlink() or not path.is_file():
         raise RunError(BAD)
-    h=hashlib.sha256()
     with path.open("rb") as f:
-        while block:=f.read(2*MIB):
-            h.update(block)
-    return h.hexdigest()
+        return stream_digest(f)
 
 
 def fingerprint(path):

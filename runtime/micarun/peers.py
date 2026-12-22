@@ -328,10 +328,11 @@ class Hub:
                         self.owner = session
                         self.control.condition.notify_all()
                     session.ready(rejoined=grant is None)
+                def authorized():
+                    return not grant or lease_seconds(grant)>0
                 for msg in stream:
-                    with self.control.condition:
-                        if (grant and lease_seconds(grant) <= 0) or not session.handle(msg):
-                            break
+                    if not session.handle(msg,lease=authorized):
+                        break
         except (StopIteration, OSError, TypeError, ValueError, RunError):
             pass
         finally:
