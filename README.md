@@ -1,245 +1,147 @@
 <p align="center">
-  <img src="app/web/mark.svg" alt="MicaRun" width="72" height="72">
+  <img src="app/web/mark.svg" width="64" height="64" alt="">
 </p>
 
 <h1 align="center">MicaRun</h1>
 
 <p align="center">
-  <strong>为 Mac 应用提供本地推理、模型调度和内存管理。</strong><br>
-  Local inference for Apple Silicon apps, with an optional desktop console.
+  <strong>An open-source local AI runtime for Apple silicon.</strong><br>
+  Embed text and speech in a Mac app, or run text, speech and video from the desktop console.
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>下载 v0.17.0</strong></a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">发行说明</a> ·
-  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a> ·
-  <a href="docs/api.md">本地 API</a>
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/integration.md">Swift SDK</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#compare-runtimes">Compare runtimes</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
-<p align="center">v0.17.0 · Apple Silicon · macOS 14+ · Developer ID 签名 · Apple 公证</p>
-
-**[v0.17.0 更新与实测](docs/v0.17.0.md)** · [接入指南](docs/runtime-kit.md) · [Swift SDK](SDK/Sources/MicaRunKit) · [命令行](SDK/Sources/MicaCLI/CLI.swift)
-
-应用可以自带 MicaRunKit，离线完成第一轮对话。多个获授权的应用可共用一个模型进程和一份内存预算。v0.17 让 Swift、命令行和本地 HTTP 接入同一个调度器，支持断开后重新接入、检查上下文长度、复用长对话的开头和批量处理短请求。
-
-上方 DMG 提供桌面控制台。开发者可[从源码构建](#构建与验证)文字、系统语音和完整语音三种开发包，直接在自己的应用中运行，无需启动控制台。
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#新旧版实测">版本实测</a> ·
-  <a href="#五款模型怎么选">模型对比</a> ·
-  <a href="#项目对比">项目对比</a> ·
-  <a href="#构建与验证">构建</a>
+  <a href="https://github.com/MaxForAI/MicaRun/releases/tag/v0.17.0">v0.17.0</a> · macOS 14+ · Apple silicon ·
+  <a href="LICENSE">Apache 2.0</a> ·
+  <a href="https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg.sha256">SHA-256</a>
 </p>
 
-MicaRun 把对话、语音、视频和本地 API 放进一个 Mac 应用，共用模型库和内存预算。长回答可以转到后台，前台先答新问题。空闲时自动释放模型占用的内存。
+**Two apps can use one copy of a model.** When a voice assistant needs a quick reply, MicaRun can pause a writing app’s background draft, answer the question and resume the draft. Idle workers unload automatically.
 
-**“项目预算是多少？”** 转写完一场周会，在「会议与文档」里直接问。点击回答下方的 **00:27**，就能听到预算和提交财务报告的期限。切到[待办](docs/images/meeting-tasks-14.png)，勾选完成的事项，再导出 Markdown。
+**MicaRunKit** lets a Swift app run offline on first launch. Each host is private by default. Invited clients can share the model, queue and memory budget. The **desktop console** adds document search, meeting notes and video tools. Both offer a local HTTP API.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/meeting-answer-14-dark.png">
-  <img src="docs/images/meeting-answer-14.png" width="900" alt="MicaRun 会议与文档。提问项目预算，回答 5 万元，并列出 00:27 可回听的转写原句。">
-</picture>
+## Quickstart
 
-截图使用合成的周会录音、Whisper Base 和 Qwen3 0.6B。后两款模型需另装。要点和待办从原文提取，模型回答附相关片段，日期、金额和负责人可以回到原文核对。
+[Install the app](#try-the-desktop-app) · [Send an HTTP request](#call-the-local-api) · [Run without the GUI](#build-a-headless-app)
 
-## 快速开始
+### Try the desktop app
 
-1. [下载 DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg)，把 MicaRun 拖进「应用程序」并打开。无需账号、Python 或额外的推理服务。界面支持中文、English、日本語、한국어。
-2. 用内置的 **Gemma 3 270M IT · 4 位** 打个招呼，或点「查看本机性能」。这是安装包里唯一的模型，适合离线试用和测速。写作和推理建议再选一款大些的模型。
-3. 在「模型库」勾选「仅预算内」，按用途、厂商和规模筛选。下载后可手选，也能按语言检查后加入自动候选。「自动选择」旁显示实际模型和精度。
+1. [Download the signed and notarized DMG](https://github.com/MaxForAI/MicaRun/releases/download/v0.17.0/MicaRun-0.17.0-full-arm64.dmg), drag MicaRun to Applications and open it.
+2. Send a short greeting. The only bundled model is **Gemma 3 270M IT, 4-bit**. No account, Python install or model download is needed for this step.
+3. Open **Model Library** for larger models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac's memory budget.
 
-> **升级前**　v0.11 及更新的完整版可在「设置 → 软件更新」检查更新。已下载的模型、量化副本、音色与设置会保留。请先保存草稿和临时结果。**从 v0.11 或 v0.12 升级时**，如果要离线保留原来随包的 Qwen3 0.6B 和 Whisper Base，请先留一份旧 DMG 或应用副本。升级后点「模型库 → 从旧版应用导入…」。[升级和恢复说明](docs/updates.md#升级与恢复)
+### Call the local API
 
-| 想做什么 | 直接可用 | 按需安装 |
-| --- | --- | --- |
-| 对话与文档 | 离线对话、导入文字版 PDF、Markdown 和 UTF-8 文本、检索与引用 | 选择目录中的模型或导入兼容的 MLX 文本权重 |
-| 会议与转写 | 可用现有逐字稿回查原文、管理待办和导出笔记 | 转写录音、语音输入和导出 SRT 需 Whisper Tiny、Base、Small 或 Large v3 Turbo Q5 |
-| 合成语音 | 使用 macOS 系统声音朗读和生成 WAV | Kokoro、Qwen3-TTS、VoxCPM2、Fish。后两者支持边生成边播放 |
-| 视频 | 用 Apple Vision 识别画面文字与标签 | Whisper 分析音轨，FastMetal 1.3B QAD 或 FastWan 2.1 生成无声 MP4 |
-| 脚本调用 | 开启本地 API，桌面和脚本共用模型库与调度器 | 安装相应模型后可选模型、授权音色、读取流式文本和 PCM 音频 |
-
-## 新旧版实测
-
-### v0.17 一次超长输入不再让其他客户端重载模型
-
-在 M3 Pro 36 GiB 上，两个客户端共用 Gemma 3 270M IT 4 位。一个客户端请求的输入和输出上限之和超出窗口后，测量另一个客户端下一条短问的首字时间。中英文各三轮，取中位数。
-
-| 版本 | 超限后重载 | 中文首字 | 英文首字 |
-| --- | ---: | ---: | ---: |
-| v0.16.0 | 6 次 / 6 次 | 1,331.2 ms | 1,372.8 ms |
-| v0.17.0 | 0 次 / 6 次 | 12.3 ms | 11.5 ms |
-
-正常请求后两版都在约 12 ms 收到首段文字。表中只衡量超限后的恢复，不含可选的精确分词预估。[长对话的内存与 SSD 缓存对照、并发测试及复现方法](docs/v0.17.0.md)
-
-### v0.16 让两个应用共用本地模型
-
-在 M3 Pro 36 GiB 上，两个客户端交替调用内置 Gemma 3 270M IT 4 位。各自启动时，两个推理进程合计占用 1,295 MiB。授权共享后，一个推理进程占用 644.6 MiB。两组都在预热后采样三次取中位数，释放后推理进程归零。这组数字只统计工作进程。
-
-在同一台 Mac 上，Qwen3 4B Instruct 的冷启动首字中位数从 v0.15 的 9.97 秒降到 v0.16 的 1.74 秒。每版中英文各三轮。另一批磁盘繁忙时的 v0.16 测量达到 10.90 秒。[查看逐项结果、限制与复测方法](docs/v0.16.0.md)
-
-### v0.14 同模型交接
-
-v0.14.0 可以让长回答在生成下一个词元前暂停。同一模型、同一精度下，前台直接复用已加载的权重。短请求结束后，后台接着写。两个请求各自保留上下文。
-
-![公证版复测。后台生成时，中文短请求首字从 2428.24 降至 19.84 毫秒，英文从 2426.96 降至 19.49 毫秒](docs/images/handoff-14.svg)
-
-Apple M3 Pro，36 GiB，macOS 27.2.1。两版使用同一份 Gemma 3 270M IT 4 位权重，后台生成 512 个 token，转入后台约 80 毫秒后发送一条最多 16 个 token 的本地流式请求。首轮对照和两份公证安装包复测分别统计。每轮每种语言交替测 10 对，取中位数。
-
-| 首字（ms） | v0.13.0 | v0.14.0 |
-| --- | ---: | ---: |
-| 首轮 · 中文 | 2,737.08 | 24.37 |
-| 首轮 · 英文 | 2,771.96 | 25.98 |
-| 复测 · 中文 | 2,428.24 | **19.84** |
-| 复测 · 英文 | 2,426.96 | **19.49** |
-
-- **为什么少等了两秒多？** 复测中，旧版在 20 次交接里都换了推理进程，新版 20 次都复用了原进程。中文长回答也从 3.674 秒缩短到 1.261 秒，英文从 3.677 秒缩短到 1.263 秒。
-- **只有一条请求时呢？** 中文首字为 18.60 → 18.74 ms，英文为 17.76 → 17.35 ms。上图衡量的是有后台任务时的等待，不能用来推算模型解码加速倍数。
-- **让前台先回答有什么代价？** 单独在 v0.14.0 比较普通排队与桌面后台让行，Qwen3 4B 中文短请求首字从 4.34 秒降到 0.11 秒，长任务从 4.45 秒增至 4.66 秒。英文长任务耗时增加约 10%。更换模型、精度不同或内存压力过高时，仍可能需要退出并重新加载。
-
-[完整方法与分组结果](docs/v0.14.0.md#同模型交接) · [首轮数据](docs/measurements/local-14.json) · [公证版复测的 40 条记录](docs/measurements/handoff-notarized-14.json) · [复算脚本](docs/measurements/handoff_chart.py)
-
-## 五款模型怎么选
-
-在这台 Mac 上，**日常问答可以先试 Qwen3 4B Instruct**。它在这组短任务里和 8B 都通过了 16 项，内存峰值低约 2.34 GB。随包的 270M 响应快，但只通过了 4 项。35B 这一行使用本机已有的 P14 混合精度权重，未随安装包提供。
-
-| 模型 | 通过项（中 / 英 / 日 / 韩） | 合计 | 中文热首字 | 中文速度 | 内存峰值 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Gemma 3 270M IT | 2 / 1 / 1 / 0 | 4/20 | 13.5 ms | 418.0 tok/s | 1.08 GB |
-| Qwen3 4B Instruct | 5 / 4 / 3 / 4 | 16/20 | 103.5 ms | 42.6 tok/s | 2.98 GB |
-| Qwen3 8B | 5 / 4 / 3 / 4 | 16/20 | 236.5 ms | 24.5 tok/s | 5.32 GB |
-| Qwen3 14B | 5 / 4 / 4 / 4 | 17/20 | 446.5 ms | 14.8 tok/s | 8.90 GB |
-| Qwen3.6 35B A3B · P14 | 5 / 4 / 5 / 5 | 19/20 | 171 ms | 54.5 tok/s | 14.62 GB |
-
-前四款为 4 位。每种语言测五题，分别是编号提取、计算、多轮记忆、代码输出和按要求改写。首字为热启动中位数，内存为四语测试期间推理子进程的最高物理占用采样。样本很小，不能据此判断长文写作或复杂编程水平。[分语言数据与复测](docs/v0.14.0.md#模型质量档案)
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/model-check-14-dark.png">
-  <img src="docs/images/model-check-14.png" width="900" alt="模型库里的实测对比，切换语言可查看该语言的通过项、首字、生成速度和内存峰值">
-</picture>
-
-「模型库 → 实测对比」按所选语言显示峰值。下载前可参考这台测试机的数据。下载后点「仅手动」运行本机检查，每种语言完成五项、至少通过两项后，才可凭此次检查参与该语言的自动选择。可以移出候选、重测或手动指定。
-
-[0.5B 到 72B 的目录和验证记录](docs/v0.13-models.md)列出了各版本的来源、许可与检查范围。目录可查到 72B 的多个精度版本。这台 36 GiB Mac 没有跑 72B 推理。
-
-## 精度与恢复
-
-- **选模型**　「均衡」兼顾短测表现与复用，「智能优先」看任务和语言，「性能优先」参考本机首字与生成速度。还可以单独开启「优先节省内存」。
-- **选精度**　Auto 会检查权重结构并校准可调整的层。内存紧张时，兼容模型可以临时降低部分前馈层的位宽，条件允许后恢复。手动锁定精度会阻止这类切换。具体模型可在 ⓘ 查看[校准和降位结果](docs/v0.14.0.md#逐层校准和精度保护)。
-- **本地量化**　兼容的 8 位仿射权重可生成 6、4 或 3 位副本，保留源文件。Auto 默认使用已有版本。「Auto · 按需量化」允许生成 4 位副本，质量检查未通过的副本留给手动选择。降低精度可能改变回答。[支持范围](docs/v0.13-runtime.md)
-- **暂停与继续**　对话模型默认空闲 120 秒后卸载。重开应用后可在「运行状态 → 未完成的任务」继续。对话保留已生成文字，转写按片段、朗读按段落、视频分析按帧、视频生成按阶段、量化按数据块继续。请保留原文件和对应权重，恢复后新生成的内容可能变化。[跨版本恢复测试](docs/v0.14.0.md#升级和断点)
-
-## 本地 API
-
-在「本地 API」开启服务，复制本次密钥，设为当前终端的 `MICARUN_API_KEY`。下面使用默认端口。服务仅监听本机，默认关闭，关闭后原密钥失效。
+MicaRun supports a subset of OpenAI-compatible endpoints. In **Local API**, choose **Turn on API** and **Copy key**. In a terminal, run `read -rs MICARUN_API_KEY`, paste the key and press Return. Use the port shown in the app if it differs from `11439`.
 
 ```sh
 curl -fsS http://127.0.0.1:11439/v1/chat/completions \
   -H "Authorization: Bearer $MICARUN_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"auto","messages":[{"role":"user","content":"你好！"}]}'
+  -d '{"model":"gemma3-270m-dwq","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":48}'
 ```
 
-- 支持部分 OpenAI 风格接口，包括 Chat Completions、无状态 Responses、文本向量、JSON Schema 子集和流式函数参数。工具由调用方执行。模型缺失时不会擅自下载。
-- 普通 HTTP 请求随会话结束。需要重开后取回结果，请显式提交到 `/v1/jobs` 并保存作业 ID。最多保留 32 个作业，完成结果保留 7 天。重启后用新密钥可管理旧作业。关闭 API 时仍可在[桌面作业列表](docs/images/api-jobs-14.png)继续或清除作业。
+Read `choices[0].message.content` in the response. The API listens only on this Mac. It is off by default and issues a fresh key each time you enable it.
 
-[接口与完整示例](docs/api.md) · [调用「我的音色」](docs/api.md#调用我的音色) · [可恢复作业](docs/api.md#需要跨重启保留时) · [SDK 与中断测试](docs/v0.14.0.md#本地-api)
+[Stream text](docs/integration.md#local-http) · [Generate speech or process video](docs/integration.md#speech-and-video)
 
-## 项目对比
+### Build a headless app
 
-同一台 Mac 上交替做长任务、语音和即时问答时，MicaRun 让你在一个窗口管理模型、精度与内存。下表按各项目的公开功能介绍比较使用场景。上面的性能测试只比较了 MicaRun 的版本和调度方式。
-
-| 你常做的事 | 适合先看的项目 | MicaRun 的取舍 |
-|---|---|---|
-| 在终端运行模型，为自己的程序接入推理 | [Ollama 命令行](https://docs.ollama.com/cli)与[对话 API](https://docs.ollama.com/api/chat)，可指定 `keep_alive` | 从桌面和脚本调用同一队列。普通请求随会话结束，`/v1/jobs` 支持恢复 |
-| 反复试用不同来源的 GGUF、MLX 模型，离线问文档 | [LM Studio](https://lmstudio.ai/docs/app)，提供文档对话和[闲置卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) | 支持目录内版本和经过本机检查的 MLX 文本模型，重点在逐模型精度、本地量化与跨任务内存调度 |
-| 为多人或多个编程工具持续提供推理服务 | [oMLX](https://github.com/jundot/omlx)，侧重连续批处理与内存、SSD 分层的 KV 缓存 | 面向同一台 Mac 上的个人使用，优先保证前台操作，允许后台任务让出内存并恢复 |
-| 部署覆盖文字、图像、音乐、语音和视频的服务 | [LocalAI](https://localai.io/)，提供多类生成能力和兼容接口 | 在 Mac 上识别画面、导出字幕、整理笔记与朗读，接口只监听本机 |
-| 为不同平台上的应用集成本地 AI | [Lemonade](https://lemonade-server.ai/)，提供跨平台运行时、命令行、界面与 SDK | Swift 应用可自带引擎与基础模型。授权后，多个客户端能共享同一份权重和调度预算 |
-
-## 数据与隐私
-
-- 模型推理在本机完成。下载模型和检查更新需要联网。正式版资料库在 `~/Library/Application Support/MicaRun/`，v0.17 预览版使用同级的独立目录 `MicaRun Preview 0.17/`。
-- 「设置 → SSD 对话缓存」默认关闭。开启后可在模型卸载后复用相同的对话前缀。缓存可能包含敏感信息，未单独加密，总量上限 512 MiB，24 小时后失效。关闭新写入后，已有条目可在「本机缓存」里点「清空缓存」删除。
-- 会议、文档和归档的对话默认只在本次使用，也可保留 7 天、30 天或直到手动删除。录音副本单独选择。请在退出前另存临时音视频。
-- 桌面未完成任务默认在本机暂存输入、所需录音和进度。完成、取消或删除后移除进度。可在「设置 → 保留未完成的任务」关闭新任务保存。实时语音不进入跨会话恢复列表。API 作业的输入和结果另行保留，请只把密钥交给可信的本机程序。
-
-安装包中的 Gemma 3 270M IT 由 Google 提供，使用 mlx-community 的 DWQ 转换。使用与分发模型和衍生品须遵守 [Gemma 条款](https://gemma.ai/resources/terms/)及其第 3.2 节和[使用限制](https://gemma.ai/resources/prohibited-use/)。安装包内含条款副本。应用源码采用 Apache-2.0。
-
-## 构建与验证
-
-需要 Apple Silicon Mac、Apple 命令行工具、Git、Python 3.11+ 和 uv。首次构建联网获取锁定的运行库与模型。普通用户只需打开已经构建的应用。
-
-开发者可在不启动控制台的情况下验证推理。以下命令在源码仓库中使用，导出文字、系统语音与完整语音三种运行包。首次构建先执行 `make deps`。
+Build the developer kits from source. You’ll need Xcode Command Line Tools, Swift 5.9+, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). The first build needs internet access. Check `uv --version` before you start. [Build prerequisites](docs/integration.md#build-and-test)
 
 ```sh
+git clone --branch v0.17.0 --depth 1 https://github.com/MaxForAI/MicaRun.git
+cd MicaRun
+make deps
 make developer-kits
 cd dist/MicaRunKit-Text
 ./micactl status
-./micactl ask "你好"
-swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "Hello"
+./micactl ask "Say hello in one sentence."
+swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickstart \
+  -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-[模型推荐、授权共享与作业恢复](docs/runtime-kit.md) · [本机测试口径](docs/v0.17.0.md)
+`status` should report zero workers on a fresh install. The first question loads the bundled model. The [Swift example](Examples/QuickStart/Sources/QuickStart/Example.swift) streams the reply and releases the idle worker. Both commands work with the desktop app closed.
 
-如需单独构建桌面预览，请回到仓库根目录。
+[Embed the runtime in Swift](docs/integration.md#embed-in-swift) · [Connect two clients](docs/integration.md#share-one-model) · [Build and test](docs/integration.md#build-and-test)
 
-```sh
-make preview
-open "dist/preview/MicaRun Preview.app"
-```
+## How it works
 
-重新组装前请先退出预览版。以下命令复用已准备的依赖和本地模型。
+![A Swift app, micactl and a local HTTP client can share a MicaRun host. The scheduler checks memory, queues work and manages model workers.](docs/images/runtime-host.svg)
 
-```sh
-make test
-make preview-image
-make preview-smoke
-make catalog-ui-test
-make preview-ui-test
-make recovery-ui-test
-make preview-input-test
-```
+| Package | Included | Add as needed |
+| --- | --- | --- |
+| `MicaRunKit-Text` | Streaming chat, model selection, local quantization and resumable text jobs | Other MLX text models |
+| `MicaRunKit-Speech` | Text features, macOS speech synthesis and Whisper transcription | Whisper models |
+| `MicaRunKit` | Speech features plus neural voices, including streaming Fish and VoxCPM2 | Voice models and reference audio |
+| Desktop console | Model library, chat, speech, document search, meetings, video analysis and generation, durable HTTP jobs | Whisper, neural voices and video models |
 
-若当前预览版仍在运行，用 `make preview-snapshot` 生成按构建号分开的应用和镜像。v0.17 预览使用独立资料库，同一版本的不同构建请勿同时运行。`preview-image` 生成默认目录下仅供本机使用的临时签名镜像和校验文件。预览测试使用临时资料库。复现断网、恢复和接口测试的方法见 [v0.13.0 记录](docs/v0.13.0.md#验证与复现)和 [v0.14.0 记录](docs/v0.14.0.md#复现)。
+Choose a fixed precision or let **Auto** pick from installed variants. On compatible models, Auto can also lower precision on selected layers under memory pressure. Local quantization saves a separate copy and keeps the source files. The scheduler checks estimated model costs against a shared budget. Total macOS memory use can be higher.
 
-## 设计与版本
+## Benchmarks
 
-[v0.17.0 使用说明、实测与复现](docs/v0.17.0.md) · [源码许可](LICENSE) · [更新流程](docs/updates.md) · [参与开发](CONTRIBUTING.md) · [第三方许可](licenses/README.md)
+All measurements below come from one **Apple M3 Pro with 36 GiB** of unified memory. Unless noted, latency is the wait for the first text chunk. [See methods and raw data](docs/benchmarks.md)
 
-<details>
-<summary>设计文档、历史版本和测试记录</summary>
+### What happens when a second app sends too much text?
 
-- [v0.16.0 共享运行时和开发包](docs/v0.16.0.md)
-- [v0.15.0 首个可嵌入运行时](docs/v0.15.0.md)
-- [v0.14.0 会议与文档、同模型交接](docs/v0.14.0.md)
-- [v0.13.0 正式版与离线迁移](docs/v0.13-release.md)
-- [v0.13.0 按厂商和规模选择模型](docs/v0.13-models.md)
-- [v0.13.0 自动校准、后台让行与重开恢复实测](docs/v0.13-runtime.md)
-- [v0.13.0 单模型预览、四语界面和构建说明](docs/v0.13.0.md)
-- [首版技术设计](docs/architecture.md)
-- [参与开发](CONTRIBUTING.md)
-- [版本计划与发布门槛](docs/plan.md)
-- [运行中换层、35B 和统一调度设计](docs/elastic-design.md)
-- [模型库与桌面界面设计](docs/model-library-design.md)
-- [v0.12.1 Mac 窗口、中文输入与菜单交互](docs/v0.12.1.md)
-- [v0.12.0 本地构建、用法与验收记录](docs/v0.12.0.md)
-- [新增模型的资料和测试模板](docs/model-contributions.md)
-- [v0.11.0 软件更新、验证与发布流程](docs/updates.md)
-- [v0.10.0 流式语音、冷启动和连续朗读实测](docs/v0.10.0.md)
-- [v0.9.0 多模型切换、语音和视频实测](docs/v0.9.0.md)
-- [v0.8.0 逐模型精度、9B 本地量化和实测](docs/v0.8.0.md)
-- [v0.7.0 验收和复现](docs/v0.7.0.md)
-- [逐层精度、35B 专家与视频消融](docs/precision-results.md)
-- [v0.6.0 视频生成和恢复](docs/video-generation.md)
-- [v0.5.0 硬件检测与逐层校准](docs/v0.5.0.md)
-- [v0.4.0 精度切换与 35B 实测](docs/v0.4.0.md)
-- [视频处理和后台让出机制](docs/video-design.md)
-- [v0.3.0 验收和限制](docs/v0.3.0.md)
-- [v0.2.0 模型选择、内存策略与验收](docs/v0.2.0.md)
-- [本机接口指南](docs/api.md)
-- [v0.1.0 验收和限制](docs/v0.1.0.md)
-- [项目许可证 Apache-2.0](LICENSE) 与 [引擎、模型和第三方声明](licenses/README.md)
+Two clients shared Gemma 3 270M IT at 4-bit with a 4,096-token context. The guest sent a long prompt. We timed the host's next short request after either a successful guest response or a context error. Each cell is the median of three runs.
 
-</details>
+| Guest request | Host language | v0.16.0 | v0.17.0 |
+| --- | --- | ---: | ---: |
+| Within budget | English | 11.9 ms | 11.8 ms |
+| Within budget | Chinese | 11.7 ms | 11.8 ms |
+| Over budget | English | 1,372.8 ms | **11.5 ms** |
+| Over budget | Chinese | 1,331.2 ms | **12.3 ms** |
 
-本仓库不存储模型权重、可执行文件或私有对话。
+After the error, v0.16 reloaded the worker in 6 of 6 trials. v0.17 kept it in all six. The time saved comes from avoiding a reload. [Test method and control runs](docs/benchmarks.md#context-errors)
+
+### How much does a cached prefix save?
+
+![Qwen3 4B first-text latency with and without reuse of 512 prefix tokens. All four measurements are lower with caching. See the data table in the benchmark report.](docs/images/prefix-latency.svg)
+
+On warm English requests, reusing 512 tokens cut Qwen3 4B’s median wait from **1,697.7 to 938.3 ms**. After unloading, an SSD hit still requires loading the weights. It helped Qwen3 4B in both languages. For Gemma 270M in English, the median rose from 1,468.6 to 1,501.7 ms. [All cache measurements](docs/benchmarks.md#prefix-reuse)
+
+### Memory, speech and model choice
+
+| Other measurements | Result | Evidence |
+| --- | --- | --- |
+| Two clients, one model · v0.16 | Combined worker memory fell from 1,295 to 644.6 MiB when sharing | [Memory test](docs/benchmarks.md#sharing-a-worker) |
+| Mixed traffic for 20 minutes · v0.17 | 800 requests, 200 background resumes, zero workers left after idle eviction | [Soak test](docs/benchmarks.md#mixed-traffic) |
+| Foreground text and system speech · v0.17 | English first text in 129 ms, first PCM audio in 237 ms | [Interactive test](docs/benchmarks.md#speech-and-foreground-work) |
+| Qwen3 4B vs 8B · v0.14 | 42.28 vs 24.53 tok/s in English, with both passing 16 of 20 short checks across four languages | [Model test](docs/benchmarks.md#choosing-a-model) |
+
+[Full benchmark tables and reproduction steps](docs/benchmarks.md) · [Five models across four languages](docs/benchmarks.md#choosing-a-model) · [Raw v0.17 results](docs/measurements/runtime-17.json)
+
+## Compare runtimes
+
+If your users should be able to open a Mac app and ask a question offline, start with the text kit. For other deployment needs, compare the workflows below. Links point to each project’s documentation. The timings above cover MicaRun only.
+
+| Runtime | Typical workflow | Scheduling and memory |
+| --- | --- | --- |
+| **[MicaRun](docs/integration.md)** | Ship an offline Swift app with its own engine or call the local API | Share a model by invitation, give interactive work priority and release idle workers |
+| [Ollama](https://docs.ollama.com/cli) | Run models in a terminal or call the [chat API](https://docs.ollama.com/api/chat) from a script | [Parallel requests and per-call `keep_alive`](https://docs.ollama.com/faq) |
+| [LM Studio](https://lmstudio.ai/docs/app) | Try GGUF or MLX in a GUI or use headless `llmster` with [SDKs and HTTP](https://lmstudio.ai/docs/developer) | [Load on demand, set idle timeouts and evict unused models](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
+| [oMLX](https://github.com/jundot/omlx) | Serve long, repeated prompts from a Mac menu bar app | [Continuous batching](https://github.com/jundot/omlx#continuous-batching) and a KV cache across RAM and SSD |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Link a C/C++ library for GGUF inference or use its HTTP server | [Parallel decoding and continuous batching](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
+| [LocalAI](https://localai.io/) | Host text, image, speech and video backends behind one API | [Idle timers, model eviction and memory controls](https://localai.io/docs/administration/runtime-settings/index.html) |
+| [Lemonade](https://github.com/lemonade-sdk/lemonade) | Serve text, images and speech on a range of devices | [Limit loaded models by type and evict the least recently used](https://lemonade-server.ai/docs/guide/configuration/multi-model/) |
+
+## Privacy and distribution
+
+- Inference runs locally. Fetching models and checking for updates use the network. The local API never downloads a missing model on request.
+- SSD prefix caching is opt-in. Cached data can contain sensitive information and has no separate encryption. The cache holds up to 24 entries and 512 MiB in total. Entries expire after 24 hours. Turning off writes leaves existing entries until you clear them or they expire.
+- The [Apache 2.0 license](LICENSE) covers MicaRun source code. The bundled Gemma weights have [separate terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited-use/). Review the [third-party notices](licenses/README.md) before distributing a kit.
+
+## Documentation
+
+[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MaxForAI/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
+
+Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Release notes](docs/v0.17.0.md) · [Version history](README.zh-CN.md#设计与版本)

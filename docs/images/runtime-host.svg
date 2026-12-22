@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="292" viewBox="0 0 896 292" role="img" aria-labelledby="title desc">
+  <title id="title">How a MicaRun host shares work</title>
+  <desc id="desc">A Swift app, the CLI and a loopback HTTP client can use one host. It checks memory, schedules requests and releases idle workers. Text is included in every kit. Speech depends on the kit. Video requires the console.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #172234; font-size: 17px; font-variant-numeric: tabular-nums }
+    .title { font-size: 23px; font-weight: 650; letter-spacing: -.45px }
+    .label { font-weight: 600 }
+    .sub { fill: #53627a; font-size: 15px }
+    .number { font-size: 15px; font-weight: 600 }
+    .board { fill: #f7f9fc; stroke: #dfe5ee }
+    .card { fill: #ffffff; stroke: #d6dee9 }
+    .accent { fill: #e9f2ff; stroke: #8eb9ec }
+    .blue { fill: #0a64c9 }
+    .gray { fill: #91a1b6 }
+    .arrow { fill: none; stroke: #73869c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+    .rule { stroke: #d6dee9 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f1f5fc } .sub { fill: #b6c3d6 }
+      .board { fill: #121923; stroke: #354153 } .card { fill: #1b2432; stroke: #465469 }
+      .accent { fill: #122d50; stroke: #357ac7 } .blue { fill: #65aaff }
+      .gray { fill: #74859f } .rule { stroke: #364354 } .arrow { stroke: #9fb2c9 }
+    }
+  </style>
+  <rect x=".5" y=".5" width="895" height="291" rx="16" class="board"/>
+  <g text-anchor="middle">
+    <g class="arrow">
+      <path d="M242 60H258Q266 60 266 68V224Q266 232 258 232H242M242 146H294M287 139L294 146 287 153"/>
+      <path d="M600 146H630V68Q630 60 638 60H652M630 146V224Q630 232 638 232H652M630 146H652"/>
+      <path d="M645 53L652 60 645 67M645 139L652 146 645 153M645 225L652 232 645 239"/>
+    </g>
+    <rect x="24" y="24" width="218" height="72" rx="11" class="card"/>
+    <rect x="24" y="110" width="218" height="72" rx="11" class="card"/>
+    <rect x="24" y="196" width="218" height="72" rx="11" class="card"/>
+    <text x="133" y="55" class="label">Swift app</text>
+    <text x="133" y="77" class="sub">MicaRunKit</text>
+    <text x="133" y="141" class="label">Terminal</text>
+    <text x="133" y="163" class="sub">micactl</text>
+    <text x="133" y="227" class="label">HTTP client</text>
+    <text x="133" y="249" class="sub">Local API · opt-in</text>
+    <rect x="300" y="24" width="296" height="244" rx="13" class="accent"/>
+    <text x="448" y="73" class="title blue">MicaRun host</text>
+    <text x="448" y="99" class="sub">Private or shared by invitation</text>
+    <path d="M329 123H567" class="rule"/>
+    <text x="448" y="161" class="label">Check memory budget</text>
+    <text x="448" y="194" class="label">Prioritize interactive work</text>
+    <text x="448" y="227" class="label">Release idle workers</text>
+    <rect x="654" y="24" width="218" height="72" rx="11" class="card"/>
+    <rect x="654" y="110" width="218" height="72" rx="11" class="card"/>
+    <rect x="654" y="196" width="218" height="72" rx="11" class="card"/>
+    <text x="763" y="55" class="label">Text</text>
+    <text x="763" y="77" class="sub">MLX · all profiles</text>
+    <text x="763" y="141" class="label">Speech</text>
+    <text x="763" y="163" class="sub">Transcription and voices</text>
+    <text x="763" y="227" class="label">Video</text>
+    <text x="763" y="249" class="sub">Desktop only</text>
+  </g>
+</svg>
