@@ -22,12 +22,15 @@ import MicaRunKit
             let connection = take("--connect"), output = take("--connection")
             let listen = take("--port"), apiPort = take("--api-port")
             let cacheMode = take("--cache") ?? "memory"
-            let precisionArg = take("--precision") ?? "auto"
+            let precisionFlag = take("--precision")
+            let precisionArg = precisionFlag ?? "auto"
             let precision: Precision
             switch precisionArg {
             case "source": precision = .source
             case "saved": precision = .saved
             case "auto": precision = .auto
+            case "desktop" where (connection != nil || apiPort != nil) && (args.first == "plan" || args.first == "job"):
+                precision = .saved
             default:
                 guard let value = Int(precisionArg), (1...32).contains(value) else { throw MicaError(usage) }
                 precision = .bits(value)
@@ -39,21 +42,28 @@ import MicaRunKit
             let folder = take("--data").map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.homeDirectoryForCurrentUser
                     .appendingPathComponent("Library/Application Support/MicaRunKit CLI")
-            let model = take("--model") ?? "auto"
+            let selected = take("--model")
+            let model = selected ?? "auto"
+            let jobFile = take("--job-key")
             let cmd = args.first ?? "status"
             let language = languageFlag ?? (cmd == "transcribe" ? "auto" : "zh")
             let text = args.dropFirst().joined(separator: " ")
             if ["help","-h","--help"].contains(cmd) { print(usage); return }
             if cmd == "version" { print(MicaRuntime.version); return }
+            if cmd == "job-key" {
+                guard args.count == 2 else { throw MicaError(usage) }
+                try Service.writePrivate(args[1], data:JobCommands.newKey())
+                print("OK")
+                return
+            }
             let start = ProcessInfo.processInfo.systemUptime
             guard let cache = PrefixCache(rawValue:cacheMode),
                   connection == nil || apiPort == nil,
                   cmd == "serve" ? (output != nil && apiPort == nil && connection == nil) : (output == nil && listen == nil),
                   !["--connect","--connection","--api-port","--port","--cache","--precision"].contains(where:args.contains)
             else { throw MicaError(usage, code:.invalidRequest) }
-            let kit: MicaRuntime
+            var endpoint: LocalEndpoint?
             if connection != nil || apiPort != nil {
-                let endpoint: LocalEndpoint
                 if let connection {
                     endpoint = try Service.read(connection)
                 } else {
@@ -61,6 +71,15 @@ import MicaRunKit
                     else { throw MicaError("请设置 MICARUN_API_KEY 并提供本机接口端口。") }
                     endpoint = try LocalEndpoint(port:port, accessKey:key)
                 }
+            }
+            if cmd == "job" || cmd == "plan" {
+                try await JobCommands.run(args, endpoint:endpoint, keyFile:jobFile, approved:approved,
+                    engine:engine, folder:folder, model:selected, language:languageFlag,
+                    precision:precisionFlag == nil ? nil : precision, policy:precisionFlag)
+                return
+            }
+            let kit: MicaRuntime
+            if let endpoint {
                 let scope: Scope = cmd == "transcribe" ? .asr : cmd == "voices" ? .tts : .chat
                 kit = try await endpoint.connect(client:"cli-"+UUID().uuidString, scopes:[scope])
             } else {
@@ -211,7 +230,14 @@ import MicaRunKit
       serve --connection NEW_PRIVATE_FILE [--port 0]   (stdin: release | status | stop)
       --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
       --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
-      cache | clear-cache --approve | ask TEXT [--cache memory|ssd|off]
+      [--connect FILE] plan chat|asr|tts|video|generate [--persistent] [--input-bytes N]
+        [--audio] [--audio-model ID] [--profile quick|standard|wide|native]
+      job-key NEW_PRIVATE_FILE       (create once per client and keep for restarts)
+      --connect FILE --job-key PRIVATE_FILE job list | get ID | pause ID | cancel ID
+        job resume ID --approve | delete ID --approve | result ID [--output NEW_FILE]
+        job submit chat|tts|generate TEXT [--voice ID] [--profile quick] [--seed N] --approve
+        job submit video|asr FILE [--step 5] [--audio] [--language auto] --approve
+      cache | clear-cache --approve | ask TEXT [--cache memory|adaptive-ssd|ssd|off]
       --model ID batch "TEXT 1" "TEXT 2" ["TEXT 3" "TEXT 4"]
       --model ID precision | ask TEXT [--precision auto|source|saved|BITS]
       --model ID --precision BITS quantize | select-precision | remove-copy --approve

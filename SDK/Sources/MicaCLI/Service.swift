@@ -9,9 +9,12 @@ private final class LeaseFile {
     private let url: URL
     private let fd: Int32
 
-    init(_ url: URL, endpoint: LocalEndpoint) throws {
+    convenience init(_ url: URL, endpoint: LocalEndpoint) throws {
+        try self.init(url, data: JSONEncoder().encode(endpoint))
+    }
+
+    init(_ url: URL, data: Data) throws {
         self.url = url
-        let data = try JSONEncoder().encode(endpoint)
         fd = open(url.path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw MicaError("连接文件已存在或目录不可写，请选择一个新文件。") }
         do {
@@ -62,7 +65,15 @@ enum Service {
         throw MicaError("本机共享转写支持 5 分钟以内的音频。")
     }
 
+    static func writePrivate(_ path: String, data: Data) throws {
+        _ = try LeaseFile(URL(fileURLWithPath:path), data:data)
+    }
+
     static func read(_ path: String) throws -> LocalEndpoint {
+        try JSONDecoder().decode(LocalEndpoint.self, from: privateContents(path))
+    }
+
+    static func privateContents(_ path: String) throws -> Data {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw MicaError("找不到连接文件。") }
         defer { Darwin.close(fd) }
@@ -72,7 +83,7 @@ enum Service {
             throw MicaError("需要当前用户的私有连接文件。")
         }
         let handle = FileHandle(fileDescriptor:fd, closeOnDealloc:false)
-        return try JSONDecoder().decode(LocalEndpoint.self, from:handle.read(upToCount:4096) ?? Data())
+        return try handle.read(upToCount:4096) ?? Data()
     }
 
     @MainActor static func serve(_ kit: MicaRuntime, file: String, port: Int) async throws {

@@ -18,7 +18,7 @@ from .recovery import Record, KEY, BAD, digest, encoded, fingerprint
 
 JOBS = b"/v1/jobs"
 JOB_MEDIA = {b"/v1/jobs/audio/transcriptions":"asr", b"/v1/jobs/videos/analysis":"video"}
-JOB_URL = re.compile(rb"/v1/jobs/job_([0-9a-f]{32})(?:/(resume|cancel|result))?")
+JOB_URL = re.compile(rb"/v1/jobs/job_([0-9a-f]{32})(?:/(pause|resume|cancel|result))?")
 LIFETIME = 7*86400
 MAX_JOBS = 32
 KINDS = ("chat","asr","video","tts","generate")
@@ -42,7 +42,7 @@ def route(target, method):
     if not match:
         return None
     action=match[2].decode() if match[2] else "delete" if method==b"DELETE" else "get"
-    expected = {"delete":b"DELETE","resume":b"POST","cancel":b"POST"}.get(action,b"GET")
+    expected = {"delete":b"DELETE","pause":b"POST","resume":b"POST","cancel":b"POST"}.get(action,b"GET")
     need(method==expected,"方法不支持。",405)
     return False,False,match[1].decode(),action
 
@@ -146,7 +146,7 @@ class Journal(Record):
         self.frozen=False
         super().discard()
 
-    def create_dir(self,kind,args,payload,preset):
+    def create_dir(self,kind,args,payload,preset,owner=None):
         self.root.mkdir(mode=0o700)
         (self.root/".micarun-task").write_text(self.key)
         self.work.mkdir(mode=0o700)
@@ -158,6 +158,8 @@ class Journal(Record):
             args["path"]=str(path)
         self.meta=dict(kind=kind,model=args["model"],created_at=int(time.time()),
                        precision=args.get("precision",""),preset=preset)
+        if owner is not None:
+            self.meta["owner"]=owner
         self.set_status("queued")
 
     def set_status(self,status,**fields):
@@ -176,6 +178,8 @@ class Journal(Record):
         if not self.owned():
             raise RunError(BAD)
         meta=read_file(self.status,8192)
+        if "owner" in meta and not re.fullmatch("[a-f0-9]{64}",meta["owner"]):
+            raise RunError(BAD)
         if (meta["kind"] not in KINDS or meta["status"] not in (*TERMINAL,"queued","running","paused")
                 or not isinstance(meta["model"],str) or not re.fullmatch("[a-zA-Z0-9_-]{1,72}",meta["model"])
                 or any(type(meta[k]) is not int for k in ("created_at","updated_at","expires_at"))):
@@ -221,8 +225,18 @@ class Journal(Record):
                                           "error","cursor","content_type","size") if k in self.meta}
         if self.job:
             details.update(attempt=self.job.resumed,**progress(self.job.kind,self.job.cursor,self.job.progress))
+            # Stable, scoped machine codes only. Worker labels may contain input.
+            if self.pause_requested:
+                details["wait_code"]="saving"
+            elif self.job.cancel.is_set():
+                details["wait_code"]="cancelling"
+            elif self.job.wait_code:
+                details["wait_code"]=self.job.wait_code
+                details["status"]="queued"
         elif "cursor" in details:
             details.update(progress(self.meta.get("phase",self.meta["kind"]),details["cursor"],self.meta))
+        if details["status"]=="paused":
+            details["wait_code"]="resumeRequired"
         return dict(id="job_"+self.key,object="local.job",**details)
 
     def run(self,kind,args,state=None):
@@ -251,7 +265,8 @@ class Journal(Record):
                 args["precision"]=self.meta["precision"]
         if kind=="tts" and self.meta.get("preset"):
             c=self.shelf.control
-            current=c.voices.resolve(self.meta["preset"],c.installed)
+            current=(c.voices.private_voice(self.meta["preset"],c.installed,self.shelf.voice_ids)
+                     if self.shelf.client else c.voices.resolve(self.meta["preset"],c.installed))
             if not current or any(args[k]!=v for k,v in current.items() if k!="voice" or v!="auto"):
                 raise RunError("请重新授权原音色后继续。")
         self.run(kind,args,state)
@@ -380,9 +395,10 @@ class Journal(Record):
 
 
 class ApiJobs:
-    def __init__(self,control,data,emit,*,client=""):
+    def __init__(self,control,data,emit,*,client="",voice_ids=frozenset()):
         self.control,self.emit=control,emit
         self.client=client
+        self.voice_ids=voice_ids
         self.models=control.engines.models
         self.root=Path(data)/"api-jobs"
         self.jobs={}
@@ -411,15 +427,16 @@ class ApiJobs:
                 except OSError:
                     pass
 
-    def listing(self):
+    def listing(self, *, owner=None):
         with self.control.condition:
             self.expire()
-            return [j.view() for j in sorted(self.jobs.values(),key=lambda r:-r.meta["created_at"])]
+            return [j.view() for j in sorted(self.jobs.values(),key=lambda r:-r.meta["created_at"])
+                    if j.meta.get("owner")==owner]
 
     def publish(self):
         self.emit(dict(event="apiJobs",items=self.listing()))
 
-    def submit(self,kind,args,payload=None,preset=None):
+    def submit(self,kind,args,payload=None,preset=None,*,owner=None):
         with self.control.condition:
             self.expire()
             need(len(self.jobs)<MAX_JOBS,"最多保留 32 个作业，请先清除旧作业。",429)
@@ -431,7 +448,7 @@ class ApiJobs:
             self.jobs[journal.key]=journal
             try:
                 request=dict(args)
-                journal.create_dir(kind,request,payload,preset)
+                journal.create_dir(kind,request,payload,preset,owner)
                 journal.run(kind,request)
             except EXCEPTIONS as exc:
                 self.jobs.pop(journal.key,None)
@@ -441,25 +458,28 @@ class ApiJobs:
                 raise Problem(503,"无法保存或排队此作业，请检查磁盘与调度状态。") from exc
             return journal.view()
 
-    def find(self,key):
+    def find(self,key,*,owner=None):
         self.expire()
-        need(isinstance(key,str) and key in self.jobs,"找不到作业。",404)
+        need(isinstance(key,str) and key in self.jobs and self.jobs[key].meta.get("owner")==owner,
+             "找不到作业。",404)
         return self.jobs[key]
 
-    def pause(self, key):
-        """A private SDK connection may park just its own durable work."""
+    def pause(self, key, *, owner=None):
+        """Persist the next acknowledged boundary, without switching to another shelf."""
         with self.control.condition:
-            item = self.find(key)
-            need(self.client and item.job is not None, "当前作业无法暂停。", 409)
+            item = self.find(key,owner=owner)
+            need(item.job is not None, "当前作业无法暂停。", 409)
             item.pause_requested = True
             self.control.cancel(item.job.id)
             return item.view()
 
-    def action(self,key,action):
+    def action(self,key,action,*,owner=None):
         with self.control.condition:
-            item=self.find(key)
+            item=self.find(key,owner=owner)
             if action=="get":
                 return item.view()
+            if action=="pause":
+                return self.pause(key,owner=owner)
             if action=="resume":
                 need(not item.job and item.meta["status"]=="paused","此作业当前不可继续。",409)
                 try:
@@ -468,6 +488,7 @@ class ApiJobs:
                     raise Problem(409,"无法继续，请检查原模型、音色授权和进度文件。") from exc
             elif action=="cancel":
                 if item.job:
+                    item.pause_requested=False
                     self.control.cancel(item.job.id)
                 elif item.meta["status"]=="paused":
                     item.set_status("cancelled")
@@ -493,9 +514,9 @@ class ApiJobs:
             shutil.copyfileobj(source,out,2*MIB)
         self.emit(dict(event="jobOutput",path=out.name))
 
-    def output(self,key):
+    def output(self,key,*,owner=None):
         with self.control.condition:
-            item=self.find(key)
+            item=self.find(key,owner=owner)
             need(item.meta["status"]=="completed" and item.owned(),"作业尚无结果。",409)
             kind=item.meta["kind"]
             path=item.root/("result"+SUFFIX.get(kind,".json"))

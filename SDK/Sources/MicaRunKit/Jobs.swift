@@ -13,14 +13,16 @@ public struct JobKey: Codable, Sendable, CustomStringConvertible, CustomDebugStr
     public var debugDescription: String { description }
 }
 
-public struct SavedJob: Decodable, Sendable, Identifiable {
+public struct SavedJob: Codable, Sendable, Identifiable {
     public let id, kind, model, status: String
-    public let error, cursorUnit, contentType: String?
+    public let error, phase, cursorUnit, contentType: String?
+    public let waitCode: String?
     public let cursor, total, size, attempt: Int?
     public let createdAt, updatedAt, expiresAt: Int
     enum CodingKeys: String, CodingKey {
-        case id, kind, model, status, error, cursor, total, size, attempt
+        case id, kind, model, status, error, phase, cursor, total, size, attempt
         case cursorUnit = "cursor_unit", contentType = "content_type"
+        case waitCode = "wait_code"
         case createdAt = "created_at", updatedAt = "updated_at", expiresAt = "expires_at"
     }
 }
@@ -57,8 +59,7 @@ extension MicaRuntime {
 
     public func enqueueSpeech(_ text: String, options: SpeechOptions = .init(),
                               approved: Bool) async throws -> SavedJob {
-        try await enqueue("tts", args:["text":text, "model":options.model, "rate":options.rate,
-                                       "voice":options.voice, "instructions":options.instructions], approved:approved)
+        try await enqueue("tts", args:options.arguments(text), approved:approved)
     }
 
     public func enqueueTranscription(pcm16k pcm: Data, language: String = "auto",
@@ -67,6 +68,26 @@ extension MicaRuntime {
         return try await withUpload(pcm) { id in
             try await enqueue("asr", args:["upload":id, "model":model, "language":language], approved:true)
         }
+    }
+
+    /// The host copies a short local MOV/MP4/M4V to its private shelf. Optional
+    /// subtitles use the selected ASR model after the last frame.
+    public func enqueueVideoAnalysis(_ file: URL, step: Int = 5, audio: Bool = false,
+                                     model: String = "apple-vision", audioModel: String = "whisper-base",
+                                     approved: Bool) async throws -> SavedJob {
+        try await require("video")
+        guard file.isFileURL else { throw MicaError("请选择本机视频。", code: .invalidRequest) }
+        return try await enqueue("video", args: ["path":file.path, "step":step, "audio":audio,
+            "model":model, "audioModel":audioModel], approved:approved)
+    }
+
+    public func enqueueVideoGeneration(_ prompt: String, profile: VideoProfile = .standard,
+                                       seed: UInt32 = 42, model: String = "fastmetal-1-3b-qad",
+                                       adaptive: Bool? = nil, approved: Bool) async throws -> SavedJob {
+        try await require("generate")
+        var args: [String:Any] = ["prompt":prompt, "profile":profile.rawValue, "model":model, "seed":seed]
+        if let adaptive { args["adaptive"] = adaptive }
+        return try await enqueue("generate", args:args, approved:approved)
     }
 
     /// Pause acknowledges the request. Wait for status == "paused" before resuming.
@@ -81,7 +102,7 @@ extension MicaRuntime {
         _ = try await result("job", ["target":id, "action":"delete"])
     }
 
-    /// JSON for chat and transcription, WAV for speech. The caller can stream
+    /// JSON for chat, transcription and analysis, WAV for speech, MP4 for generation. The caller can stream
     /// to a file without exposing or modifying the runtime's own result file.
     public func readJob(_ id: String, consume: (Data) throws -> Void) async throws {
         guard !readingJob else { throw MicaError("请先完成当前结果的读取。", code: .busy) }

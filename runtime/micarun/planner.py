@@ -137,6 +137,9 @@ class Task:
     resumed: int = 0
     requeued: float = 0
     stage: str = "等待调度"
+    wait_code: str = "pending"
+    pressure_yields: int = 0
+    stable_since: float = 0
     charge: int = 0
     started: float = 0
     choice: str = ""
@@ -368,7 +371,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         desired = amount + (0 if "asr" in busy else reserve)
         if desired <= room:
             return Decision("run", label(job.cursor), amount, model)
-        if warm and "chat" not in busy and not job.resumed:
+        if warm and "chat" not in busy and (not job.resumed or time.monotonic()-job.requeued >= 1):
             return Decision("evict", "为视频生成释放闲置文本模型")
         return Decision("wait", "等待视频生成空间")
 
@@ -385,7 +388,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         if desired <= room:
             return Decision("run", "从已完成的画面继续" if job.resumed else "后台画面分析",
                             VIDEO_RESERVE, job.args.get("model", VISION))
-        if warm and "chat" not in busy and not job.resumed:
+        # A resumed video may need the exact RAM just granted to a foreground
+        # turn. Give a follow-up one second, not the full model idle timeout.
+        if warm and "chat" not in busy and (not job.resumed or time.monotonic()-job.requeued >= 1):
             return Decision("evict", "为视频分析释放闲置文本模型")
         return Decision("wait", "等待视频分析空间")
 

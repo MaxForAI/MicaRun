@@ -47,10 +47,33 @@ class Upload:
         self.folder.cleanup()
 
 
+def speech_params(session, raw):
+    """Resolve a saved voice inside the host without disclosing its configuration."""
+    voice = raw.get("voice", "auto")
+    model = raw.get("model", SYSTEM)
+    if isinstance(voice, str) and voice.startswith("preset_"):
+        choices = getattr(session.control, "voices", None)
+        row = choices and choices.private_voice(voice, session.control.installed, session.voice_ids)
+        if not row:
+            raise RequestError("forbidden", "音色未获授权或尚未就绪。")
+        if (model != row["model"] or any(k in raw for k in ("instructions","rate","lightweight"))):
+            raise RequestError("invalidRequest", "请使用与预设一致的模型，且不要覆盖预设参数。")
+        raw = dict(row, text=raw.get("text"))
+        model = row["model"]
+    elif "manage" not in session.scopes and (model != SYSTEM or voice not in VOICES):
+        raise RequestError("forbidden", "请使用标准声音或获授权的个人音色。")
+    if session.hub and "neuralVoice" not in session.hub.components and model != SYSTEM:
+        raise RequestError("unsupported", "当前运行组件仅含系统语音。")
+    return raw
+
+
 def voices(session):
-    """System choices are public; saved presets and private voice IDs stay local."""
+    """Never include a saved voice's instructions, rate or private Apple ID."""
     c = session.control
     options = [dict(id=voice, name=voice, model=SYSTEM) for voice in VOICES]
+    if getattr(c, "voices", None):
+        options.extend(row for row in c.voices.private_options(c.installed, session.voice_ids)
+                       if row["model"] == SYSTEM or not session.hub or "neuralVoice" in session.hub.components)
     if "manage" in session.scopes:
         if getattr(c, "voices", None):
             options.extend(dict(id=row["voice"], name=row["name"], model=SYSTEM, language=row["language"])

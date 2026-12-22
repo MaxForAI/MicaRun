@@ -6,6 +6,20 @@ public struct VoiceOption: Decodable, Sendable {
 }
 
 extension MicaRuntime {
+    /// Saves parameters only, privately. This never opts the voice into HTTP sharing.
+    public func saveVoice(_ name: String, options: SpeechOptions, approved: Bool) async throws -> String {
+        try await require("voicePresets")
+        guard !options.voice.hasPrefix("preset_") else { throw MicaError("请先选择原始声音。") }
+        let packet = try await result("saveVoice", ["name":name, "args":try options.arguments(), "approved":approved])
+        guard let id = packet.result, id.hasPrefix("preset_") else { throw MicaError("未能保存音色。") }
+        return id
+    }
+
+    public func removeVoice(_ id: String, approved: Bool) async throws {
+        try await require("voicePresets")
+        _ = try await result("removeVoice", ["preset":id, "approved":approved])
+    }
+
     public func voices() async throws -> [VoiceOption] {
         try await require("voices")
         guard let choices = try await result("voices").voices else { throw MicaError("未收到音色列表。") }

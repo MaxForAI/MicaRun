@@ -117,6 +117,23 @@ class Voices:
                 return False
             return clean(row)
 
+    def private_options(self, installed, grants):
+        """A host uses None. An invited session gets an immutable set of IDs."""
+        with self.lock:
+            return [dict(id=row["id"], model=row["model"], name=row["name"])
+                    for key, row in self.saved.items() if (grants is None or key in grants)
+                    and self.available(row, installed)]
+
+    def private_voice(self, key, installed, grants):
+        # HTTP sharing and an SDK session grant are independent. Always look
+        # up the live record so removing a preset also invalidates saved jobs.
+        with self.lock:
+            row = self.saved.get(key)
+            if (not row or grants is not None and key not in grants
+                    or not self.available(row, installed)):
+                return None
+            return clean(row)
+
     def update(self, msg):
         action = msg.get("action")
         if action == "refresh":

@@ -13,7 +13,7 @@ from .capabilities import supports_layers
 from .calibration import identity
 from .engines import Advance, IntegrityError, RequestRejected, RunError, Yielded
 from .motion_spec import label, final_precision
-from .routing import SYSTEM, updated_routes
+from .routing import FISH, SYSTEM, updated_routes
 from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
@@ -295,10 +295,12 @@ class Controller:
             raise RunError("指定精度需要选择已安装的模型和本地精度副本。")
         job.precision_modes[name] = str(precision)
 
-    def forecast(self, kind, args, *, precision="auto"):
+    def forecast(self, kind, args, *, precision="auto", http=False):
         # Never evict, warm, calibrate, or mutate an existing task during a quote.
         job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
-        return self._quote(job, precision)
+        if http and kind=="chat":
+            job.args["precision"]=precision
+        return self._quote(job, precision, http=http)
 
     def warm_advice(self, args, precision, *, kind="chat"):
         """An intent to type must never allocate under pressure or evict a peer."""
@@ -316,7 +318,10 @@ class Controller:
                 if not worker:
                     return "disabled"
                 if worker.pid:
-                    return "resident" if worker.model == SYSTEM else "keepResident"
+                    same = worker.model == args.get("model", SYSTEM)
+                    if same and worker.model == FISH:
+                        same = worker.lightweight == args.get("lightweight", False)
+                    return "resident" if same else "keepResident"
                 if plan.action != "run" or plan.amount > available - 768*MIB:
                     return "budget"
                 if time.monotonic()-self.last_voice_hint < min(30,self.idle):
@@ -343,12 +348,17 @@ class Controller:
         job = Task("advice", "chat", dict(model="auto"), intent=(language, purpose), sink=lambda _: None)
         return self._quote(job, "auto")
 
-    def _quote(self, job, precision):
+    def _quote(self, job, precision, *, http=False):
         with self.condition:
             self._configure(job)
-            self._client_policy(job, precision)
+            if not http:
+                self._client_policy(job, precision)
             job.deep = self.deep
             _, footprints, available, pressure = self._read()
+            voice = getattr(self.engines, "voice", None)
+            if (job.kind == "tts" and voice and voice.pid and "tts" not in self.busy
+                    and voice.model == job.args["model"] and available is not None):
+                available += min(voice.charge, footprints.get("tts") or 0)
             active = self.busy.get("chat")
             yielding = active if active and active.maintenance else None
             return self._plan(job, available, pressure, footprints, time.monotonic(), releasing=yielding)
@@ -381,10 +391,12 @@ class Controller:
         if kind == "chat" and not prepare and not restore and not journal:
             if sink is None:
                 prefix_cache = ("desktop", "ssd" if self.ssd_cache else "memory")
-            if prefix_cache and prefix_cache[1] in ("memory", "ssd"):
+            if prefix_cache and prefix_cache[1] in ("memory", "ssd", "adaptive-ssd"):
                 job.prefix_config = dict(scope=prefix_cache[0])
-                if prefix_cache[1] == "ssd" and self.prefix_disk:
+                if prefix_cache[1] in ("ssd", "adaptive-ssd") and self.prefix_disk:
                     job.prefix_config["directory"] = str(self.prefix_disk.root)
+                    if prefix_cache[1] == "adaptive-ssd":
+                        job.prefix_config["adaptive"] = True
         if kind=="chat" and sink is not None and args.get("precision") in ("source","desktop"):
             job.args["precision"]=args["precision"]
         if kind=="chat" and sink is not None and args.get("embedding") is True:
@@ -707,6 +719,7 @@ class Controller:
                 job.started = job.charge = 0
                 job.requeued = time.monotonic()
                 job.stage = "等待" + label(job.cursor)
+                job.wait_code = "nextStage"
                 job.advancing = True
                 job.yield_requested.clear()
                 self.queue.append(job)
@@ -715,6 +728,7 @@ class Controller:
             if status == "deferred":
                 job.started = job.charge = 0
                 job.resumed += 1
+                job.wait_code = "handoff"
                 if job.kind == "tts" and job.checkpoint is not None:
                     job.checkpoint.deferred(job.cursor)
                 job.requeued = time.monotonic()
@@ -937,6 +951,7 @@ class Controller:
             self.emit(dict(event="released", **self.last_release))
         if self.suspended:
             for task in self.queue:
+                task.wait_code = "paused"
                 task.stage=("已暂停，已在本机保存进度" if task.record and not task.record.warned
                             else "已暂停 · "+("恢复时从头重试" if task.resumed and not task.cursor else "等待继续"))
             return
@@ -964,6 +979,9 @@ class Controller:
             self.relaxed_since=0
         for kind, job in self.busy.items():
             if pressure == "critical" or (job.background and pressure == "warning"):
+                if job.background and not job.yield_requested.is_set():
+                    job.pressure_yields += 1
+                    job.stable_since = 0
                 job.interrupted = False
                 job.yield_requested.set()
                 job.stage = "因内存压力暂时退出"
@@ -1005,7 +1023,7 @@ class Controller:
                 task.requeued=now
             # A local quality pass consists of short, cancellable background turns.
             # Let its next turn wait for memory like other resumable work.
-            patient = task.resumed or task.advancing or task.automatic_copy or task.probing
+            patient = task.resumed or task.advancing or task.automatic_copy or task.probing or task.record
             timeout = self.wait_seconds * (10 if patient else 1)
             if now-(task.requeued or task.created) > timeout:
                 self.queue.remove(task)
@@ -1022,12 +1040,23 @@ class Controller:
                 self._send(task, "failed", message="当前资源不可用，已跳过预热。")
                 continue
             if task.background and pressure in ("warning","critical"):
+                task.wait_code = "memoryPressure"
+                task.stable_since = 0
                 if speech is not None:
                     speech.may_resume(now, False)
                 task.stage = "等待内存恢复"
                 continue
+            if task.background and task.pressure_yields >= 2:
+                # Flapping VM pressure must not repeatedly reload the same
+                # large worker on every brief normal reading.
+                task.stable_since = task.stable_since or now
+                if now - task.stable_since < min(10, 2 * (task.pressure_yields-1)):
+                    task.wait_code = "stabilizing"
+                    task.stage = "等待系统内存稳定"
+                    continue
             if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
+                task.wait_code = "memoryPressure" if pressure in ("critical","warning") else "handoff"
                 if speech is not None:
                     speech.may_resume(now, False)
                     task.stage = "等待内存恢复"
@@ -1037,6 +1066,7 @@ class Controller:
                 if speech is not None:
                     speech.may_resume(now, False)
                 task.stage = "等待前台任务"
+                task.wait_code = "foreground"
                 continue
             room = available
             cached = voice and voice.model and "tts" not in self.busy
@@ -1070,9 +1100,11 @@ class Controller:
             if speech is not None:
                 ready = speech.may_resume(now, decision.action == "run")
                 if not ready and decision.action == "run":
+                    task.wait_code = "stabilizing"
                     task.stage = "等待内存稳定"
                     continue
             if decision.action == "evict":
+                task.wait_code = "releaseIdle"
                 engine.unload()
                 self.reason = decision.reason
                 return  # resample, then reconsider the same queue
@@ -1083,6 +1115,8 @@ class Controller:
                     and self._request_copy(task,wait=True)):
                 continue
             if decision.action == "wait":
+                task.wait_code = ("busy" if task.kind in self.busy else "memoryPressure"
+                                  if pressure in ("critical", "warning") else "capacity")
                 if not task.background and decision.reason == "等待可用内存":
                     for other in self.busy.values():
                         if other.background or (task.kind in ("asr", "tts") and other.kind == "chat"):
@@ -1137,6 +1171,7 @@ class Controller:
             task.saved_tokens = task.cache_limit = 0
             task.charge = decision.amount
             task.started, task.stage = now, "正在启动"
+            task.wait_code = ""
             if task.record:
                 task.record.flush(task,force=True)
             self.busy[task.kind] = task

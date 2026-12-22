@@ -12,6 +12,7 @@ import time
 from .engines import RunError
 from .kit_config import PROFILES, PUBLIC, RequestError
 from .kit_library import ModelLibrary
+from .routing import SYSTEM
 from .session import Session, check_id, lines
 
 
@@ -90,7 +91,10 @@ class Hub:
         self.profile = profile
         self.components = set(PROFILES[profile])
         self.public = PUBLIC & (self.components | {"observe", "jobs"})
-        self.owner = Session(control, name, send, self.public | {"manage"}, self)
+        # The media methods below accept a path chosen by the host. A guest
+        # invitation never carries permission to read the host's files.
+        self.owner_scopes = self.public | {"manage"} | (self.components & {"video","generate"})
+        self.owner = Session(control, name, send, self.owner_scopes, self)
         self.claims = {}
         self.library = ModelLibrary(self, data) if data else None
         self.api = None
@@ -124,16 +128,24 @@ class Hub:
         if op == "revoke":
             return dict(accepted=self.revoke(name))
         scopes, ttl = msg.get("scopes"), msg.get("ttl", 300)
-        if (not isinstance(scopes, list) or not scopes or not set(scopes) <= self.public or
+        ids = msg.get("voiceIDs", [])
+        if (not isinstance(scopes, list) or not scopes or not all(isinstance(k,str) for k in scopes)
+                or not set(scopes) <= self.public or
                 ("jobs" in scopes and not set(scopes) & {"chat", "tts", "asr"}) or
                 type(ttl) is not int or not 1 <= ttl <= 3600 or name == self.owner.label or
                 name in self.claims or len(self.claims) >= 8):
             raise RequestError("invalidRequest", "请使用独立应用名称、有限时长和当前组件可分享的权限。")
+        if (not isinstance(ids,list) or len(ids)>128 or not all(isinstance(k,str) for k in ids)
+                or ids and (issuer is not None or "tts" not in scopes or not self.data or
+                            not set(ids) <= {v["id"] for v in self.control.voices.private_options(
+                                self.control.installed, None)
+                                if v["model"] == SYSTEM or "neuralVoice" in self.components})):
+            raise RequestError("forbidden", "仅启动应用可向语音连接授予已就绪的音色。")
         if self.listener is None:
             self._start()
         key = secrets.token_urlsafe(32)
         grant = dict(key=key, scopes=set(scopes), expires=time.monotonic()+ttl,
-                     expiresWall=time.time()+ttl, issuer=issuer)
+                     expiresWall=time.time()+ttl, issuer=issuer, voice_ids=frozenset(ids))
         # Expiry must not depend on telemetry ticks, traffic or a client polling.
         self.claims[name] = grant
         timer = threading.Timer(ttl, self._expire, args=(name, grant))
@@ -295,7 +307,7 @@ class Hub:
                         if not (self.owner.closed and self._computing() and self.join and
                                 self.join.accept(name, token)):
                             return
-                        scopes = self.public | {"manage"} if self.join.key else self.public - {"jobs"}
+                        scopes = self.owner_scopes if self.join.key else self.public - {"jobs"}
                         grant = None
                     elif (self.owner.closed or not grant or not grant.get("key") or not isinstance(token, str) or
                             lease_seconds(grant) <= 0 or
@@ -307,6 +319,8 @@ class Hub:
                     writer = Writer(fout, lambda: disconnect(sock))
                     session = Session(self.control, name, writer, scopes, self)
                     if grant:
+                        session.voice_ids = grant.get("voice_ids", frozenset())
+                        session.expires_at = int(grant["expiresWall"])
                         session.aggregate = grant.get("issuer") is not None
                         grant.update(session=session, sock=sock, key=None)
                     else:

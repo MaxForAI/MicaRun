@@ -36,10 +36,11 @@ def selection_rules(body, kind, available, defaults):
             body["anyOf"].append({"required":["audio_model"]})
 
 
-def job_routes(paths, error):
+def job_routes(paths, error, components=None):
     """Derive durable requests from the live routes so model availability stays consistent."""
     from copy import deepcopy
     from .api_jobs import JOBS,JOB_MEDIA,KINDS
+    kinds=[k for k in KINDS if components is None or k in components]
     key={"type":"string","pattern":"^job_[a-f0-9]{32}$"}
     job={"type":"object","required":["id","status","kind","created_at","expires_at"],
          "properties":{"id":key,"object":{"const":"local.job"},"model":{"type":"string"},
@@ -47,6 +48,7 @@ def job_routes(paths, error):
                        "kind":{"enum":[*KINDS,"unknown"]},"phase":{"enum":list(KINDS)},
                        "cursor":{"type":"integer","minimum":0},"total":{"type":"integer","minimum":1},
                        "cursor_unit":{"enum":["tokens","milliseconds","frames","segments","steps"]},
+                       "wait_code":{"type":"string","description":"排队、释放或等待显式恢复的原因"},
                        "size":{"type":"integer","minimum":1},"content_type":{"type":"string"},
                        "updated_at":{"type":"integer"},"attempt":{"type":"integer","minimum":0},
                        "created_at":{"type":"integer"},"expires_at":{"type":"integer"},"error":{"type":"string"}}}
@@ -64,6 +66,8 @@ def job_routes(paths, error):
     listing={"type":"object","properties":{"object":{"const":"list"},"data":{"type":"array","items":job}}}
     choices=[]
     for endpoint,kind in ENDPOINTS.items():
+        if kind not in kinds:
+            continue
         original=deepcopy(paths[endpoint.decode()]["post"]["requestBody"])
         if endpoint in UPLOADS:
             url=next(k.decode() for k,v in JOB_MEDIA.items() if v==kind)
@@ -85,15 +89,22 @@ def job_routes(paths, error):
     paths[item]={**operation("getJob"),**operation("deleteJob","delete")}
     paths[item]["delete"]["responses"]["200"]=response({"type":"object",
         "properties":{"id":key,"deleted":{"const":True}}})
-    for action in ("cancel","resume"):
+    for action in ("pause","cancel","resume"):
         paths[item+"/"+action]=operation(action+"Job","post")
     paths[item+"/result"]=operation("getJobResult")
     body=paths[item+"/result"]["get"]["responses"]["200"]["content"]
     body.update({"application/json":{"schema":{"type":"object"}},
                  **{m:{"schema":{"type":"string","format":"binary"}} for m in ("audio/wav","video/mp4")}})
+    for url,operations in paths.items():
+        if url==base or url.startswith(base+"/"):
+            for op in operations.values():
+                op.setdefault("parameters",[]).append({
+                    "name":"X-MicaRun-Job-Key","in":"header","required":components is not None,
+                    "description":"每个应用独立随机生成并妥善保留。重启后用同一作业密钥重新接入。",
+                    "schema":{"type":"string","pattern":"^[a-f0-9]{64}$"}})
 
 
-def schema(available, defaults, port, shared=False, *, embedding_auto=None):
+def schema(available, defaults, port, shared=False, *, embedding_auto=None, components=None):
     def selector(kind, slot=None):
         ids, choice = available[kind], defaults[slot or kind]
         item = {"type":"string", "description":"传入已安装模型 ID。省略时使用本地 API 的独立默认值。"}
@@ -266,7 +277,7 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None):
     from .openapi_text import text_routes
     from .planner import DEFAULT_MODEL
     text_routes(paths,DEFAULT_MODEL in available["chat"] if embedding_auto is None else embedding_auto)
-    job_routes(paths,error)
+    job_routes(paths,error,components)
     return {"openapi":"3.1.0", "info":{"title":"MicaRun","version":VERSION},
             "servers":[{"url":f"http://127.0.0.1:{port}"}],
             "components":{"securitySchemes":{"session":{"type":"http","scheme":"bearer"}}},

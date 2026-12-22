@@ -1,17 +1,37 @@
 """Private application job shelves on the existing validated API journal format."""
 import base64
 import hashlib
+import os
+from pathlib import Path
 import re
+import stat
 
-from .api_inputs import Problem
+from .api_inputs import AUDIO_LIMIT, Problem
 from .api_jobs import ApiJobs
-from .kit_audio import CHUNK
+from .kit_audio import CHUNK, speech_params
 from .kit_config import RequestError
 from .planner import validate
-from .routing import SYSTEM, VOICES, WHISPER
+from .routing import SYSTEM, SYSTEM_MODELS, WHISPER
 
 OPS = {"openJobs", "enqueue", "jobs", "job", "readJob", "closeJob"}
-KINDS = {"chat", "tts", "asr"}
+KINDS = {"chat", "tts", "asr", "video", "generate"}
+
+
+def movie_payload(path):
+    """Copy a bounded, regular local movie. Only the host can supply a path."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in (".mov", ".mp4", ".m4v"):
+        raise RequestError("invalidRequest", "请选择 MOV、MP4 或 M4V 文件。")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+        before = os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode) or not 8 <= before.st_size <= AUDIO_LIMIT:
+            raise RequestError("invalidRequest", "开发包持久作业支持最大 25 MiB 的本机短视频。")
+        data = source.read(before.st_size + 1)
+        if (len(data) != before.st_size or os.fstat(source.fileno()).st_mtime_ns != before.st_mtime_ns
+                or data[4:8] not in (b"ftyp", b"wide", b"moov", b"mdat", b"free")):
+            raise RequestError("integrity", "视频容器无效或文件已变更。")
+    # Match HTTP and the restart validator's canonical private input name.
+    return data, ".mp4"
 
 
 def open_jobs(session, secret):
@@ -40,7 +60,7 @@ def open_jobs(session, secret):
     # authority over a new session that happens to reuse the same display name.
     hub.workspaces = {k:v for k,v in hub.workspaces.items() if any(i.job for i in v.jobs.values())}
     data.mkdir(mode=0o700, exist_ok=True)
-    shelf = ApiJobs(session.control, data, lambda _:None, client=session.label)
+    shelf = ApiJobs(session.control, data, lambda _:None, client=session.label, voice_ids=session.voice_ids)
     hub.workspaces[identity] = session.shelf = shelf
 
 
@@ -61,11 +81,12 @@ def park(session):
 def enqueue(session, msg):
     kind = msg.get("kind")
     raw = msg.get("args")
-    if kind not in KINDS or kind not in session.scopes or type(raw) is not dict:
+    if (not isinstance(kind, str) or kind not in KINDS or kind not in session.scopes or type(raw) is not dict
+            or kind in ("video", "generate") and "manage" not in session.scopes):
         raise RequestError("forbidden", "该连接未获此类任务的权限。")
     if msg.get("approved") is not True:
         raise RequestError("forbidden", "请确认允许保存作业输入、进度与结果。")
-    payload = None
+    payload = preset = None
     if kind == "asr":
         audio = session.upload
         if not audio or audio.key != raw.get("upload") or "path" in raw:
@@ -77,19 +98,26 @@ def enqueue(session, msg):
             payload = (audio.path.read_bytes(), ".wav")
         finally:
             session._discard_audio()
+    elif kind == "video":
+        args = validate("video", raw)
+        if args["audio"] and ("asr" not in session.scopes or
+                args["audioModel"] not in session.control.installed or
+                session.control.engines.models[args["audioModel"]]["kind"] != "asr"):
+            raise RequestError("unavailable", "请先安装字幕所需的转写模型。")
+        payload = movie_payload(args["path"])
+    elif kind == "generate":
+        args = validate("generate", raw)
     elif kind == "tts":
-        args = validate("tts", dict(raw, stream=False))
-        if ("manage" not in session.scopes and
-                (args["model"] != SYSTEM or args["voice"] not in VOICES)):
-            raise RequestError("forbidden", "受邀应用只能使用标准系统声音。")
-        if args["model"] != SYSTEM and "neuralVoice" not in session.hub.components:
-            raise RequestError("unsupported", "当前组件不含神经语音模型。")
+        args = validate("tts", dict(speech_params(session, raw), stream=False))
+        if raw.get("voice", "").startswith("preset_"):
+            preset = raw["voice"]
     else:
         args = validate("chat", raw)
         args["precision"] = raw.get("precision", "auto")
-    if args["model"] not in ("auto", SYSTEM) and args["model"] not in session.control.installed:
+    if (args["model"] != "auto" and args["model"] not in session.control.installed
+            and SYSTEM_MODELS.get(args["model"], (None,))[0] != kind):
         raise RequestError("unavailable", "请先安装此模型。")
-    return session.shelf.submit(kind, args, payload)
+    return session.shelf.submit(kind, args, payload, preset)
 
 
 def operate(session, op, msg):
@@ -119,6 +147,9 @@ def operate(session, op, msg):
         action = msg.get("action")
         if action == "pause":
             return dict(job=shelf.pause(key))
+        if (action == "resume" and item.meta["kind"] == "tts" and item.meta["model"] != SYSTEM
+                and "neuralVoice" not in session.hub.components):
+            raise RequestError("unsupported", "当前组件不含神经语音模型。")
         if action == "delete":
             if session.job_reader and session.job_reader[0] == key:
                 close_reader(session)

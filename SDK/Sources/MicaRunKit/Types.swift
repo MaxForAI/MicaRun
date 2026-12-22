@@ -21,7 +21,11 @@ public enum Precision: Sendable, Equatable {
 }
 
 /// SSD can retain sensitive tensors in the owner's private library for up to 24 hours.
-public enum PrefixCache: String, Sendable { case off, memory, ssd }
+public enum PrefixCache: String, Sendable {
+    case off, memory, ssd
+    /// Explicit disk opt-in. Persist only a repeated, costly input prefix.
+    case adaptiveSSD = "adaptive-ssd"
+}
 
 public struct CacheUsage: Decodable, Sendable {
     public let bytes, count, limit, lifetimeSeconds, maxEntryBytes: Int
@@ -59,15 +63,32 @@ public struct SpeechOptions: Sendable {
     public var voice: String
     public var rate: Int
     public var instructions: String
+    public var lightweight: Bool
     /// Seconds from submission to the first packet, including queue time. Nil allows a slow cold start.
     public var firstAudioTimeout: TimeInterval?
     public init(model: String = "macos-speech", voice: String = "auto", rate: Int = 190,
-                instructions: String = "", firstAudioTimeout: TimeInterval? = nil) {
+                instructions: String = "", firstAudioTimeout: TimeInterval? = nil, lightweight: Bool = false) {
         self.model = model
         self.voice = voice
         self.rate = rate
         self.instructions = instructions
+        self.lightweight = lightweight
         self.firstAudioTimeout = firstAudioTimeout
+    }
+
+    func arguments(_ text: String? = nil) throws -> [String:Any] {
+        var fields: [String:Any] = ["model":model, "voice":voice]
+        if let text { fields["text"] = text }
+        if voice.hasPrefix("preset_") {
+            guard rate == 190, instructions.isEmpty, !lightweight else {
+                throw MicaError("使用预设音色时不能覆盖音色参数。", code:.invalidRequest)
+            }
+        } else {
+            fields["rate"] = rate
+            fields["instructions"] = instructions
+            if lightweight { fields["lightweight"] = true }
+        }
+        return fields
     }
 }
 
@@ -101,6 +122,8 @@ public struct RuntimeInfo: Decodable, Sendable {
     public let `protocol`: Int
     public let profile: String?
     public let shared: Bool?
+    /// Unix seconds. A new invitation and the same JobKey reopen a guest's paused shelf.
+    public let leaseExpiresAt: Int?
     /// True when connected to the previous service while another app was using it.
     public let rejoined: Bool?
     public let features: [String]?
@@ -111,11 +134,17 @@ public struct RuntimeInfo: Decodable, Sendable {
     }
 }
 
-public struct Estimate: Decodable, Sendable {
+public enum TaskKind: String, Sendable { case chat, asr, tts, video, generate }
+public enum VideoProfile: String, Sendable { case quick, standard, wide, native }
+
+public struct Estimate: Codable, Sendable {
     public let action, model, reason: String
     public let bytes, bits, level: Int
     public let contextChecked: Bool?
     public let context, promptTokens, maxOutputTokens, kvBytes: Int?
+    public let kind, code, resumeUnit: String?
+    public let supported, modelReady, persistent: Bool?
+    public let diskRequiredBytes, peakStageBytes: Int?
 }
 
 public struct Invitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -166,6 +195,7 @@ public struct Packet: Decodable, Sendable {
     public let prefixTokens, savedPrefixTokens, prefixBytes: Int?
     public let diskReadMs, diskWriteMs: Double?
     public let diskSaved: Bool?
+    public let diskDecision: String?
     public let cache: CacheUsage?
     public let diagnostics: RuntimeDiagnostics?
     public let cold, deferred, keptWorker, accepted: Bool?

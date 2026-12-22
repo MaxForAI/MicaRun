@@ -327,6 +327,13 @@ def synthesize(engines, task, emit, work):
     # minutes. Account for every admission, including waits before a replay.
     queued = max(0, round((task.started - (task.requeued or task.created)) * 1000))
     cp.timing["queueMs"] = cp.timing.get("queueMs", 0) + queued
+    if task.preparing:
+        # The worker validates and loads the weights, then acknowledges an
+        # empty segment list. No sample, PCM file or personal text is produced.
+        engines.voice.render(task, emit, row, folder, [])
+        cp.timing.update(totalMs=ms(task.created), generationMs=0)
+        return dict(model=key, bits=row["bits"], segmentsCount=0, timing=cp.timing,
+                    elapsedMs=ms(task.created))
     if task.cursor < len(parts):
         if shutil.disk_usage(work).free < 384*1024**2:
             raise RunError("语音临时文件空间不足。")
