@@ -60,7 +60,9 @@ def cross(ep, exe, *, file=None, text=False):
     assert ep["key"] not in str(doc) and INVITE in doc["paths"] and RUNTIME in doc["paths"]
     if text:
         assert initial["scopes"] == ["chat"] and all(x["kind"] == "chat" for x in models["data"])
-        assert not any(any(s in p for s in ("/audio/", "/videos/", "/jobs")) for p in doc["paths"])
+        assert not any(any(s in p for s in ("/audio/", "/videos/")) for p in doc["paths"])
+        assert doc["paths"]["/v1/jobs"]["get"]["parameters"][0]["required"]
+        http(ep, "/v1/jobs", expected=403)
         http(ep, "/v1/audio/voices", expected=404)
     body = {"messages":[{"role":"user","content":"你好。"}],"stream":True,"max_tokens":32,"temperature":0}
     assert http(ep, CHAT, body)

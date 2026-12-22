@@ -13,17 +13,21 @@ sys.path.insert(0,str(ROOT/"runtime"))
 from micarun.kit_config import load, PROFILES
 from micarun.catalog import read_catalog, valid
 from micarun import VERSION
+from kit_archive import verify as verify_seal
 
 
 def integrity(kit):
+    signatures = verify_seal(kit)
     engine = kit/"engine"
     profile = load(engine)
     flags = PROFILES[profile]
     assert (kit/"version.txt").read_text().strip() == VERSION
-    assert not (engine/"launch.py").exists() and not (engine/"motion.py").exists()
+    assert not (engine/"launch.py").exists()
+    assert (engine/"motion.py").is_file() == ("generate" in flags)
+    assert (engine/"bin/movie-writer").is_file() == ("generate" in flags)
     assert (engine/"bin/whisper-cli").is_file() == ("asr" in flags)
     assert (engine/"bin/voice-worker").is_file() == ("tts" in flags)
-    assert not (engine/"bin/video-worker").exists()
+    assert (engine/"bin/video-worker").is_file() == ("video" in flags)
     packages = engine/"python/lib/python3.13/site-packages"
     for module in ("onnxruntime", "mlx_audio", "pypinyin", "misaki"):
         assert (packages/module).is_dir() == ("neuralVoice" in flags)
@@ -32,6 +36,12 @@ def integrity(kit):
     assert starter["kind"] == "chat" and starter["starter"] and valid(starter, engine/"models"/starter["id"])
     assert list((engine/"models").iterdir()) == [engine/"models"/starter["id"]]
     assert (kit/"ThirdParty/Packages.txt").is_file() and (kit/"Examples/QuickStart/Package.swift").is_file()
+    for guide in (kit/"README.md",kit/"docs/runtime-kit.md",kit/"docs/api.md"):
+        for link in re.findall(r"\]\(([^)]+)\)",guide.read_text()):
+            target = link.split("#",1)[0]
+            if target and "://" not in target:
+                local = (guide.parent/target).resolve()
+                assert local.is_relative_to(kit.resolve()) and local.is_file(), (guide,link)
     count = size = weights = 0
     for path in kit.rglob("*"):
         assert not path.is_symlink() and path.name not in (".build", ".git", ".env", ".DS_Store"), path
@@ -44,7 +54,7 @@ def integrity(kit):
                 data = path.read_bytes()
                 assert os.fsencode(Path.home())+b"/" not in data and os.fsencode(ROOT) not in data, path
     print(profile, count, "files", size, "bytes", "starter", weights, flush=True)
-    return dict(profile=profile, files=count, bytes=size, modelBytes=weights)
+    return dict(profile=profile, files=count, bytes=size, modelBytes=weights, nativeSignatures=signatures)
 
 
 def smoke(kit, *, example=False):

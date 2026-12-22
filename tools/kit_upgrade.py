@@ -1,9 +1,11 @@
 """Verify prior SDK -> current SDK and component changes in a throwaway library."""
 import argparse
+import base64
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from kit_bench import launch
 from kit_library_check import digest
@@ -23,6 +25,43 @@ def snapshot(folder):
     return {p.relative_to(folder): (p.stat().st_mtime_ns, digest(p)) for p in files}
 
 
+def saved_chat(old,current,home):
+    """Resume a real v0.17 journal without manually editing its files."""
+    def wait(client,key,until):
+        end=time.monotonic()+80
+        for i in range(10000):
+            row=client.call(f"{key}{i}","job",target=target,action="get")["job"]
+            if until(row):
+                return row
+            assert row["status"] in ("queued","running") and time.monotonic()<end,row
+            time.sleep(.012)
+        raise AssertionError("Timed out waiting for a saved chat")
+
+    with launch(old,home) as (client,_,_):
+        args=prompt("Count from 1 to 300. One integer per line.",128,"gemma3-270m-dwq")
+        expected=client.call("control","chat",args=args)["text"]
+        client.call("open","openJobs")
+        target=client.call("enqueue","enqueue",kind="chat",args=args,approved=True)["job"]["id"]
+        active=wait(client,"progress",lambda row:row.get("cursor",0)>=4)
+        client.call("pause","job",target=target,action="pause")
+        stopped=wait(client,"stopped",lambda row:row["status"]=="paused")
+        assert stopped["cursor"]>=active["cursor"]
+    with launch(current,home) as (client,_,_):
+        client.call("open","openJobs")
+        saved=client.call("state","job",target=target,action="get")["job"]
+        assert saved["cursor"]==stopped["cursor"] and saved["status"]=="paused"
+        assert saved["cursor_unit"]=="tokens" and not client.call("idle","status")["state"]["workers"]
+        client.call("resume","job",target=target,action="resume")
+        completed=wait(client,"final",lambda row:row["status"]=="completed")
+        read=client.call("read","readJob",target=target,offset=0)
+        content=base64.b64decode(read["chunk"],validate=True)
+        assert len(content)==completed["size"]
+        assert json.loads(content)["choices"][0]["message"]["content"]==expected and expected
+        client.call("delete","job",target=target,action="delete")
+        assert not client.call("list","jobs")["jobs"]
+    return dict(savedTokens=saved["cursor"],finalTokens=completed["cursor"],matched=True,explicitResume=True)
+
+
 def verify(old, packages, source, root):
     current = packages/"MicaRunKit/engine"
     unrelated, data = root/"unmarked", root/"upgrade"
@@ -32,7 +71,7 @@ def verify(old, packages, source, root):
     protected(current, unrelated)
     assert list(unrelated.iterdir()) == [sentinel]
     with launch(old, data) as (_, _, hello):
-        assert hello["version"].startswith(("0.15.","0.16."))
+        assert hello["version"].startswith(("0.15.","0.16.","0.17."))
         reference_profile = "legacy" if hello["version"].startswith("0.15.") else "full"
     (data/"models").mkdir(exist_ok=True)
     for model in (CHAT, AUDIO):
@@ -71,8 +110,12 @@ def verify(old, packages, source, root):
                              chat=reply["model"], bits=reply["bits"], match=True))
         print("PASS", rows[-1], flush=True)
     assert snapshot(data) == initial
-    return dict(steps=rows, preservedFiles=len(initial), changedFiles=0,
+    report = dict(steps=rows, preservedFiles=len(initial), changedFiles=0,
                 concurrentWriterRejected=True, unmarkedDirectoryRejected=True)
+    if rows[0]["version"].startswith("0.17."):
+        report["chatUpgrade"]=saved_chat(old,current,root/"saved-chat")
+        print("PASS v0.17 saved chat upgrade",report["chatUpgrade"],flush=True)
+    return report
 
 
 if __name__ == "__main__":

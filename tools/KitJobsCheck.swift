@@ -98,7 +98,43 @@ import Darwin
         try check(try await restored.job(extra.id).status == "cancelled", "Cancellation failed")
         try await restored.deleteJob(extra.id)
         try await next.openJobs()
+        if next.info?.supports("video") == true {
+            let estimate = try await next.estimateTask(.video, persistent:true)
+            try check(estimate.supported == true && estimate.modelReady == true &&
+                      estimate.resumeUnit == "frames" && (estimate.diskRequiredBytes ?? 0) > 0,
+                      "Missing video estimate")
+            let generation = try await next.estimateTask(.generate, profile:.quick, persistent:true)
+            try check(generation.supported == true && generation.resumeUnit == "steps" &&
+                      generation.code == "missingModel", "Expected optional generation weights")
+            if CommandLine.arguments.count > 2 {
+                let file = URL(fileURLWithPath:CommandLine.arguments[2])
+                let analysis = try await next.enqueueVideoAnalysis(file, step:1, approved:true)
+                let saved = try await wait(next, analysis.id) { $0.status == "completed" }
+                var content = Data()
+                try await next.readJob(saved.id) { content.append($0) }
+                let data = try JSONSerialization.jsonObject(with:content) as? [String:Any]
+                let frames = data?["frames"] as? [[String:Any]]
+                try check(saved.cursorUnit == "frames" && (saved.cursor ?? 0) > 0 &&
+                          frames?.count == saved.cursor, "Missing video frames")
+                try await next.deleteJob(saved.id)
+                print("PASS Swift video analysis", frames?.count ?? 0, "frames")
+            }
+        }
         if next.info?.supports("tts") == true {
+            let voice = try await next.saveVoice("My voice", options:.init(voice:"Tingting", rate:175), approved:true)
+            let grant = try await next.invite(name:"narrator", scopes:[.tts], seconds:90, voiceIDs:[voice])
+            let narrator = try MicaRuntime(invitation:grant)
+            try check(try await narrator.voices().contains(where: { $0.id == voice }), "Missing granted voice")
+            var pcmBytes = 0
+            for try await packet in try await narrator.speak("今天天气不错。", options:.init(voice:voice)) {
+                try check(packet.voice == nil || packet.voice == voice, "Private voice details exposed")
+                pcmBytes += packet.pcm?.count ?? 0
+            }
+            try check(pcmBytes > 0, "Missing private voice output")
+            try check(try await next.revoke("narrator"), "Voice grant still active")
+            narrator.close()
+            try await next.removeVoice(voice, approved:true)
+            print("PASS Swift voice grant, PCM and revocation")
             let say = try await next.enqueueSpeech(String(repeating:"Good morning. ",count:8), approved:true)
             let wav = try await wait(next, say.id) { $0.status == "completed" }
             var bytes = 0, parts = 0

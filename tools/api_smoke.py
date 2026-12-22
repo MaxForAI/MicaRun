@@ -161,12 +161,15 @@ def test(root, home, fixture=None):
         assert res.status==200 and b"assistant" in res.readline()
         assert res.readline().strip()==b""
         assert res.readline().startswith(b"data:")
+        streaming_pid = b.state(warm=selected)["workers"]["chat"]
         res.close()
-        b.state(workers={}, tasks=[])
-        check_pid_gone(pid)
-        print("PASS disconnected request cancelled and worker reaped", flush=True)
+        assert b.state(tasks=[],warm=selected)["workers"]["chat"] == streaming_pid
+        ask(b, "after-close", "Hello", tokens=12, model=selected)
+        assert not b.done("after-close")["cold"]
+        print("PASS disconnected request cancelled and healthy worker reused", flush=True)
         b.send("pause")
         b.wait(lambda e:e["event"]=="released")
+        check_pid_gone(streaming_pid)
         req(CHAT,chat,status=503)
         b.send("resume")
         b.state(paused=False)
@@ -184,6 +187,9 @@ def test(root, home, fixture=None):
         state = b.wait(lambda e:e["event"]=="state" and len(e["tasks"])==1)
         assert state["workers"]["chat"] == pid and state["tasks"][0]["id"]=="keep-desktop"
         b.send("cancel",id="keep-desktop")
+        b.wait(lambda e:e.get("id")=="keep-desktop" and e["event"]=="cancelled")
+        assert b.state(tasks=[],warm=selected)["workers"]["chat"] == pid
+        b.send("releaseIdle")
         b.state(workers={},tasks=[])
         check_pid_gone(pid)
         print("PASS API shutdown dropped its queue without interrupting desktop work", flush=True)

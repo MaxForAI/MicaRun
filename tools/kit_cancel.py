@@ -11,7 +11,7 @@ import time
 from kit_endpoint import CHAT, INVITE, http
 from kit_shared import close
 from kit_smoke import ROOT, attach, prompt
-from smoke import Bridge
+from smoke import Bridge, check_pid_gone
 
 LONG = {"zh": "从1写到500，每行写一个数字并解释它的含义，逐行写，不要省略。",
         "en": "Count from 1 to 500, one number and its meaning per line. Include every number."}
@@ -34,6 +34,35 @@ def disconnect(ep, args):
         raise AssertionError("no visible text")
     finally:
         c.close()
+
+
+def lifecycle(bridge, client, sockets, worker, model, reference):
+    """Release a live connection and suspend the isolated runtime, never put the Mac to sleep."""
+    pid = worker()
+    peer = client("detaching")
+    peer.send("abandon", "chat", args=prompt(LONG["en"], 512, model))
+    peer.wait("abandon", "delta")
+    close(sockets.pop())
+    peer.wait(None,"EOF")
+    fresh = client("returning")
+    following = fresh.call("follow", "chat", args=prompt(SHORT["zh"],24,model))
+    assert not following["cold"] and pid == worker() and following["text"] == reference
+    # Exercise the same suspend and resume operations as a desktop caller.
+    request = prompt(LONG["en"], 160, model)
+    bridge.submit("controlHold", **request)
+    full = bridge.done("controlHold")
+    bridge.submit("hold", **request)
+    bridge.wait(lambda e:e.get("id")=="hold" and e["event"]=="delta")
+    bridge.send("suspend")
+    saved = bridge.wait(lambda e:e.get("id")=="hold" and e.get("deferred"))
+    assert saved["cursor"] > 0 and bridge.state(workers={}, suspended=True)["paused"]
+    check_pid_gone(pid)
+    bridge.send("resume")
+    restored = bridge.done("hold")
+    output = "".join(e["text"] for e in bridge.events if e.get("id")=="hold" and e["event"]=="delta")
+    assert restored["resumed"] == 1 and output == restored["text"] == full["text"]
+    return dict(disconnectWarm=True, reconnectMatched=True, suspendCursor=saved["cursor"],
+                suspendedWorkers=0, resumedExact=True)
 
 
 def measure(engine, folder, turns, verify):
@@ -89,6 +118,12 @@ def measure(engine, folder, turns, verify):
                             bridge.wait(lambda e:e.get("id")==key and e["event"]=="cancelled")
                         if route == "sdk":
                             a.wait(key,"cancelled")
+                            if verify:
+                                stamp, ack = a.wait("stop"+key)
+                                assert ack["accepted"]
+                                a.call("barrier"+key,"tasks")
+                                assert not any(t >= stamp and e.get("id")==key and e["event"] in ("delta","done")
+                                               for t,e in a.events), "Output after acknowledged stop"
                         row = dict(route=route, language=lang, iteration=i+1,
                                    sameProcess=pid==worker(),
                                    cold=answer["cold"], match=answer["text"]==reference[lang],
@@ -98,11 +133,12 @@ def measure(engine, folder, turns, verify):
                         assert row["match"] and answer["model"]==model
                         if verify:
                             assert not row["cold"] and row["sameProcess"], row
+            extra = lifecycle(bridge,client,sockets,worker,model,reference["zh"]) if verify else None
             bridge.send("api",enabled=False)
             bridge.wait(lambda e:e["event"]=="api" and not e["enabled"])
             bridge.send("pause")
             bridge.state(workers={},paused=True)
-            return dict(model=model, samples=rows, released=True,
+            return dict(model=model, samples=rows, released=True, lifecycle=extra,
                         medianMs={route:{lang:statistics.median(r["firstMs"] for r in rows
                                    if r["route"]==route and r["language"]==lang)
                                    for lang in SHORT} for route in ("control","sdk","http","desktop")})

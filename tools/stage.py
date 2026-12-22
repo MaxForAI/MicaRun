@@ -86,15 +86,17 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False,
     shutil.copytree(ROOT / "runtime", engine, ignore=ignore)
     features = PROFILES[profile]
     if kit:
-        for file in ("launch.py", "motion.py"):
-            (engine / file).unlink()
+        (engine / "launch.py").unlink()
+        if "generate" not in features:
+            (engine / "motion.py").unlink()
         (engine / "kit.json").write_text(json.dumps(manifest(profile), indent=2)+"\n")
     if "asr" in features:
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
         copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")
-    if not kit:
+    if "video" in features:
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/VideoWorker.swift", "-o", engine/"bin/video-worker")
+    if "generate" in features:
         run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
             "-target", "arm64-apple-macosx14.0", "native/MovieWriter.swift", "-o", engine/"bin/movie-writer")
     if "tts" in features:
@@ -104,6 +106,12 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False,
     if "neuralVoice" not in features:
         (engine / "speech.py").unlink()
         trim_voice(engine / "python/lib/python3.13/site-packages")
+    # The pinned protobuf wheel contains one unsigned extension. Sign only
+    # the staged copy. The Developer ID release process signs it again later.
+    protobuf = engine/"python/lib/python3.13/site-packages/google/_upb/_message.abi3.so"
+    if protobuf.exists():
+        run("codesign","--force","--sign","-",protobuf)
+        run("codesign","--verify","--strict",protobuf)
     index = (engine / "python/bin/python3.13", "-I", "-B", ROOT / "tools/kit_index.py", engine)
     run(*index)
     run(*index, "--verify", *(["--compile-imports"] if kit else []))
@@ -168,10 +176,21 @@ def export_kit(registry, profile="full", cli=False):
                         raise RuntimeError("Unexpected Swift source link")
                     copy(file, kit / folder / file.relative_to(src))
         copy(ROOT / "docs/runtime-kit.md", kit / "README.md")
+        # Keep desktop-only reference material out of the SDK. Point the
+        # historical catalog and repository test harness to their public tag.
+        guide = (ROOT / "docs/api.md").read_text()
+        for source in ("v0.13-models.md", "../tools/sdk_smoke.py"):
+            repo_path = (ROOT/"docs"/source).resolve().relative_to(ROOT)
+            guide = guide.replace(f"]({source})",f"](https://github.com/MaxForAI/MicaRun/blob/v0.17.0/{repo_path})")
+        copy(ROOT / "docs/images/api-jobs-14.png", kit / "docs/images/api-jobs-14.png")
+        (kit / "docs/api.md").write_text(guide)
+        copy(ROOT / "docs/runtime-kit.md", kit / "docs/runtime-kit.md")
         copy(ROOT / "LICENSE", kit / "LICENSE")
         if cli:
             install_cli(kit)
         (kit / "version.txt").write_text(VERSION + "\n")
+        from kit_archive import MANIFEST, manifest as file_manifest
+        (kit/MANIFEST).write_text(file_manifest(kit))
         if target.is_symlink() or target.exists() and not (target / "engine/embedded.py").is_file():
             raise ValueError("Unexpected output folder")
         if target.exists():
