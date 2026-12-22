@@ -6,7 +6,15 @@ UI_FLAGS := --full
 UI_VARIANT := full/
 endif
 .PHONY: runtime-kit developer-kits sdk-test sdk-build kit-ui-test
-.PHONY: kit-archive kit-delivery-test check-preview-image
+.PHONY: kit-archive kit-delivery-test check-preview-image kit-export-test kit-lines-test
+kit-lines-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B tools/kit_lines.py --cli SDK/.build/release/micactl --output .build/logs/kit-lines.json
+
+kit-export-test: sdk-build
+	mkdir -p .build/logs
+	$(PYTHON) -B tools/kit_export.py --cli SDK/.build/release/micactl --output .build/logs/kit-export.json
+
 check-preview-image:
 	./tools/check_image.sh preview
 

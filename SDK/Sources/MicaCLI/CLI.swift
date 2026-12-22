@@ -78,6 +78,12 @@ import MicaRunKit
                     precision:precisionFlag == nil ? nil : precision, policy:precisionFlag)
                 return
             }
+            if cmd == "ask", args.contains("--jsonl"), args != ["ask","--jsonl"] {
+                throw MicaError(usage, code:.invalidRequest)
+            }
+            if cmd == "ask", endpoint != nil, cache == .ssd || cache == .adaptiveSSD {
+                throw MicaError("只有本机启动方可以选择 SSD 缓存。", code:.forbidden)
+            }
             let kit: MicaRuntime
             if let endpoint {
                 let scope: Scope = cmd == "transcribe" ? .asr : cmd == "voices" ? .tts : .chat
@@ -189,7 +195,7 @@ import MicaRunKit
                 else { try await kit.discardPartial(model, approved:true) }
                 print("OK", model)
             case "batch":
-                guard ["source","auto"].contains(precisionArg), cacheMode != "ssd" else {
+                guard ["source","auto"].contains(precisionArg), cache != .ssd, cache != .adaptiveSSD else {
                     throw MicaError("批量模式使用源模型，不写入 SSD。")
                 }
                 let inputs = args.dropFirst().map { [ChatMessage(.user,$0)] }
@@ -197,6 +203,10 @@ import MicaRunKit
                 let encoded = try JSONEncoder().encode(rows)
                 print(String(decoding:encoded,as:UTF8.self))
             case "ask":
+                if args == ["ask","--jsonl"] {
+                    try await LineChat.run(kit, model:model, precision:precision, cache:cache)
+                    return
+                }
                 let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, precision:precision, cache:cache))
                 for try await packet in chat where packet.event == .delta {
                     FileHandle.standardOutput.write(Data((packet.text ?? "").utf8))
@@ -231,13 +241,14 @@ import MicaRunKit
       --connect PRIVATE_FILE status | ask TEXT | transcribe FILE | voices
       --api-port PORT status | ask TEXT               (MICARUN_API_KEY)
       [--connect FILE] plan chat|asr|tts|video|generate [--persistent] [--input-bytes N]
-        [--audio] [--audio-model ID] [--profile quick|standard|wide|native]
+        [--audio] [--audio-model ID] [--profile quick|standard|wide|native] [--voice ID]
       job-key NEW_PRIVATE_FILE       (create once per client and keep for restarts)
       --connect FILE --job-key PRIVATE_FILE job list | get ID | pause ID | cancel ID
         job resume ID --approve | delete ID --approve | result ID [--output NEW_FILE]
         job submit chat|tts|generate TEXT [--voice ID] [--profile quick] [--seed N] --approve
         job submit video|asr FILE [--step 5] [--audio] [--language auto] --approve
       cache | clear-cache --approve | ask TEXT [--cache memory|adaptive-ssd|ssd|off]
+      ask --jsonl [--cache memory|adaptive-ssd|ssd|off]  (one independent {"text":"..."} per line)
       --model ID batch "TEXT 1" "TEXT 2" ["TEXT 3" "TEXT 4"]
       --model ID precision | ask TEXT [--precision auto|source|saved|BITS]
       --model ID --precision BITS quantize | select-precision | remove-copy --approve

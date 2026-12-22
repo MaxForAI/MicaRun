@@ -3,12 +3,6 @@ import MicaRunKit
 
 /// The job key is distinct from the host credential and never appears in argv,
 /// standard output, a URL, or the connection file. Only loopback is permitted.
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) { completionHandler(nil) }
-}
-
 enum JobCommands {
     static func newKey() -> Data {
         var rng = SystemRandomNumberGenerator()
@@ -31,24 +25,7 @@ enum JobCommands {
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        let session = URLSession(configuration:config, delegate:NoRedirect(), delegateQueue:nil)
-        defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for:request)
-        guard let http = response as? HTTPURLResponse else { throw MicaError("本机服务没有响应。") }
-        guard [200,202].contains(http.statusCode) else {
-            let json = try? JSONSerialization.jsonObject(with:data) as? [String:Any]
-            let description = (json?["error"] as? [String:Any])?["message"] as? String
-            throw MicaError("HTTP \(http.statusCode) · \(description ?? "请检查本机授权和任务状态。")")
-        }
-        if let output {
-            try Service.writePrivate(output, data:data)
-            print("OK")
-        } else {
-            guard http.mimeType == "application/json" else {
-                throw MicaError("二进制结果请用 --output 指定新文件，作业已保留。")
-            }
-            try FileHandle.standardOutput.write(contentsOf:data + Data([10]))
-        }
+        try await JobReply.receive(request, configuration:config, output:output)
     }
 
     private static func upload(_ file: String, _ fields: [String:String]) throws -> (Data,String) {
