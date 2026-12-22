@@ -222,7 +222,7 @@ class Chat:
                     task.sent_target = level
             if b"\n" in self.buffer:
                 break
-            if not select.select([self.p.stdout], [], [], .025 if streaming and (task.background or task.client) else .12)[0]:
+            if not select.select([self.p.stdout], [], [], .025 if streaming else .12)[0]:
                 continue
             data = os.read(self.p.stdout.fileno(), 65536)
             if not data or len(self.buffer) > 512 * 1024:
@@ -301,7 +301,7 @@ class Chat:
         if self.saved_key == task.resume_key:
             self.saved_key = ""
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
-                       resumeKey=task.resume_key, interruptible=task.background or bool(task.client),
+                       resumeKey=task.resume_key, interruptible=not task.maintenance,
                        calibration=task.calibration, maintenance=task.maintenance)
         packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
         while packet:

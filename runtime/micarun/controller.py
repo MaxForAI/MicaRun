@@ -468,16 +468,18 @@ class Controller:
             for job in self.busy.values():
                 if job.id == task_id:
                     job.stage = "正在停止"
-                    if (job.kind == "chat" and job.client and self.idle and (not job.background or job.batch)
+                    force = self.suspended or self.paused or self.stopping or not self.idle
+                    if (job.kind == "chat" and not force and (not job.background or job.batch)
                             and (job.cursor or job.prefilling) and not job.preparing
+                            and not job.maintenance and not job.probing and not job.args.get("embedding")
                             and not job.yield_requested.is_set() and not job.cancel.is_set()
-                            and not self.suspended and not self.paused and not self.stopping):
-                        # Stop sending immediately. Allow an active SDK decoder one
-                        # short boundary acknowledgement, retaining weights only.
+                            and not job.next_bits and self._read()[3] == "normal"):
+                        # Stop delivery immediately regardless of transport. Only
+                        # a synchronized handoff can keep weights, never private KV.
                         job.stop_at_boundary = job.interrupted = True
                         job.cache_limit = 0
                         job.yield_requested.set()
-                    elif not job.stop_at_boundary:
+                    elif force or not job.stop_at_boundary:
                         job.cancel.set()
                     self.condition.notify_all()
                     return True

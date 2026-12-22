@@ -241,6 +241,35 @@ class ClientTests(unittest.TestCase):
         finally:
             self.c.busy.clear()
 
+    def test_cancel_keeps_only_healthy_decoder_across_transports(self):
+        for i, sink in enumerate((None, self.events.append)):
+            for phase in ("prefill", "decode", "pressure", "embedding"):
+                name = "stop-" + str(i) + phase
+                task = self.c.submit(name, "chat", PROMPT, sink=sink)
+                self.c.queue.remove(task)
+                self.c.busy["chat"] = task
+                try:
+                    task.prefilling = phase == "prefill"
+                    task.cursor = int(not task.prefilling)
+                    if phase == "embedding":
+                        task.args["embedding"] = True
+                    self.c.pressure_hint = "warning" if phase == "pressure" else "normal"
+                    self.assertTrue(self.c.cancel(name))
+                    soft = phase in ("prefill", "decode")
+                    self.assertEqual(task.stop_at_boundary, soft)
+                    self.assertEqual(task.cancel.is_set(), not soft)
+                    self.assertEqual(task.cache_limit, 0)
+                    self.assertFalse(task.client)
+                    self.c.cancel(name)
+                    self.assertEqual(task.cancel.is_set(), not soft)
+                    self.c.paused = True
+                    self.c.cancel(name)
+                    self.assertTrue(task.cancel.is_set())
+                finally:
+                    self.c.paused = False
+                    self.c.pressure_hint = "normal"
+                    self.c.busy.clear()
+
     def test_no_soft_stop_for_loading_background_or_immediate_release(self):
         for index, (started, background, idle) in enumerate([(False, False, 30), (True, True, 30), (True, False, 0)]):
             self.c.idle = idle
