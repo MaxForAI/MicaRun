@@ -61,7 +61,7 @@ class Disk:
             raise PermissionError("Unsafe cache directory")
         return True
 
-    def entries(self, *, clear=False, reserve=0, replace=None):
+    def entries(self, *, clear=False, newest=None):
         if not self.folder():
             return []
         active = []
@@ -81,20 +81,24 @@ class Disk:
                 elif partial:
                     continue
                 elif (not 0 <= age < LIFETIME or not private(s) or s.st_nlink != 1 or
-                      not 16 <= s.st_size <= MAX_ENTRY or match[1] == replace):
+                      not 16 <= s.st_size <= MAX_ENTRY):
                     path.unlink()
                 else:
                     active.append((s.st_atime_ns, s.st_size, path, match[1], match[2]))
             except FileNotFoundError:
                 continue
-        active.sort(reverse=True)
-        used = reserve
+        # Prefer the just-published file even on a volume with coarse access times.
+        # A previous writer may have exited between publishing and pruning.
+        active.sort(key=lambda e: (e[2] == newest, e), reverse=True)
+        used = 0
         kept = []
+        keys = set()
         for entry in active:
-            if used + entry[1] > DISK_LIMIT or len(kept) + bool(reserve) >= MAX_ENTRIES:
+            if entry[3] in keys or used + entry[1] > DISK_LIMIT or len(kept) >= MAX_ENTRIES:
                 entry[2].unlink(missing_ok=True)
             else:
                 used += entry[1]
+                keys.add(entry[3])
                 kept.append(entry)
         return kept
 
@@ -114,11 +118,13 @@ class Disk:
                 save(f)
                 f.flush()
                 n = os.fstat(f.fileno()).st_size
-                if not 16 <= n <= MAX_ENTRY:
+                if not 16 <= n <= min(MAX_ENTRY, DISK_LIMIT) or shutil.disk_usage(self.root).free < RESERVE:
                     return False
                 sha = digest(f)
-                self.entries(reserve=n, replace=key)
-                os.replace(path, self.root / f"{key}-{sha}.safetensors")
+                target = self.root / f"{key}-{sha}.safetensors"
+                # A failed rename must leave both the old value and other keys intact.
+                os.replace(path, target)
+                self.entries(newest=target)
                 return True
             finally:
                 path.unlink(missing_ok=True)

@@ -2,12 +2,13 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from test_core import Task  # loads local runtime
 from micarun.prefix import prefix_keys, PrefixCache, Snapshot
-from micarun.prefix_store import Disk, model_key, LIFETIME
+from micarun.prefix_store import Disk, model_key, LIFETIME, RESERVE
 
 
 class PrefixTests(unittest.TestCase):
@@ -106,3 +107,44 @@ class PrefixTests(unittest.TestCase):
                 self.disk.write(self.key, 32, lambda f: int("bad write"))
             self.assertEqual(1,len(list(self.disk.root.iterdir())))
             self.assertEqual(0,self.disk.status(clear=True)["bytes"])
+
+    def test_failed_commit_retains_previous_value_and_other_keys(self):
+        with patch("micarun.prefix_store.DISK_LIMIT", 256):
+            self.assertTrue(self.store(self.key))
+            self.assertTrue(self.store("b"*64))
+            before = {p.name: p.read_bytes() for p in self.disk.root.iterdir()}
+            with patch("micarun.prefix_store.os.replace", side_effect=OSError("disk busy")):
+                for key in (self.key, "c"*64):
+                    with self.assertRaises(OSError):
+                        self.disk.write(key, 128, lambda f: f.write(b"x"*128))
+                    self.assertEqual(before, {p.name: p.read_bytes() for p in self.disk.root.iterdir()})
+
+    def test_space_consumed_during_save_keeps_old_value(self):
+        self.assertTrue(self.store(self.key))
+        free = [SimpleNamespace(free=RESERVE * 2), SimpleNamespace(free=RESERVE - 1)]
+        with patch("micarun.prefix_store.shutil.disk_usage", side_effect=free):
+            self.assertFalse(self.disk.write(self.key, 128, lambda f: f.write(b"x"*128)))
+        self.assertEqual(1, len(list(self.disk.root.iterdir())))
+        self.assertEqual(b"q"*128, self.disk.read({self.key: 256}, lambda f, *_: f.read()))
+
+    def test_recover_interrupted_pruning_after_successful_rename(self):
+        self.assertTrue(self.store(self.key))
+        older = next(self.disk.root.iterdir())
+        os.utime(older, (time.time()-60, time.time()-60))
+        with patch.object(self.disk, "entries", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                self.disk.write(self.key, 128, lambda f: f.write(b"x"*128))
+        self.assertEqual(2, len(list(self.disk.root.iterdir())))
+        reopened = Disk(self.disk.root)
+        self.assertEqual(1, reopened.status()["count"])
+        self.assertEqual(b"x"*128, reopened.read({self.key: 256}, lambda f, *_: f.read()))
+        self.assertFalse(older.exists())
+
+    def test_replacement_uses_one_slot_even_when_full(self):
+        with patch("micarun.prefix_store.MAX_ENTRIES", 2):
+            self.assertTrue(self.store(self.key))
+            self.assertTrue(self.store("b"*64))
+            self.assertTrue(self.disk.write(self.key, 128, lambda f: f.write(b"x"*128)))
+            self.assertEqual(2, self.disk.status()["count"])
+            self.assertEqual(b"x"*128, self.disk.read({self.key: 256}, lambda f, *_: f.read()))
+            self.assertEqual(b"q"*128, self.disk.read({"b"*64: 256}, lambda f, *_: f.read()))
