@@ -1,0 +1,64 @@
+<svg xml:lang="ko" xmlns="http://www.w3.org/2000/svg" width="896" height="386" viewBox="0 0 896 386" role="img" aria-labelledby="title desc">
+  <title id="title">Qwen3 4B · 첫 텍스트 응답 시간</title>
+  <desc id="desc">Qwen3 4B가 메모리에 있을 때 앞부분을 캐시하면 영어 응답 시간이 1,697.7 ms에서 938.3 ms로, 중국어는 1,305.4 ms에서 550.1 ms로 줄었습니다.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple SD Gothic Neo", Arial, sans-serif; fill: #172234; font-size: 17px; font-variant-numeric: tabular-nums }
+    .title { font-size: 23px; font-weight: 650; letter-spacing: -.45px }
+    .label { font-weight: 600 }
+    .sub { fill: #53627a; font-size: 15px }
+    .number { font-size: 15px; font-weight: 600 }
+    .board { fill: #f7f9fc; stroke: #dfe5ee }
+    .card { fill: #ffffff; stroke: #d6dee9 }
+    .accent { fill: #e9f2ff; stroke: #8eb9ec }
+    .blue { fill: #0a64c9 }
+    .gray { fill: #91a1b6 }
+    .arrow { fill: none; stroke: #73869c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+    .rule { stroke: #d6dee9 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f1f5fc } .sub { fill: #b6c3d6 }
+      .board { fill: #121923; stroke: #354153 } .card { fill: #1b2432; stroke: #465469 }
+      .accent { fill: #122d50; stroke: #357ac7 } .blue { fill: #65aaff }
+      .gray { fill: #74859f } .rule { stroke: #364354 } .arrow { stroke: #9fb2c9 }
+    }
+  </style>
+  <rect x=".5" y=".5" width="895" height="385" rx="16" class="board"/>
+  <text x="30" y="40" class="title">Qwen3 4B · 첫 텍스트 응답 시간</text>
+  <text x="30" y="67" class="sub">앞부분 512개 토큰 공유 · 3회 측정 중앙값(ms) · 짧을수록 빠름</text>
+  <rect x="596" y="31" width="15" height="15" rx="4" class="gray"/>
+  <text x="619" y="44" class="sub">캐시 끔</text>
+  <rect x="731" y="31" width="15" height="15" rx="4" class="blue"/>
+  <text x="754" y="44" class="sub">캐시 적중</text>
+  <path d="M30 87H866M30 233H866" class="rule"/>
+  <g transform="translate(0,107)">
+    <text x="30" y="17" class="label">영어</text>
+    <text x="30" y="38" class="sub">상주 · RAM</text>
+    <rect x="168" y="0" width="322.6" height="17" rx="4" class="gray"/>
+    <text x="500.6" y="14" class="number">1,697.7</text>
+    <rect x="168" y="24" width="178.3" height="17" rx="4" class="blue"/>
+    <text x="356.3" y="38" class="number blue">938.3</text>
+  </g>
+  <g transform="translate(0,170)">
+    <text x="30" y="17" class="label">중국어</text>
+    <text x="30" y="38" class="sub">상주 · RAM</text>
+    <rect x="168" y="0" width="248.0" height="17" rx="4" class="gray"/>
+    <text x="426.0" y="14" class="number">1,305.4</text>
+    <rect x="168" y="24" width="104.5" height="17" rx="4" class="blue"/>
+    <text x="282.5" y="38" class="number blue">550.1</text>
+  </g>
+  <g transform="translate(0,255)">
+    <text x="30" y="17" class="label">영어</text>
+    <text x="30" y="38" class="sub">재로드 · SSD</text>
+    <rect x="168" y="0" width="599.1" height="17" rx="4" class="gray"/>
+    <text x="777.1" y="14" class="number">3,153.4</text>
+    <rect x="168" y="24" width="459.9" height="17" rx="4" class="blue"/>
+    <text x="637.9" y="38" class="number blue">2,420.7</text>
+  </g>
+  <g transform="translate(0,318)">
+    <text x="30" y="17" class="label">중국어</text>
+    <text x="30" y="38" class="sub">재로드 · SSD</text>
+    <rect x="168" y="0" width="515.1" height="17" rx="4" class="gray"/>
+    <text x="693.1" y="14" class="number">2,710.8</text>
+    <rect x="168" y="24" width="400.7" height="17" rx="4" class="blue"/>
+    <text x="578.7" y="38" class="number blue">2,108.9</text>
+  </g>
+</svg>

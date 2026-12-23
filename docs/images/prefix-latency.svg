@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="386" viewBox="0 0 896 386" role="img" aria-labelledby="title desc">
+  <title id="title">Time to first text with Qwen3 4B Instruct</title>
+  <desc id="desc">Median latency in milliseconds, cache off versus cache hit. Warm English 1697.7 vs 938.3, Chinese 1305.4 vs 550.1. Reloaded English 3153.4 vs 2420.7, Chinese 2710.8 vs 2108.9.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #172234; font-size: 17px; font-variant-numeric: tabular-nums }
+    .title { font-size: 23px; font-weight: 650; letter-spacing: -.45px }
+    .label { font-weight: 600 }
+    .sub { fill: #53627a; font-size: 15px }
+    .number { font-size: 15px; font-weight: 600 }
+    .board { fill: #f7f9fc; stroke: #dfe5ee }
+    .card { fill: #ffffff; stroke: #d6dee9 }
+    .accent { fill: #e9f2ff; stroke: #8eb9ec }
+    .blue { fill: #0a64c9 }
+    .gray { fill: #91a1b6 }
+    .arrow { fill: none; stroke: #73869c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+    .rule { stroke: #d6dee9 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f1f5fc } .sub { fill: #b6c3d6 }
+      .board { fill: #121923; stroke: #354153 } .card { fill: #1b2432; stroke: #465469 }
+      .accent { fill: #122d50; stroke: #357ac7 } .blue { fill: #65aaff }
+      .gray { fill: #74859f } .rule { stroke: #364354 } .arrow { stroke: #9fb2c9 }
+    }
+  </style>
+  <rect x=".5" y=".5" width="895" height="385" rx="16" class="board"/>
+  <text x="30" y="40" class="title">Qwen3 4B · Time to first text</text>
+  <text x="30" y="67" class="sub">512 shared tokens · Median of 3 runs in ms · Lower is better</text>
+  <rect x="596" y="31" width="15" height="15" rx="4" class="gray"/>
+  <text x="619" y="44" class="sub">Cache off</text>
+  <rect x="731" y="31" width="15" height="15" rx="4" class="blue"/>
+  <text x="754" y="44" class="sub">Cache hit</text>
+  <path d="M30 87H866M30 233H866" class="rule"/>
+  <g transform="translate(0,107)">
+    <text x="30" y="17" class="label">English</text>
+    <text x="30" y="38" class="sub">Warm · RAM</text>
+    <rect x="168" y="0" width="322.6" height="17" rx="4" class="gray"/>
+    <text x="500.6" y="14" class="number">1,697.7</text>
+    <rect x="168" y="24" width="178.3" height="17" rx="4" class="blue"/>
+    <text x="356.3" y="38" class="number blue">938.3</text>
+  </g>
+  <g transform="translate(0,170)">
+    <text x="30" y="17" class="label">Chinese</text>
+    <text x="30" y="38" class="sub">Warm · RAM</text>
+    <rect x="168" y="0" width="248.0" height="17" rx="4" class="gray"/>
+    <text x="426.0" y="14" class="number">1,305.4</text>
+    <rect x="168" y="24" width="104.5" height="17" rx="4" class="blue"/>
+    <text x="282.5" y="38" class="number blue">550.1</text>
+  </g>
+  <g transform="translate(0,255)">
+    <text x="30" y="17" class="label">English</text>
+    <text x="30" y="38" class="sub">Reload · SSD</text>
+    <rect x="168" y="0" width="599.1" height="17" rx="4" class="gray"/>
+    <text x="777.1" y="14" class="number">3,153.4</text>
+    <rect x="168" y="24" width="459.9" height="17" rx="4" class="blue"/>
+    <text x="637.9" y="38" class="number blue">2,420.7</text>
+  </g>
+  <g transform="translate(0,318)">
+    <text x="30" y="17" class="label">Chinese</text>
+    <text x="30" y="38" class="sub">Reload · SSD</text>
+    <rect x="168" y="0" width="515.1" height="17" rx="4" class="gray"/>
+    <text x="693.1" y="14" class="number">2,710.8</text>
+    <rect x="168" y="24" width="400.7" height="17" rx="4" class="blue"/>
+    <text x="578.7" y="38" class="number blue">2,108.9</text>
+  </g>
+</svg>
