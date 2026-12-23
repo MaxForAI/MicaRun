@@ -128,17 +128,25 @@ v0.17 の Qwen3 4B Instruct（4 ビット）では、モデル常駐時に英語
 
 ## 他のランタイムとの比較
 
-各プロジェクトの公式ドキュメントをもとに、主な使い方とリソース管理を比較しています。上の性能測定は MicaRun のみを対象としています。
+**2 つのアプリで 1 つのモデルを共有。** MicaRun はチャットに応答する間だけ下書きの生成を一時停止します。[M3 Pro での 20 分間のテスト](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)では、**200 回すべて**で下書きの生成が自動的に再開されました。
 
-| ランタイム | 主な使い方 | スケジューリングとメモリ管理 |
-| --- | --- | --- |
-| **[MicaRun](docs/integration.md)** | テキスト、音声、動画処理を Swift アプリに組み込むか、ローカル API から呼び出す | 招待によるモデル共有、対話処理の優先、アイドル時の解放 |
-| [Ollama](https://docs.ollama.com/cli) | ターミナルやスクリプトから [チャット API](https://docs.ollama.com/api/chat) を使う | [並列リクエストとリクエスト単位の `keep_alive`](https://docs.ollama.com/faq) |
-| [LM Studio](https://lmstudio.ai/docs/app) | GUI で GGUF や MLX を試す。`llmster` で [SDK や HTTP](https://lmstudio.ai/docs/developer) から利用する | [オンデマンド読み込み、アイドル時間の設定、自動解放](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
-| [oMLX](https://github.com/jundot/omlx) | Mac のメニューバーから長いプロンプトを繰り返し処理するサーバーを管理 | [連続バッチ処理](https://github.com/jundot/omlx#continuous-batching)、RAM と SSD の階層型 KV キャッシュ |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | C/C++ ライブラリで GGUF を実行するか、HTTP サーバーを起動する | [並列デコードと連続バッチ処理](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
-| [LocalAI](https://localai.io/) | テキスト、画像、音声、動画のバックエンドを 1 つの API で提供 | [アイドル監視、モデルの解放、メモリ管理](https://localai.io/docs/administration/runtime-settings/index.html) |
-| [Lemonade](https://github.com/lemonade-sdk/lemonade) | 複数のハードウェア環境でテキスト、画像、音声サービスを提供 | [種類別に常駐モデル数を制限し、最後の使用から最も時間がたったモデルを解放](https://lemonade-server.ai/docs/guide/configuration/multi-model/) |
+✅ 公式にサポート · ❌ 公式資料に記載なし · [比較基準と出典](docs/runtime-comparison.md)
+
+| 機能 | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **対話中は下書きを中断** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **再起動後に生成を再開** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| **層ごとの動的精度調整** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swift 対応ライブラリ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| 対話モデルを同梱 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 動画生成 | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 音声認識と音声合成 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 再読込後の KV 再利用 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 待機時の自動解放 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF の言語モデル | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+再起動後は保存済みのジョブを途中から再開できます。MicaRun はメモリが不足すると、対応モデルの一部の層で重みの精度を下げ、余裕ができると元の精度に戻します。機能によっては追加のモデルや特定のバックエンドが必要です。
 
 ## プライバシーと配布
 

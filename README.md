@@ -134,17 +134,25 @@ On warm English requests, reusing 512 tokens cut Qwen3 4B’s median wait from *
 
 ## Compare runtimes
 
-If your users should be able to open a Mac app and ask a question offline, start with the text kit. For other deployment needs, compare the workflows below. Links point to each project’s documentation. The timings above cover MicaRun only.
+**Two apps can share one model.** When one app needs a quick reply, MicaRun pauses the other app’s draft. In a [20-minute test on an M3 Pro](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0), the draft **resumed automatically in all 200 rounds**.
 
-| Runtime | Typical workflow | Scheduling and memory |
-| --- | --- | --- |
-| **[MicaRun](docs/integration.md)** | Ship a Swift app with text, speech and video or call a local API | Share a model by invitation, give interactive work priority and release idle workers |
-| [Ollama](https://docs.ollama.com/cli) | Run models in a terminal or call the [chat API](https://docs.ollama.com/api/chat) from a script | [Parallel requests and per-call `keep_alive`](https://docs.ollama.com/faq) |
-| [LM Studio](https://lmstudio.ai/docs/app) | Try GGUF or MLX in a GUI or use headless `llmster` with [SDKs and HTTP](https://lmstudio.ai/docs/developer) | [Load on demand, set idle timeouts and evict unused models](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
-| [oMLX](https://github.com/jundot/omlx) | Serve long, repeated prompts from a Mac menu bar app | [Continuous batching](https://github.com/jundot/omlx#continuous-batching) and a KV cache across RAM and SSD |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Link a C/C++ library for GGUF inference or use its HTTP server | [Parallel decoding and continuous batching](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
-| [LocalAI](https://localai.io/) | Host text, image, speech and video backends behind one API | [Idle timers, model eviction and memory controls](https://localai.io/docs/administration/runtime-settings/index.html) |
-| [Lemonade](https://github.com/lemonade-sdk/lemonade) | Serve text, images and speech on a range of devices | [Limit loaded models by type and evict the least recently used](https://lemonade-server.ai/docs/guide/configuration/multi-model/) |
+✅ Documented · ❌ Not documented · [Criteria and sources](docs/runtime-comparison.md)
+
+| Feature | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Pause drafts for chat** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Resume after restart** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| **Adaptive precision** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swift library for Mac | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Chat model included | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Video generation | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Speech input & output | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Reuse KV after reload | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Unload idle models | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF text models | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+MicaRun resumes saved jobs from checkpoints. On compatible models, it can lower and restore weight precision on selected layers as memory pressure changes. Some features require extra models or backends.
 
 ## Privacy and distribution
 

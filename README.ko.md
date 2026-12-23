@@ -128,17 +128,25 @@ v0.17에서 Qwen3 4B Instruct 4비트 모델이 메모리에 남아 있을 때 �
 
 ## 런타임 비교
 
-각 프로젝트의 공식 문서에 나온 사용 방식과 리소스 관리를 비교했습니다. 위 성능 수치는 MicaRun에서만 측정했습니다.
+**앱 두 개가 모델 하나를 공유합니다.** MicaRun은 실시간 채팅에 답하는 동안 백그라운드에서 초안 작성을 잠시 멈춥니다. [M3 Pro에서 20분간 진행한 테스트](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)에서 **200회 모두** 초안 작성이 자동으로 재개됐습니다.
 
-| 런타임 | 주요 용도 | 작업 및 메모리 관리 |
-| --- | --- | --- |
-| **[MicaRun](docs/integration.md)** | Swift 앱에 텍스트, 음성, 동영상 처리를 내장하거나 로컬 API로 호출 | 초대 기반 모델 공유, 대화형 작업 우선 처리, 유휴 워커 해제 |
-| [Ollama](https://docs.ollama.com/cli) | 터미널에서 모델을 실행하거나 스크립트로 [채팅 API](https://docs.ollama.com/api/chat) 호출 | [병렬 요청과 요청별 `keep_alive` 설정](https://docs.ollama.com/faq) |
-| [LM Studio](https://lmstudio.ai/docs/app) | GUI에서 GGUF와 MLX 모델을 시험하거나 `llmster`로 [SDK와 HTTP](https://lmstudio.ai/docs/developer) 사용 | [필요할 때 로드하고 유휴 시간에 따라 자동 해제](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
-| [oMLX](https://github.com/jundot/omlx) | Mac 메뉴 막대에서 긴 프롬프트를 반복 처리하는 서버 관리 | [연속 배치 처리](https://github.com/jundot/omlx#continuous-batching), RAM과 SSD를 이용한 계층형 KV 캐시 |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | C/C++ 라이브러리로 GGUF 모델을 실행하거나 HTTP 서버 구동 | [병렬 디코딩 및 연속 배치 처리](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
-| [LocalAI](https://localai.io/) | 하나의 API로 텍스트, 이미지, 음성, 동영상 백엔드 제공 | [유휴 상태 감시, 모델 해제 및 메모리 관리](https://localai.io/docs/administration/runtime-settings/index.html) |
-| [Lemonade](https://github.com/lemonade-sdk/lemonade) | 다양한 하드웨어에서 텍스트, 이미지, 음성 서비스 실행 | [유형별 모델 수 제한과 사용한 지 가장 오래된 모델부터 해제](https://lemonade-server.ai/docs/guide/configuration/multi-model/) |
+✅ 공식 지원 · ❌ 공식 자료에 명시 없음 · [비교 기준 및 출처](docs/runtime-comparison.md)
+
+| 기능 | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **채팅 중 초안 일시 정지** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **재시작 후 생성 재개** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| **레이어별 정밀도 자동 조절** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swift 라이브러리 | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| 채팅 모델 기본 제공 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 동영상 생성 | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 음성 인식 및 합성 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 다시 로드한 뒤 KV 재사용 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 유휴 모델 자동 해제 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF 텍스트 모델 | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+재시작 후에는 저장한 작업을 중단 지점부터 이어갈 수 있습니다. MicaRun은 메모리가 부족하면 지원 모델의 일부 레이어에서 가중치 정밀도를 낮추고, 여유가 생기면 원래대로 복원합니다. 일부 기능에는 추가 모델이나 특정 백엔드가 필요합니다.
 
 ## 개인정보 및 배포
 

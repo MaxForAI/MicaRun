@@ -210,17 +210,25 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
 
 ## 项目对比
 
-下表按各项目的官方文档比较接入方式、资源管理和适用场景。上面的实测只覆盖 MicaRun，不能据此给不同运行时排速度名次。
+**两个应用共用一份模型。** 一个应用在后台写长文，另一个可以随时提问。在 [M3 Pro 上的 20 分钟测试](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)中，MicaRun 暂停了 200 次后台生成，**每次都在答完后自动续写**。
 
-| 项目 | 典型用法 | 调度与内存管理 |
-| --- | --- | --- |
-| **[MicaRun](docs/runtime-kit.md)** | Swift 应用自带文字、语音和视频引擎，也可通过本机 API 调用 | 按邀请共享模型和预算，前台优先，空闲卸载 |
-| [Ollama](https://docs.ollama.com/cli) | 在终端运行模型，或用脚本调用[对话 API](https://docs.ollama.com/api/chat) | [并行请求，按请求设置 `keep_alive`](https://docs.ollama.com/faq) |
-| [LM Studio](https://lmstudio.ai/docs/app) | 用图形界面试用 GGUF、MLX，或通过无界面的 `llmster` 提供 [SDK 和 HTTP 服务](https://lmstudio.ai/docs/developer) | [按需加载、空闲超时与自动卸载](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) |
-| [oMLX](https://github.com/jundot/omlx) | 在 Mac 上用菜单栏应用为多个工具处理重复的长提示 | [连续批处理](https://github.com/jundot/omlx#continuous-batching)，内存与 SSD 分层 KV 缓存 |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 链接 C/C++ 库运行 GGUF 模型，或启动 HTTP 服务 | [并行解码和连续批处理](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) |
-| [LocalAI](https://localai.io/) | 统一提供文字、图像、语音和视频接口 | [监测闲置后端、卸载模型和管理内存](https://localai.io/docs/administration/runtime-settings/index.html) |
-| [Lemonade](https://github.com/lemonade-sdk/lemonade) | 在不同硬件平台上提供文字、图像和语音服务 | [按类型限制常驻模型数，优先卸载最久未使用的模型](https://lemonade-server.ai/docs/guide/configuration/multi-model/) |
+✅ 官方明确支持 · ❌ 官方资料未列出 · [对比标准与来源](docs/runtime-comparison.md)
+
+| 功能 | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **后台任务为对话让行** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **重启后继续生成** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| **逐层动态调整精度** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swift 开发库 | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| 自带对话模型 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 视频生成 | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 语音识别与合成 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 重载后复用 KV 缓存 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| 空闲时自动卸载 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF 文本模型 | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+重启后可从断点继续已保存的任务。内存紧张时，MicaRun 可降低兼容模型部分层的权重精度，内存充足后再恢复。部分功能需要另装模型或后端。
 
 ## 数据与隐私
 
