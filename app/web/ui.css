@@ -242,3 +242,16 @@ dialog .primary,dialog .control,dialog .destructive{min-height:30px;min-width:65
 .workerRow svg{color:var(--accent)}
 .workerRow small{display:block;margin-top:3px}
 .workerRow>div:last-child{text-align:right;font-variant-numeric:tabular-nums}
+
+#chatInference.custom{background:var(--tint);color:var(--accent)}
+.inferenceSheet h3{margin-top:4px;margin-bottom:14px}
+.inferenceSheet .field{padding:14px 0;border-top:1px solid var(--line);gap:14px}
+.inferenceSheet .field select{max-width:46%;flex-shrink:0}
+.inferenceSheet .field p{line-height:1.55;margin:4px 0 0}
+.inferenceSheet .modelFacts{font-variant-numeric:tabular-nums}
+.inferenceSheet .modelFacts>div>span:first-child{color:var(--muted);text-align:left}
+.systemNote{display:block;margin:0 0 12px}
+.answerfoot small{min-width:0;overflow-wrap:anywhere}
+.answerfoot .replyTools{display:inline-flex;gap:4px;flex-shrink:0}
+.answerfoot .replyTools:empty{display:none}
+.inferenceSheet .longestStage>span:last-child{font-weight:600}

@@ -184,7 +184,7 @@ extension UICheck {
     }
 
     func checkCatalog() async throws {
-        try await expect("!profile.current && profile.sample?.tps>0 && state.installed.length===1",tries:180)
+        try await expect("!profile.current && profile.sample?.tps>0 && state.installed.filter(id=>!modelBy(id)?.system).join()===starter",tries:180)
         guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
         for lang in ["zh-Hans","en","ja","ko"] {
             let compact=lang=="en" || lang=="ko"
@@ -235,7 +235,7 @@ extension UICheck {
             try await choose("api-chatModel","qwen25-72b-4bit")
             try await expect("$('dialog').open && $('beginInstall').dataset.apiSlot==='chat' && current('chat',true)==='auto' && !storeState.transfer")
             try await perform("$('dialog').close()")
-            try await expect("state.installed.length===1 && state.installed[0]===starter && !storeState.transfer && !apiState.enabled")
+            try await expect("state.installed.filter(id=>!modelBy(id)?.system).join()===starter && state.installed.every(id=>id===starter||id==='apple-foundation'&&state.foundationStatus==='ready') && !storeState.transfer && !apiState.enabled")
         }
         print("PASS model size, budget, source, download confirmation, desktop and API isolation in four languages")
     }
@@ -247,7 +247,7 @@ extension UICheck {
               AppLanguage.resolve(["fr"]) == "en",
               !AppLanguage.select("unsupported") else { throw CocoaError(.coderInvalidValue) }
         try await expect("!profile.current && voiceLoaded && !!windowInfo && profile.sample?.tps>0",tries:180)
-        try await expect("!apiState.enabled && state.installed.length===1 && state.installed[0]===starter && state.asrReserve===0")
+        try await expect("!apiState.enabled && state.installed.filter(id=>!modelBy(id)?.system).join()===starter && state.installed.every(id=>id===starter||id==='apple-foundation'&&state.foundationStatus==='ready') && state.asrReserve===0")
         guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
         let locales = ["zh-Hans","en","ja","ko"]
         var failures:[String]=[]

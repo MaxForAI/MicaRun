@@ -71,6 +71,7 @@ def submission(c,target,ctype,raw,defaults,available,installed):
         raw=encoded(body)
         if kind=="chat":
             args,stream,_=chat_request(raw,defaults["chat"])
+            need(args["model"]!="apple-foundation","系统模型只支持实时请求。")
             need(not stream,"持久作业只返回完整结果，请关闭 stream。")
         elif kind=="tts":
             args=speech_request(raw,defaults["tts"],c.voices,installed)
@@ -348,6 +349,8 @@ class Journal(Record):
             prompts=event["promptTokens"]
             return dict(id="chatcmpl-job_"+self.key,object="chat.completion",created=int(time.time()),
                         model=event["model"],choices=[dict(index=0,message=message,finish_reason=reason)],
+                        micarun={k:event[k] for k in ("engine","context","kvBits","diagnostics","compacted",
+                                    "compactedTurns","originalPromptTokens","rateScope") if k in event},
                         usage=dict(prompt_tokens=prompts,completion_tokens=tokens,total_tokens=prompts+tokens))
         if kind=="asr":
             if self.meta["kind"]=="video":

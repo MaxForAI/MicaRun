@@ -1,0 +1,2190 @@
+{
+  "version": "0.19.0",
+  "build": "1901",
+  "date": "2026-12-23",
+  "hardware": "Apple M3 Pro",
+  "unifiedMemoryGiB": 36,
+  "macOS": "27.3",
+  "capBytes": 25769803776,
+  "model": {
+    "family": "Qwen3 0.6B",
+    "mlx": "mlx-community/Qwen3-0.6B-4bit",
+    "mlxRevision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "gguf": "unsloth/Qwen3-0.6B-GGUF",
+    "ggufFile": "Qwen3-0.6B-Q4_K_M.gguf",
+    "ggufRevision": "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
+    "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+  },
+  "llamaCpp": "b73db588ec6e54fec6a08850c596d951e0731901",
+  "foundationStatus": "ready",
+  "notes": {
+    "throughput": "Three warm requests per language per cycle, one controller-cold Chinese request per mode. System uses worker end-to-end speed. Other backends count decode only.",
+    "limitations": "Same Mac under varying concurrent load. The last cycle used the final engine and overlapped local build work. Worker sampled footprint is a lower bound. No system model service process is included.",
+    "long": "Synthetic filler, 20 output tokens allowed. Answer check is independent of successful execution. The lookup uses one synthetic shipping manifest per language.",
+    "sharing": "Before and after the cooperative same-model GGUF handoff, independent clients, temperature 0, context 4096, KV 8.",
+    "handoff": "undefined Before used the unload-on-switch path. After uses a fresh conversation context with warm weights."
+  },
+  "cycles": [
+    {
+      "cycle": 1,
+      "short": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 739,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 32,
+              "firstMs": 20,
+              "tokPerSecond": 226.92,
+              "peakBytes": 769836304
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 69,
+              "firstMs": 20,
+              "tokPerSecond": 227.74,
+              "peakBytes": 769852688
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 32,
+              "firstMs": 21,
+              "tokPerSecond": 225.92,
+              "peakBytes": 769393936
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 69,
+              "firstMs": 22,
+              "tokPerSecond": 227.63,
+              "peakBytes": 768378128
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 32,
+              "firstMs": 21,
+              "tokPerSecond": 222.04,
+              "peakBytes": 768378128
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 69,
+              "firstMs": 22,
+              "tokPerSecond": 226.31,
+              "peakBytes": 768509200
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 694,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 42,
+              "firstMs": 25,
+              "tokPerSecond": 215.31,
+              "peakBytes": 732939464
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 70,
+              "firstMs": 24,
+              "tokPerSecond": 219.67,
+              "peakBytes": 733496520
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 42,
+              "firstMs": 23,
+              "tokPerSecond": 221.58,
+              "peakBytes": 733496520
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 70,
+              "firstMs": 26,
+              "tokPerSecond": 217.58,
+              "peakBytes": 733545672
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 42,
+              "firstMs": 25,
+              "tokPerSecond": 217.54,
+              "peakBytes": 733562056
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 70,
+              "firstMs": 25,
+              "tokPerSecond": 214.53,
+              "peakBytes": 733562056
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 338,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 17,
+              "tokPerSecond": 185.19,
+              "peakBytes": 223659088
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 17,
+              "tokPerSecond": 189.05,
+              "peakBytes": 223675472
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 16,
+              "tokPerSecond": 189.39,
+              "peakBytes": 223675472
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 17,
+              "tokPerSecond": 182.69,
+              "peakBytes": 223675472
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 19,
+              "tokPerSecond": 182.48,
+              "peakBytes": 223724624
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 19,
+              "tokPerSecond": 184.47,
+              "peakBytes": 223741008
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 424,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 18,
+              "tokPerSecond": 164.47,
+              "peakBytes": 213353600
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 20,
+              "tokPerSecond": 165.22,
+              "peakBytes": 213386368
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 19,
+              "tokPerSecond": 166.67,
+              "peakBytes": 213402752
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 18,
+              "tokPerSecond": 165.94,
+              "peakBytes": 213402752
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 17,
+              "tokPerSecond": 166.67,
+              "peakBytes": 213402752
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 17,
+              "tokPerSecond": 166.67,
+              "peakBytes": 213419136
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "foundation",
+          "kvBits": 0,
+          "rateScope": "endToEnd",
+          "coldFirstMs": 1140,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 36,
+              "firstMs": 1023,
+              "tokPerSecond": 31.39,
+              "peakBytes": 8569408
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 42,
+              "firstMs": 938,
+              "tokPerSecond": 33.25,
+              "peakBytes": 8684096
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 36,
+              "firstMs": 1001,
+              "tokPerSecond": 31.94,
+              "peakBytes": 8700480
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 42,
+              "firstMs": 946,
+              "tokPerSecond": 33.2,
+              "peakBytes": 8733248
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 36,
+              "firstMs": 973,
+              "tokPerSecond": 33.36,
+              "peakBytes": 8798784
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 42,
+              "firstMs": 926,
+              "tokPerSecond": 33.28,
+              "peakBytes": 8798784
+            }
+          ],
+          "releaseMs": 1
+        }
+      ],
+      "long": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2225636720,
+          "allocatorPeakBytes": 1806565528,
+          "prefillMs": 3690.82,
+          "firstTextMs": 4373,
+          "totalMs": 4614,
+          "reservedBytes": 1665718305,
+          "releaseMs": 39
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2169095536,
+          "allocatorPeakBytes": 1851951456,
+          "prefillMs": 4789.17,
+          "firstTextMs": 5521,
+          "totalMs": 5701,
+          "reservedBytes": 1225316385,
+          "releaseMs": 9
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 1145341704,
+          "prefillMs": 4135,
+          "firstTextMs": 4433,
+          "totalMs": 4586,
+          "reservedBytes": 1738882752,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 709330312,
+          "prefillMs": 4450,
+          "firstTextMs": 4767,
+          "totalMs": 4944,
+          "reservedBytes": 1298480832,
+          "releaseMs": 9
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 4966057328,
+          "allocatorPeakBytes": 4520919096,
+          "prefillMs": 40745.25,
+          "firstTextMs": 41423,
+          "totalMs": 42215,
+          "reservedBytes": 4484290593,
+          "releaseMs": 39
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3773269360,
+          "allocatorPeakBytes": 3325282390,
+          "prefillMs": 59104.54,
+          "firstTextMs": 60152,
+          "totalMs": 60702,
+          "reservedBytes": 2722682913,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3993325336,
+          "prefillMs": 46979,
+          "firstTextMs": 47366,
+          "totalMs": 48346,
+          "reservedBytes": 4557455040,
+          "releaseMs": 37
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2235648520,
+          "prefillMs": 48807,
+          "firstTextMs": 49143,
+          "totalMs": 49604,
+          "reservedBytes": 2795847360,
+          "releaseMs": 19
+        }
+      ],
+      "compact": [
+        {
+          "model": "qwen3-06-4bit",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": true,
+          "releaseMs": 9
+        },
+        {
+          "model": "gguf-47de7e03a9b02ac33713",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": false,
+          "releaseMs": 9
+        },
+        {
+          "model": "apple-foundation",
+          "before": 1164,
+          "after": 68,
+          "followedInstruction": true,
+          "releaseMs": 1
+        }
+      ]
+    },
+    {
+      "cycle": 2,
+      "short": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 961,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 32,
+              "firstMs": 40,
+              "tokPerSecond": 120.68,
+              "peakBytes": 767476888
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 69,
+              "firstMs": 50,
+              "tokPerSecond": 147.8,
+              "peakBytes": 768345240
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 32,
+              "firstMs": 36,
+              "tokPerSecond": 137.22,
+              "peakBytes": 769508504
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 69,
+              "firstMs": 32,
+              "tokPerSecond": 145.68,
+              "peakBytes": 771605656
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 32,
+              "firstMs": 28,
+              "tokPerSecond": 172.21,
+              "peakBytes": 771605656
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 69,
+              "firstMs": 26,
+              "tokPerSecond": 149.63,
+              "peakBytes": 770507928
+            }
+          ],
+          "releaseMs": 21
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 859,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 42,
+              "firstMs": 32,
+              "tokPerSecond": 144.32,
+              "peakBytes": 734381304
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 70,
+              "firstMs": 33,
+              "tokPerSecond": 150.71,
+              "peakBytes": 734659832
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 42,
+              "firstMs": 32,
+              "tokPerSecond": 134.12,
+              "peakBytes": 734659832
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 70,
+              "firstMs": 35,
+              "tokPerSecond": 141.23,
+              "peakBytes": 734790904
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 42,
+              "firstMs": 30,
+              "tokPerSecond": 144.61,
+              "peakBytes": 734790904
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 70,
+              "firstMs": 34,
+              "tokPerSecond": 159.86,
+              "peakBytes": 734741752
+            }
+          ],
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 435,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 24,
+              "tokPerSecond": 128.21,
+              "peakBytes": 224740384
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 21,
+              "tokPerSecond": 143.94,
+              "peakBytes": 224773152
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 26,
+              "tokPerSecond": 106.84,
+              "peakBytes": 224789536
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 23,
+              "tokPerSecond": 119.87,
+              "peakBytes": 224822304
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 19,
+              "tokPerSecond": 139.66,
+              "peakBytes": 224822304
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 20,
+              "tokPerSecond": 118.01,
+              "peakBytes": 224822304
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 396,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 23,
+              "tokPerSecond": 102.46,
+              "peakBytes": 213435424
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 24,
+              "tokPerSecond": 110.47,
+              "peakBytes": 213451808
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 29,
+              "tokPerSecond": 119.05,
+              "peakBytes": 213468192
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 22,
+              "tokPerSecond": 105.26,
+              "peakBytes": 213517344
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 27,
+              "tokPerSecond": 100.81,
+              "peakBytes": 213517344
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 26,
+              "tokPerSecond": 106.15,
+              "peakBytes": 213517344
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "foundation",
+          "kvBits": 0,
+          "rateScope": "endToEnd",
+          "coldFirstMs": 3313,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 36,
+              "firstMs": 1103,
+              "tokPerSecond": 29.29,
+              "peakBytes": 8733272
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 42,
+              "firstMs": 1091,
+              "tokPerSecond": 28.44,
+              "peakBytes": 8847960
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 36,
+              "firstMs": 1111,
+              "tokPerSecond": 29.06,
+              "peakBytes": 8897112
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 42,
+              "firstMs": 1032,
+              "tokPerSecond": 30.15,
+              "peakBytes": 8995416
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 36,
+              "firstMs": 1116,
+              "tokPerSecond": 29.08,
+              "peakBytes": 9077336
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 42,
+              "firstMs": 1024,
+              "tokPerSecond": 30.26,
+              "peakBytes": 9077336
+            }
+          ],
+          "releaseMs": 1
+        }
+      ],
+      "long": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2222359944,
+          "allocatorPeakBytes": 1806565528,
+          "prefillMs": 4829.93,
+          "firstTextMs": 5752,
+          "totalMs": 6116,
+          "reservedBytes": 2633084994,
+          "releaseMs": 18
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2161231240,
+          "allocatorPeakBytes": 1851951456,
+          "prefillMs": 6198.89,
+          "firstTextMs": 7043,
+          "totalMs": 7387,
+          "reservedBytes": 2326900802,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 1148503816,
+          "prefillMs": 5109,
+          "firstTextMs": 5498,
+          "totalMs": 5657,
+          "reservedBytes": 1738882752,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 711509432,
+          "prefillMs": 4203,
+          "firstTextMs": 4568,
+          "totalMs": 4643,
+          "reservedBytes": 1298480832,
+          "releaseMs": 9
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 4965172616,
+          "allocatorPeakBytes": 4520919096,
+          "prefillMs": 47669.21,
+          "firstTextMs": 48469,
+          "totalMs": 49466,
+          "reservedBytes": 5451657282,
+          "releaseMs": 39
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3785426288,
+          "allocatorPeakBytes": 3325282390,
+          "prefillMs": 74385.49,
+          "firstTextMs": 76163,
+          "totalMs": 76942,
+          "reservedBytes": 4226920514,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3995815656,
+          "prefillMs": 63934,
+          "firstTextMs": 64434,
+          "totalMs": 65754,
+          "reservedBytes": 4557455040,
+          "releaseMs": 44
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2237008440,
+          "prefillMs": 67579,
+          "firstTextMs": 67971,
+          "totalMs": 68652,
+          "reservedBytes": 2795847360,
+          "releaseMs": 23
+        }
+      ],
+      "compact": [
+        {
+          "model": "qwen3-06-4bit",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": true,
+          "releaseMs": 19
+        },
+        {
+          "model": "gguf-47de7e03a9b02ac33713",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": false,
+          "releaseMs": 9
+        },
+        {
+          "model": "apple-foundation",
+          "before": 1164,
+          "after": 68,
+          "followedInstruction": true,
+          "releaseMs": 1
+        }
+      ]
+    },
+    {
+      "cycle": 3,
+      "short": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 1314,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 32,
+              "firstMs": 41,
+              "tokPerSecond": 100.48,
+              "peakBytes": 772424808
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 69,
+              "firstMs": 49,
+              "tokPerSecond": 104.34,
+              "peakBytes": 772424808
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 32,
+              "firstMs": 34,
+              "tokPerSecond": 108.44,
+              "peakBytes": 770442344
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 69,
+              "firstMs": 37,
+              "tokPerSecond": 105.77,
+              "peakBytes": 771769448
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 32,
+              "firstMs": 47,
+              "tokPerSecond": 105.3,
+              "peakBytes": 771769448
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 69,
+              "firstMs": 41,
+              "tokPerSecond": 110.52,
+              "peakBytes": 775324776
+            }
+          ],
+          "releaseMs": 19
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 1238,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 42,
+              "firstMs": 38,
+              "tokPerSecond": 134.43,
+              "peakBytes": 731890816
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 70,
+              "firstMs": 44,
+              "tokPerSecond": 102.14,
+              "peakBytes": 732497024
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 42,
+              "firstMs": 60,
+              "tokPerSecond": 90.53,
+              "peakBytes": 732497024
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 70,
+              "firstMs": 57,
+              "tokPerSecond": 104.67,
+              "peakBytes": 732693632
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 42,
+              "firstMs": 35,
+              "tokPerSecond": 114.6,
+              "peakBytes": 732693632
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 70,
+              "firstMs": 38,
+              "tokPerSecond": 121.03,
+              "peakBytes": 732988544
+            }
+          ],
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "rateScope": "decode",
+          "coldFirstMs": 461,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 23,
+              "tokPerSecond": 101.63,
+              "peakBytes": 225510480
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 26,
+              "tokPerSecond": 101.06,
+              "peakBytes": 225510480
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 24,
+              "tokPerSecond": 104.17,
+              "peakBytes": 225526864
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 25,
+              "tokPerSecond": 92.68,
+              "peakBytes": 225526864
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 26,
+              "tokPerSecond": 103.31,
+              "peakBytes": 225559632
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 32,
+              "tokPerSecond": 110.79,
+              "peakBytes": 225559632
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "rateScope": "decode",
+          "coldFirstMs": 430,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 26,
+              "firstMs": 29,
+              "tokPerSecond": 99.21,
+              "peakBytes": 213763152
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 39,
+              "firstMs": 27,
+              "tokPerSecond": 91.13,
+              "peakBytes": 213763152
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 26,
+              "firstMs": 29,
+              "tokPerSecond": 91.91,
+              "peakBytes": 213795920
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 39,
+              "firstMs": 34,
+              "tokPerSecond": 93.37,
+              "peakBytes": 213812304
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 26,
+              "firstMs": 24,
+              "tokPerSecond": 98.81,
+              "peakBytes": 213812304
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 39,
+              "firstMs": 27,
+              "tokPerSecond": 102.98,
+              "peakBytes": 213828688
+            }
+          ],
+          "releaseMs": 9
+        },
+        {
+          "engine": "foundation",
+          "kvBits": 0,
+          "rateScope": "endToEnd",
+          "coldFirstMs": 2763,
+          "samples": [
+            {
+              "lang": "zh",
+              "run": 1,
+              "output": 36,
+              "firstMs": 1206,
+              "tokPerSecond": 25.79,
+              "peakBytes": 8782400
+            },
+            {
+              "lang": "en",
+              "run": 1,
+              "output": 42,
+              "firstMs": 1267,
+              "tokPerSecond": 24.04,
+              "peakBytes": 8962624
+            },
+            {
+              "lang": "zh",
+              "run": 2,
+              "output": 36,
+              "firstMs": 1237,
+              "tokPerSecond": 25.99,
+              "peakBytes": 8962624
+            },
+            {
+              "lang": "en",
+              "run": 2,
+              "output": 42,
+              "firstMs": 1114,
+              "tokPerSecond": 28.04,
+              "peakBytes": 8995392
+            },
+            {
+              "lang": "zh",
+              "run": 3,
+              "output": 36,
+              "firstMs": 1463,
+              "tokPerSecond": 21.49,
+              "peakBytes": 8995392
+            },
+            {
+              "lang": "en",
+              "run": 3,
+              "output": 42,
+              "firstMs": 1550,
+              "tokPerSecond": 20.82,
+              "peakBytes": 8995392
+            }
+          ],
+          "releaseMs": 2
+        }
+      ],
+      "long": [
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2234205528,
+          "allocatorPeakBytes": 1806565528,
+          "prefillMs": 5784.84,
+          "firstTextMs": 6836,
+          "totalMs": 7299,
+          "reservedBytes": 2633084994,
+          "releaseMs": 38
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2192852264,
+          "allocatorPeakBytes": 1851951456,
+          "prefillMs": 7752.79,
+          "firstTextMs": 8885,
+          "totalMs": 9298,
+          "reservedBytes": 2326900802,
+          "releaseMs": 19
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 1146488584,
+          "prefillMs": 6190,
+          "firstTextMs": 6671,
+          "totalMs": 6888,
+          "reservedBytes": 1738882752,
+          "releaseMs": 39
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 8192,
+          "promptTokens": 8006,
+          "outputTokens": 8,
+          "followedInstruction": false,
+          "sampledPeakBytes": 709969360,
+          "prefillMs": 6427,
+          "firstTextMs": 6880,
+          "totalMs": 6980,
+          "reservedBytes": 1298480832,
+          "releaseMs": 17
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 4963681696,
+          "allocatorPeakBytes": 4520919096,
+          "prefillMs": 62739.23,
+          "firstTextMs": 63919,
+          "totalMs": 65172,
+          "reservedBytes": 5451657282,
+          "releaseMs": 0
+        },
+        {
+          "engine": "mlx",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3746792768,
+          "allocatorPeakBytes": 3325282390,
+          "prefillMs": 78687.72,
+          "firstTextMs": 80983,
+          "totalMs": 81677,
+          "reservedBytes": 4226920514,
+          "releaseMs": 18
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 16,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 3993816856,
+          "prefillMs": 77713,
+          "firstTextMs": 78118,
+          "totalMs": 79710,
+          "reservedBytes": 4557455040,
+          "releaseMs": 0
+        },
+        {
+          "engine": "llama.cpp",
+          "kvBits": 8,
+          "context": 32768,
+          "promptTokens": 32582,
+          "outputTokens": 20,
+          "followedInstruction": false,
+          "sampledPeakBytes": 2237073928,
+          "prefillMs": 70509,
+          "firstTextMs": 70945,
+          "totalMs": 71606,
+          "reservedBytes": 2795847360,
+          "releaseMs": 19
+        }
+      ],
+      "compact": [
+        {
+          "model": "qwen3-06-4bit",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": true,
+          "afterGreeting": 54,
+          "beforeGreeting": 1170,
+          "releaseMs": 19
+        },
+        {
+          "model": "gguf-47de7e03a9b02ac33713",
+          "before": 1158,
+          "after": 61,
+          "followedInstruction": false,
+          "afterGreeting": 54,
+          "beforeGreeting": 1170,
+          "releaseMs": 9
+        },
+        {
+          "model": "apple-foundation",
+          "before": 1164,
+          "after": 68,
+          "followedInstruction": true,
+          "afterGreeting": 61,
+          "beforeGreeting": 1180,
+          "releaseMs": 2
+        }
+      ]
+    }
+  ],
+  "lookup": [
+    {
+      "engine": "mlx",
+      "language": "zh",
+      "kvBits": 16,
+      "promptTokens": 8493,
+      "autoWindow": 22528,
+      "matched": false,
+      "firstTextMs": 6860,
+      "releaseMs": 39
+    },
+    {
+      "engine": "mlx",
+      "language": "zh",
+      "kvBits": 8,
+      "promptTokens": 8493,
+      "autoWindow": 22528,
+      "matched": true,
+      "firstTextMs": 7877,
+      "releaseMs": 9
+    },
+    {
+      "engine": "mlx",
+      "language": "en",
+      "kvBits": 16,
+      "promptTokens": 7485,
+      "autoWindow": 18432,
+      "matched": true,
+      "firstTextMs": 5233,
+      "releaseMs": 17
+    },
+    {
+      "engine": "mlx",
+      "language": "en",
+      "kvBits": 8,
+      "promptTokens": 7485,
+      "autoWindow": 18432,
+      "matched": true,
+      "firstTextMs": 6755,
+      "releaseMs": 9
+    },
+    {
+      "engine": "llama.cpp",
+      "language": "zh",
+      "kvBits": 16,
+      "promptTokens": 8493,
+      "autoWindow": 22528,
+      "matched": false,
+      "firstTextMs": 5951,
+      "releaseMs": 19
+    },
+    {
+      "engine": "llama.cpp",
+      "language": "zh",
+      "kvBits": 8,
+      "promptTokens": 8493,
+      "autoWindow": 22528,
+      "matched": false,
+      "firstTextMs": 6403,
+      "releaseMs": 9
+    },
+    {
+      "engine": "llama.cpp",
+      "language": "en",
+      "kvBits": 16,
+      "promptTokens": 7485,
+      "autoWindow": 18432,
+      "matched": true,
+      "firstTextMs": 4949,
+      "releaseMs": 19
+    },
+    {
+      "engine": "llama.cpp",
+      "language": "en",
+      "kvBits": 8,
+      "promptTokens": 7485,
+      "autoWindow": 18432,
+      "matched": true,
+      "firstTextMs": 5115,
+      "releaseMs": 19
+    }
+  ],
+  "handoff": {
+    "before": [
+      {
+        "language": "zh",
+        "trial": 1,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 521,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 235,
+        "frontLoadMs": 209,
+        "releaseMs": 9
+      },
+      {
+        "language": "en",
+        "trial": 1,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 556,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 232,
+        "frontLoadMs": 241,
+        "releaseMs": 9
+      },
+      {
+        "language": "zh",
+        "trial": 2,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 547,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 251,
+        "frontLoadMs": 213,
+        "releaseMs": 19
+      },
+      {
+        "language": "en",
+        "trial": 2,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 500,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 242,
+        "frontLoadMs": 190,
+        "releaseMs": 9
+      },
+      {
+        "language": "zh",
+        "trial": 3,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 462,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 207,
+        "frontLoadMs": 187,
+        "releaseMs": 9
+      },
+      {
+        "language": "en",
+        "trial": 3,
+        "yieldedAt": 1,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 494,
+        "keptWorker": false,
+        "frontCold": true,
+        "frontVerifyMs": 217,
+        "frontLoadMs": 215,
+        "releaseMs": 9
+      }
+    ],
+    "after": [
+      {
+        "language": "zh",
+        "trial": 1,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 57,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 8
+      },
+      {
+        "language": "en",
+        "trial": 1,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 58,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 9
+      },
+      {
+        "language": "zh",
+        "trial": 2,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 68,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 9
+      },
+      {
+        "language": "en",
+        "trial": 2,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 62,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 9
+      },
+      {
+        "language": "zh",
+        "trial": 3,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 63,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 9
+      },
+      {
+        "language": "en",
+        "trial": 3,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 80,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0,
+        "releaseMs": 9
+      }
+    ]
+  },
+  "automatic": {
+    "memory": {
+      "capBytes": 1610612736,
+      "weightBits": 4,
+      "reservedBytes": 1298480832,
+      "autoKV": 8,
+      "manual16": "reject",
+      "context": 8192,
+      "normalKV": 16,
+      "releaseMs": 9
+    },
+    "shards": {
+      "capBytes": 1610612736,
+      "weightBits": 4,
+      "reservedBytes": 1298487040,
+      "autoKV": 8,
+      "manual16": "reject",
+      "context": 8192,
+      "normalKV": 16,
+      "releaseMs": 9
+    },
+    "restart": {
+      "pausedAt": 6,
+      "final": 224,
+      "weightBits": 4,
+      "kvBits": 8,
+      "sameText": true,
+      "context": 1024,
+      "compacted": 1,
+      "releaseMs": 9
+    },
+    "initial": "mlx",
+    "apple": {
+      "scores": {
+        "zh": 5,
+        "en": 5,
+        "ja": 5,
+        "ko": 4
+      },
+      "language": "en",
+      "selected": "foundation",
+      "kv": 0
+    },
+    "gguf": {
+      "scores": {
+        "zh": 3,
+        "en": 3,
+        "ja": 2,
+        "ko": 1
+      },
+      "language": "en",
+      "selected": "llama.cpp",
+      "kv": 8
+    },
+    "rotation": {
+      "order": "ABCABCABC",
+      "handoff": {
+        "language": "en",
+        "trial": 1,
+        "yieldedAt": 2,
+        "completedAt": 224,
+        "resumes": 1,
+        "sameText": true,
+        "frontFirstMs": 72,
+        "keptWorker": true,
+        "frontCold": false,
+        "frontVerifyMs": 0,
+        "frontLoadMs": 0
+      },
+      "releaseMs": 11,
+      "waitMs": {
+        "A": [
+          0,
+          5343,
+          8822
+        ],
+        "B": [
+          2304,
+          6466,
+          9956
+        ],
+        "C": [
+          3994,
+          7657,
+          11146
+        ]
+      },
+      "crossCancel": false,
+      "guestImport": false
+    },
+    "openChoice": {
+      "engine": "foundation",
+      "context": 8192,
+      "kvBits": 0,
+      "agreed": true,
+      "releaseMs": 1
+    },
+    "constrainedChoice": {
+      "engine": "llama.cpp",
+      "context": 8192,
+      "kvBits": 8,
+      "agreed": true,
+      "capMiB": 1536,
+      "releaseMs": 9
+    },
+    "closed": true
+  },
+  "http": {
+    "plain": true,
+    "stream": true,
+    "badBitsRejected": true,
+    "uninstalledPlan": {
+      "kind": "chat",
+      "model": "qwen3-14b-4bit",
+      "action": "reject",
+      "bits": 4,
+      "level": 0,
+      "bytes": 11114905600,
+      "supported": true,
+      "modelReady": false,
+      "contextChecked": false,
+      "resumeUnit": "tokens",
+      "persistent": false,
+      "jobLimitChecked": false,
+      "keyJobLimitChecked": false,
+      "diskRequiredBytes": 0,
+      "inputLimitBytes": 524288,
+      "engine": "mlx",
+      "trainedContext": 40960,
+      "context": 8192,
+      "maxContext": 0,
+      "kvBits": 8,
+      "kv8": true,
+      "kvBytes": 713031680,
+      "fit": "wait",
+      "roomBytes": 7173439488,
+      "downloadBytes": 8323868085,
+      "code": "missingModel",
+      "reason": "模型或字幕所需的转写模型尚未就绪。"
+    },
+    "workers": 0
+  },
+  "library": {
+    "catalog": 86,
+    "restored": true,
+    "tamperedRejected": true,
+    "mlxScores": {
+      "zh": 3,
+      "en": 2,
+      "ja": 0,
+      "ko": 1
+    }
+  },
+  "capacity": {
+    "maxShared": 32,
+    "firstLimit": 2,
+    "secondLimit": 1,
+    "extraSubmit": 429,
+    "otherKey": "completed",
+    "siblingAccess": 404,
+    "paused": 8,
+    "resumed": 256,
+    "readsPreserved": true,
+    "slotReturned": true,
+    "separateEstimates": true,
+    "invalidLimitsRejected": 4
+  },
+  "queue": [
+    {
+      "language": "zh",
+      "waitingBackground": 19,
+      "activeCursor": 3,
+      "foreground": "done",
+      "overflowHTTP": 429,
+      "jobsAfterCleanup": 0,
+      "workersAfterRelease": 0
+    },
+    {
+      "language": "en",
+      "waitingBackground": 19,
+      "activeCursor": 3,
+      "foreground": "done",
+      "overflowHTTP": 429,
+      "jobsAfterCleanup": 0,
+      "workersAfterRelease": 0
+    }
+  ],
+  "terminations": [
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "zh"
+    },
+    {
+      "action": "pause",
+      "activeCursor": 6,
+      "ack": "saving",
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "zh"
+    },
+    {
+      "action": "disconnect",
+      "activeCursor": 4,
+      "ack": null,
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "zh"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 3,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "cancel",
+      "activeCursor": 4,
+      "ack": "cancelling",
+      "afterRestart": "cancelled",
+      "retainedInput": false,
+      "language": "en"
+    },
+    {
+      "action": "pause",
+      "activeCursor": 4,
+      "ack": "saving",
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "en"
+    },
+    {
+      "action": "disconnect",
+      "activeCursor": 5,
+      "ack": null,
+      "afterRestart": "paused",
+      "retainedInput": true,
+      "language": "en"
+    }
+  ],
+  "contextPairs": 12,
+  "speech": [
+    {
+      "lang": "zh",
+      "trial": 1,
+      "phase": "cold",
+      "firstMs": 3433,
+      "doneMs": 3434,
+      "fallback": true,
+      "packets": 1,
+      "reason": "firstPacketTimeout"
+    },
+    {
+      "lang": "zh",
+      "trial": 1,
+      "phase": "repeat",
+      "firstMs": 721,
+      "doneMs": 739,
+      "fallback": false,
+      "packets": 11
+    },
+    {
+      "lang": "en",
+      "trial": 1,
+      "phase": "cold",
+      "firstMs": 876,
+      "doneMs": 890,
+      "fallback": false,
+      "packets": 9
+    },
+    {
+      "lang": "en",
+      "trial": 1,
+      "phase": "repeat",
+      "firstMs": 10,
+      "doneMs": 25,
+      "fallback": false,
+      "packets": 9
+    },
+    {
+      "lang": "zh",
+      "trial": 2,
+      "phase": "cold",
+      "firstMs": 733,
+      "doneMs": 751,
+      "fallback": false,
+      "packets": 11
+    },
+    {
+      "lang": "zh",
+      "trial": 2,
+      "phase": "repeat",
+      "firstMs": 9,
+      "doneMs": 25,
+      "fallback": false,
+      "packets": 11
+    },
+    {
+      "lang": "en",
+      "trial": 2,
+      "phase": "cold",
+      "firstMs": 744,
+      "doneMs": 759,
+      "fallback": false,
+      "packets": 9
+    },
+    {
+      "lang": "en",
+      "trial": 2,
+      "phase": "repeat",
+      "firstMs": 10,
+      "doneMs": 25,
+      "fallback": false,
+      "packets": 9
+    },
+    {
+      "lang": "zh",
+      "trial": 3,
+      "phase": "cold",
+      "firstMs": 722,
+      "doneMs": 739,
+      "fallback": false,
+      "packets": 11
+    },
+    {
+      "lang": "zh",
+      "trial": 3,
+      "phase": "repeat",
+      "firstMs": 10,
+      "doneMs": 27,
+      "fallback": false,
+      "packets": 11
+    },
+    {
+      "lang": "en",
+      "trial": 3,
+      "phase": "cold",
+      "firstMs": 796,
+      "doneMs": 811,
+      "fallback": false,
+      "packets": 9
+    },
+    {
+      "lang": "en",
+      "trial": 3,
+      "phase": "repeat",
+      "firstMs": 11,
+      "doneMs": 27,
+      "fallback": false,
+      "packets": 9
+    }
+  ],
+  "idle": {
+    "loadedWorkerBytes": 678724736,
+    "windows": [
+      {
+        "elapsed": 37.004,
+        "hostBytes": 27935152,
+        "interruptWakeups": 12,
+        "packageWakeups": 0,
+        "cpuSeconds": 0.01,
+        "energyNanojoules": 41431060,
+        "estimatedHostMilliwatts": 1.1196
+      },
+      {
+        "elapsed": 37.009,
+        "hostBytes": 27935152,
+        "interruptWakeups": 12,
+        "packageWakeups": 0,
+        "cpuSeconds": 0.01,
+        "energyNanojoules": 46908332,
+        "estimatedHostMilliwatts": 1.2675
+      },
+      {
+        "elapsed": 37.009,
+        "hostBytes": 27935152,
+        "interruptWakeups": 12,
+        "packageWakeups": 0,
+        "cpuSeconds": 0.02,
+        "energyNanojoules": 42050411,
+        "estimatedHostMilliwatts": 1.1362
+      }
+    ],
+    "idleReleaseS": 30.91,
+    "workers": 0,
+    "pressureAtExit": "normal"
+  },
+  "delivery": {
+    "cli": {
+      "version": "0.19.0",
+      "restart": true,
+      "authorization": true,
+      "pausedAt": 10,
+      "frames": 6,
+      "samples": 59814,
+      "cancelled": true,
+      "isolated": true,
+      "cleaned": true
+    },
+    "mixed": {
+      "cliASR": true,
+      "ample": {
+        "capMiB": 6000,
+        "startedAt": 1,
+        "before": 11,
+        "during": "running",
+        "after": 42,
+        "resumes": 0,
+        "asrMs": 916.76,
+        "firstTextMs": 1944.85,
+        "firstAudioMs": 723.61,
+        "throughResumeMs": 2751.26,
+        "maxObservedWorkerBytes": 1200441576,
+        "captionModel": "whisper-base",
+        "captionBits": 16,
+        "frames": 96,
+        "captions": 1
+      },
+      "constrained": {
+        "capMiB": 2800,
+        "startedAt": 1,
+        "before": 11,
+        "during": "queued",
+        "after": 16,
+        "resumes": 1,
+        "asrMs": 909.84,
+        "firstTextMs": 1761.28,
+        "firstAudioMs": 728.32,
+        "throughResumeMs": 2674.46,
+        "checkpoint": 16,
+        "maxObservedWorkerBytes": 965428496,
+        "restartToDoneMs": 8551.69,
+        "workersAfterIdle": 0,
+        "captionModel": "whisper-base",
+        "captionBits": 16,
+        "frames": 96,
+        "captions": 1
+      }
+    }
+  },
+  "kits": [
+    {
+      "profile": "full",
+      "nativeSignatures": 44,
+      "catalog": 86,
+      "bytes": 651235323,
+      "modelBytes": 190207145
+    },
+    {
+      "profile": "text",
+      "nativeSignatures": 37,
+      "catalog": 76,
+      "bytes": 567782112,
+      "modelBytes": 190207145
+    },
+    {
+      "profile": "speech",
+      "nativeSignatures": 40,
+      "catalog": 80,
+      "bytes": 571177833,
+      "modelBytes": 190207145
+    }
+  ],
+  "endpoint": {
+    "sdk": {
+      "profile": "full",
+      "warm": "gemma3-270m-dwq",
+      "bits": 4,
+      "cap": 2516582400,
+      "workers": 1,
+      "timingHeader": true,
+      "isolated": true,
+      "keyRotated": true,
+      "released": true,
+      "closed": true,
+      "warmAfterCancel": true
+    },
+    "cli": {
+      "profile": "full",
+      "warm": "gemma3-270m-dwq",
+      "bits": 4,
+      "cap": 25769803776,
+      "workers": 1,
+      "timingHeader": true,
+      "privateLease": true,
+      "released": true,
+      "closed": true
+    },
+    "desktop": {
+      "profile": "full",
+      "warm": "gemma3-270m-dwq",
+      "bits": 4,
+      "cap": 25769803776,
+      "workers": 1,
+      "timingHeader": true,
+      "warmDesktop": true,
+      "closed": true,
+      "cacheIsolated": true,
+      "cacheCleared": true,
+      "retainedSetting": true,
+      "prefixAfterRestart": 1024
+    }
+  },
+  "smoke": {
+    "model": "qwen3-06-4bit",
+    "rounds": 6,
+    "handoff": {
+      "foregroundMs": 53,
+      "cursor": 11,
+      "promptTokens": 1427,
+      "saved": 1437,
+      "totalMs": 4539,
+      "reused": 1437,
+      "sameText": true,
+      "resumed": 1,
+      "delayMs": 90,
+      "levels": []
+    },
+    "nativeSpeech": {
+      "firstWarmMs": 14,
+      "cleanAfterCancel": true,
+      "cancelAckMs": 5,
+      "packets": 25,
+      "samePCM": true
+    },
+    "speech": {
+      "firstMs": 5082,
+      "sampleRate": 24000,
+      "seconds": 2.488208333333333,
+      "queuedMs": 2,
+      "startedMs": 2,
+      "stageMs": 23,
+      "doneMs": 5119
+    },
+    "cancellation": {
+      "ackMs": 24,
+      "nextMs": 22,
+      "cold": false
+    },
+    "asrMatched": true
+  },
+  "prefixReplay": [
+    {
+      "language": "zh",
+      "matched": true,
+      "warm": "memory",
+      "restart": "ssd"
+    },
+    {
+      "language": "en",
+      "matched": true,
+      "warm": "memory",
+      "restart": "ssd"
+    }
+  ],
+  "validation": {
+    "pythonTests": 408,
+    "swiftCommandLineChecks": 5,
+    "swiftPackagedClient": true,
+    "swiftXCTestAvailable": false,
+    "macWindowChecks": [
+      "input",
+      "localization",
+      "layout",
+      "catalog",
+      "engines"
+    ],
+    "freshDesktopVerified": true,
+    "productionFilesUnchanged": 17,
+    "previewFilesCloned": 15,
+    "previewAdHocSigned": true
+  },
+  "catalog": {
+    "chatEntries": 76,
+    "verifiedConfigs": 75,
+    "kv8StructuralCandidates": 51
+  }
+}

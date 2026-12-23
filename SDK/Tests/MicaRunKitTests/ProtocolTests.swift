@@ -39,6 +39,15 @@ enum ProtocolChecks {
         precondition(!String(reflecting: key).contains(key.value) && !String(describing: key).contains(key.value))
         let defaults = ChatOptions()
         precondition(defaults.firstTextTimeout == nil)
+        let legacyArgs = defaults.arguments([])
+        precondition(legacyArgs["kvBits"] == nil && legacyArgs["contextWindow"] == nil && legacyArgs["overflow"] == nil)
+        let windows = ChatOptions(kvBits:.q8,contextWindow:12288,overflow:.compact).arguments([])
+        precondition(windows["kvBits"] as? Int == 8 && windows["contextWindow"] as? Int == 12288
+                     && windows["overflow"] as? String == "compact")
+        let event = try JSONDecoder().decode(Packet.self, from:Data(
+            #"{"event":"done","engine":"llama.cpp","context":12288,"kvBits":8,"compacted":true,"diagnostics":{"outcome":"done","totalMs":215.2,"sampledPeakBytes":456,"longestStage":"prefill"}}"#.utf8))
+        precondition(event.engine == "llama.cpp" && event.kvBits == 8 && event.compacted == true
+                     && event.diagnostics?.sampledPeakBytes == 456 && event.diagnostics?.longestStage == "prefill")
         let options = ChatOptions(firstTextTimeout: 1.5)
         precondition(options.firstTextTimeout == 1.5 && options.arguments([])["firstTextTimeout"] == nil)
     }

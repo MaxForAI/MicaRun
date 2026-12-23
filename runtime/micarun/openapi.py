@@ -145,7 +145,7 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None, comp
                     "properties":{"name":name,"arguments":{"type":"string"}}}})
     part = {"type":"object","required":["type","text"],"additionalProperties":False,
             "properties":{"type":{"const":"text"},"text":{"type":"string"}}}
-    body_text = {"oneOf":[text(48000),{"type":"array","items":part,"minItems":1,"maxItems":128}]}
+    body_text = {"oneOf":[text(96000),{"type":"array","items":part,"minItems":1,"maxItems":128}]}
     plain = {"type":"object", "required":["role","content"], "additionalProperties":False,
              "properties":{"role":enum(("system","developer","user","assistant")),
                            "content":body_text,"name":name}}
@@ -164,7 +164,12 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None, comp
                            "schema":{"type":"object","description":"对象根节点。支持本地 $defs、anyOf、数组、枚举及基础数值与长度限制。"}}}}}]}
     speakers = [key for m in available["tts"] for key in SPEAKERS.get(m,{})]
     properties = {
-        "chat": {"messages":{"type":"array","items":message,"minItems":1,"maxItems":80},
+        "chat": {"messages":{"type":"array","items":message,"minItems":1,"maxItems":256,
+                            "description":"常规最多 80 条共 48000 字符，compact 最多 256 条共 96000 字符。"},
+                 "kv_bits":{"enum":[0,8,16],"default":0,"description":"0 为自动，独立于权重精度。"},
+                 "context_window":{"anyOf":[{"const":0},{"type":"integer","minimum":256,"maximum":32768}],"default":0},
+                 "overflow":{"enum":["reject","compact"],"default":"reject",
+                             "description":"compact 仅对普通对话摘录早期完整轮次，可能丢失细节。"},
                  "precision":dict(enum(["source","desktop"]),description="source 使用原始精度，desktop 跟随桌面已安装的副本和精度设置，不触发量化。"),
                  "tools":{"type":"array","items":tool,"maxItems":16,
                           "description":"每轮返回至多一次函数调用。由客户端校验并执行，流式参数需拼接并等待结束标志。"},
@@ -209,6 +214,8 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None, comp
 
     model_row = fields(id=string, object=string, kind=enum(names), default=boolean,
                        owned_by=string, created=integer)
+    model_row["properties"].update(engine=string,kv8=boolean,context=integer,trainedContext=integer,
+                                   quantization=string)
     registry = fields(object=string, data=array(model_row),
                       defaults=fields(**{k:string for k in defaults}))
     frame = fields(index=integer, timeMs=integer, text=string, tags=array(string))
@@ -221,6 +228,9 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None, comp
     choice = fields(index=integer, message=assistant, finish_reason=enum(["stop","tool_calls","length"]))
     chat = fields(id=string, created=integer, model=string, object=string, choices=array(choice),
                   usage=fields(prompt_tokens=integer, completion_tokens=integer, total_tokens=integer))
+    chat["properties"]["micarun"]={"type":"object","properties":{
+        "engine":string,"kvBits":integer,"context":integer,"compacted":boolean,
+        "compactedTurns":integer,"originalPromptTokens":integer,"diagnostics":{"type":"object"}}}
     responses = {"chat":chat, "asr":fields(model=string,text=string), "video":video}
     error = {"description":"请求或推理失败。",
              "content":{json_type:{"schema":fields(error=fields(message=string,type=string,code=string))}}}

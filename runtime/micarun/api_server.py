@@ -289,6 +289,8 @@ class Handler(BaseRequestHandler):
                        components=sorted(hub.components),jobs=True,jobKeyRequired=self.server.kit,
                        jobLimit=MAX_JOBS,jobsPerKey=self.server.jobs_per_key,
                        availableModels={k:v for k,v in self.available.items() if k in hub.components},
+                       foundationStatus=state.get("foundationStatus"),
+                       lastReleaseMs=(state.get("receipt") or {}).get("elapsedMs"),
                        active=len(state["tasks"]), warm=state["warm"], bits=state["warmBits"],
                        pressure=state["pressure"], cap=state["cap"], idle=state["idle"],
                        scopes=sorted(hub.public & {"chat","tts","asr"})))
@@ -392,6 +394,8 @@ class Handler(BaseRequestHandler):
             headers.append((b"x-micarun-model", self.output_model.encode("ascii")))
             if getattr(self,"initial_bits",0):
                 headers.append((b"x-micarun-initial-bits", str(self.initial_bits).encode()))
+            for key,val in getattr(self,"chat_headers",{}).items():
+                headers.append((b"x-micarun-"+key,str(val).encode("ascii")))
             headers.append((b"server-timing", f"queue;dur={self.queue_ms}".encode("ascii")))
             if getattr(self, "timing", None):
                 headers.append((b"x-micarun-timing", encode(self.timing)))
@@ -465,6 +469,11 @@ class Handler(BaseRequestHandler):
         rows = [dict(id=name, object="model", owned_by="micarun", created=0, kind=kind,
                      default=name == self.defaults[kind])
                 for kind, names in self.available.items() for name in names]
+        for item in rows:
+            if item["kind"]=="chat" and item["id"]!="auto":
+                row=self.control.engines.models.get(item["id"],{})
+                item.update({k:row[k] for k in ("engine","quantization","context","trainedContext","kv8")
+                             if row.get(k) is not None})
         defaults = self.defaults
         if self.server.kit:
             defaults = {k:v for k,v in defaults.items() if k in self.server.hub.components}
@@ -511,6 +520,10 @@ class Handler(BaseRequestHandler):
                 if event["event"] == "started":
                     # The optional subtitle job has its own initial queue wait.
                     self.queue_ms += event["waitMs"]
+                    if kind=="chat":
+                        self.chat_headers={name:event[k] for k,name in
+                            (("engine",b"engine"),("kvBits",b"kv-bits"),("context",b"context"))
+                            if k in event}
                 if event.get("diagnostics"):
                     self.timing = event["diagnostics"]
                 if event["event"] == "failed":
@@ -596,6 +609,9 @@ class Handler(BaseRequestHandler):
                     else:
                         chunk({"content":ev["text"]})
                 elif ev["event"] == "done":
+                    if not stream or include_usage:
+                        base["micarun"] = {k:ev[k] for k in ("engine","kvBits","context","compacted",
+                            "compactedTurns","originalPromptTokens","estimatedTokens","rateScope","diagnostics") if k in ev}
                     usage = dict(prompt_tokens=ev["promptTokens"], completion_tokens=ev["tokens"],
                                  total_tokens=ev["promptTokens"]+ev["tokens"])
                     reason = "length" if ev["finish"] == "length" else "stop"

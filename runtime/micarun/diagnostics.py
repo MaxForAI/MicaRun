@@ -39,6 +39,23 @@ def observe(task, event, data):
             if not task.resumed:
                 fields.setdefault("generationMs", max(0, total - fields.get("queueMs", 0)
                                                        - fields.get("setupMs", 0) - fields.get("retryAfterMs", 0)))
+        if task.window or task.kind!="chat":
+            # Never rank overlapping totals (first packet includes queue/load).
+            stages=("queueMs","verifyMs","loadMs","tokenizeMs","prefillMs","decodeMs",
+                    "setupMs","generationMs","preparationMs")
+            present=[key for key in stages if fields.get(key,0)>0]
+            if present:
+                fields["longestStage"]=max(present,key=fields.get)[:-2]
+        if task.charge>0:
+            fields["reservedBytes"]=task.charge
+        if task.window:
+            fields.update({k:task.window[k] for k in ("engine","kvBits","context","kvBytes")
+                           if task.window.get(k) is not None})
+            fields["rateScope"]="endToEnd" if fields.get("engine")=="foundation" else "decode"
+            if type(data.get("tps")) in (float,int) and 0<=data["tps"]<1e7:
+                fields["tokensPerSecond"]=round(data["tps"],2)
+            if type(data.get("peakBytes")) is int and 0<data["peakBytes"]<=2**48:
+                fields["allocatorPeakBytes"]=data["peakBytes"]
         data["diagnostics"] = fields
 
 

@@ -59,7 +59,7 @@ def safe_data(kind, **params):
 
 def chat_request(raw, default="auto"):
     p = object_from(raw, {"model", "messages", "stream", "temperature", "max_tokens",
-                          "max_completion_tokens", "stream_options", "n", "precision",
+                          "max_completion_tokens", "stream_options", "n", "precision", "kv_bits", "context_window", "overflow",
                           "tools", "tool_choice", "parallel_tool_calls", "response_format"})
     need("max_tokens" not in p or "max_completion_tokens" not in p, "请只指定一个输出上限。")
     need(type(p.get("n", 1)) is int and p.get("n", 1) == 1, "一次只能生成一个回答。")
@@ -74,7 +74,12 @@ def chat_request(raw, default="auto"):
         raise Problem(400,str(e)) from None
     args = safe_data("chat", messages=messages, model=p.get("model", default),
                      maxTokens=p.get("max_completion_tokens", p.get("max_tokens", 512)),
-                     temperature=p.get("temperature", .4))
+                     temperature=p.get("temperature", .4),
+                     **{target:p[field] for field,target in (("kv_bits","kvBits"),("context_window","contextWindow"),
+                        ("overflow","overflow")) if field in p})
+    if args.get("overflow")=="compact":
+        need(not contract and all(m.get("role") in ("system","user","assistant")
+             and not m.get("tool_calls") for m in p["messages"]),"工具与结构化请求须由调用方整理上下文。")
     if contract:
         args["contract"] = contract
     if "precision" in p:

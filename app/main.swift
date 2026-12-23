@@ -2,6 +2,44 @@ import AppKit
 import WebKit
 import UniformTypeIdentifiers
 
+// Keep filesystem access in the native shell. Never take a path from page JS.
+final class ModelDropView: WKWebView {
+    var handleModel: ((URL) -> Void)?
+
+    static func model(in board: NSPasteboard) -> URL? {
+        guard let items = board.readObjects(forClasses: [NSURL.self],
+                    options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              items.count == 1, let url = items.first, url.isFileURL,
+              url.host == nil || url.host == "" || url.host == "localhost" else { return nil }
+        if url.pathExtension.lowercased() == "gguf" { return url }
+        if url.hasDirectoryPath && !url.pathExtension.lowercased().hasSuffix("app") { return url }
+        return nil
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if Self.model(in: sender.draggingPasteboard) != nil { return .copy }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if Self.model(in: sender.draggingPasteboard) != nil { return .copy }
+        return super.draggingUpdated(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        Self.model(in: sender.draggingPasteboard) != nil || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let url = Self.model(in: sender.draggingPasteboard) else {
+            return super.performDragOperation(sender)
+        }
+        guard let handleModel else { return false }
+        DispatchQueue.main.async { handleModel(url) }
+        return true
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSMenuItemValidation {
     private var window: NSWindow!
     private var web: WKWebView!
@@ -92,7 +130,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.add(self, name: "native")
-        web = WKWebView(frame: .zero, configuration: config)
+        let editor = ModelDropView(frame: .zero, configuration: config)
+        editor.handleModel = { [weak self] url in self?.confirmModel(url) }
+        editor.registerForDraggedTypes(editor.registeredDraggedTypes + [.fileURL])
+        web = editor
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         web.allowsMagnification = false
@@ -108,7 +149,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Keep long checks behind other windows. Input tests address the
         // QA web view directly and never send keyboard events to the desktop.
-        let tests=["MICARUN_TEST_OBSERVE","MICARUN_TEST_KIT","MICARUN_TEST_NOTES","MICARUN_TEST_RECOVERY","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        let tests=["MICARUN_TEST_ENGINES","MICARUN_TEST_OBSERVE","MICARUN_TEST_KIT","MICARUN_TEST_NOTES","MICARUN_TEST_RECOVERY","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
         if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
@@ -310,6 +351,21 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
     }
 
+    private func confirmModel(_ url: URL) {
+        guard booted, !closing, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = L("导入本机模型？")
+        alert.informativeText = url.lastPathComponent + "\n\n" +
+            L("只导入可信的 MLX 文件夹或 GGUF 模型。分片会一起复制，原文件保留。")
+        alert.addButton(withTitle: L("验证并导入"))
+        alert.addButton(withTitle: L("取消"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self, !self.closing else { return }
+            self.deliver(["event":"showModels"])
+            self.bridge.send(["op":"importMLX","folder":url.path])
+        }
+    }
+
     private func selectModelSource(model: String, precision: Message?) {
         #if UI_CHECKS
         let env = ProcessInfo.processInfo.environment
@@ -327,10 +383,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         #endif
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = model.isEmpty
+        if model.isEmpty { panel.allowedContentTypes = [.folder, UTType(filenameExtension: "gguf") ?? .data] }
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = model.isEmpty ? L("选择可信的 MLX 对话模型文件夹。只导入权重、配置和分词器，不运行外部代码。") : L("选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。")
+        panel.message = model.isEmpty ? L("选择可信的 MLX 模型文件夹或 GGUF 文件。分片请放在同一文件夹。") : L("选择与模型库版本一致的文件夹。应用只复制并校验清单中的模型文件。")
         panel.prompt = L("验证并导入")
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let self, let folder = panel.url else {

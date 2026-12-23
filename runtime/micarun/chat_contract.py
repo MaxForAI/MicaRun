@@ -29,8 +29,8 @@ def text(content):
     return content
 
 
-def history(messages):
-    check(isinstance(messages,list) and 1<=len(messages)<=80)
+def history(messages, allow_compact=False):
+    check(isinstance(messages,list) and 1<=len(messages)<=(256 if allow_compact else 80))
     clean, pending, seen = [], {}, set()
     for msg in messages:
         check(isinstance(msg,dict))
@@ -129,7 +129,7 @@ def closed(fields):
 
 
 def prepare(p):
-    turns = history(p.get("messages"))
+    turns = history(p.get("messages"), p.get("overflow")=="compact")
     tools, required = functions(p)
     spec = format_spec(p.get("response_format",{"type":"text"}))
     check(not tools or spec is None,"请分轮使用工具调用和结构化输出。")

@@ -73,6 +73,12 @@ def complete(model, tokenizer, adapter, task, context):
         emit("rejected", reason="template", message="此模型无法按当前顺序处理这些对话角色。")
         return
     prompt = turn.prompt
+    kv8 = task.get("kvBits")==8
+    if kv8:
+        # The checkpoint and prefix stores currently contain unquantized KV only.
+        task.pop("cache",None)
+        checkpoint.clear()
+        prefix_bank.saved=None
     tokenize_ms = round((time.monotonic()-before_tokenizer)*1000, 2)
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
@@ -134,6 +140,9 @@ def complete(model, tokenizer, adapter, task, context):
             cache, offset = checkpoint.take(key, ids, level)
             if cache is None:
                 cache = make_prompt_cache(model)
+                if kv8 and not all(callable(getattr(layer,"to_quantized",None)) for layer in cache):
+                    emit("rejected",reason="template",message="此模型的缓存布局不支持 8 位 KV，请选择 16 位。")
+                    return
                 if not (changes or committed or level) and task.get("cache"):
                     prefix = prefix_bank.begin(task["cache"], prompt, cache)
                     offset = prefix.offset
@@ -167,7 +176,8 @@ def complete(model, tokenizer, adapter, task, context):
             stream = generate_step(mx.array(inputs), model, prompt_cache=cache,
                                    prompt_progress_callback=progress,
                                    max_tokens=limit-len(committed)+skip, sampler=active_sampler,
-                                   prefill_step_size=STEP)
+                                   prefill_step_size=STEP, kv_bits=8 if kv8 else None,
+                                   kv_group_size=64, quantized_kv_start=0)
             try:
                 for token, _logprobs in stream:
                     if skip:
@@ -208,7 +218,7 @@ def complete(model, tokenizer, adapter, task, context):
         # A foreground cancellation must not replace a paused background
         # request's checkpoint. Only an actual resumable job gets a budget.
         allowance = instruction[3]
-        saved = checkpoint.save(key, prompt + committed, level, cache, allowance) if allowance else 0
+        saved = checkpoint.save(key, prompt + committed, level, cache, allowance) if allowance and not kv8 else 0
         emit("yielded", id=task["id"], cursor=len(committed), cachedTokens=saved)
         return
     if not turn.visible:
@@ -312,7 +322,7 @@ def main():
         if idle:
             emit("maintenanceDone")
             continue
-        complete(model, tokenizer, adapter, task, int(sys.argv[2]))
+        complete(model, tokenizer, adapter, task, task.get("context",int(sys.argv[2])))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,377 @@
+{
+  "03f9a0c56ff6ab4072d74aa484d37fabdcc2c3af": {
+    "trainedContext": 8192
+  },
+  "0435ae3f4b3c8b907f7359a2f8f7150d316f3435": {
+    "trainedContext": 262144
+  },
+  "064ac3895e6674973cf1b47ec0145387d4aadf13": {
+    "kv8": true,
+    "kvBytesPerToken": 245760,
+    "queryHeads": 56,
+    "trainedContext": 4096
+  },
+  "07a9c5242c43377760925ef4770a2da9435325dd": {
+    "kv8": true,
+    "kvBytesPerToken": 196608,
+    "queryHeads": 40,
+    "trainedContext": 32768
+  },
+  "0823664c92e684df47a1516809608cb31716566d": {
+    "kv8": true,
+    "kvBytesPerToken": 196608,
+    "queryHeads": 40,
+    "trainedContext": 32768
+  },
+  "0896cc64fdc1bf2a7b78020623ef6daea66a3bac": {
+    "trainedContext": 8192
+  },
+  "0a78ffc3980b062021a450199988d0ed8537239d": {
+    "kv8": true,
+    "kvBytesPerToken": 114688,
+    "queryHeads": 16,
+    "trainedContext": 40960
+  },
+  "0b25263fa3437d18134775ced6605f622aa742d3": {
+    "kv8": true,
+    "kvBytesPerToken": 57344,
+    "queryHeads": 28,
+    "trainedContext": 131072
+  },
+  "12b73826a0821cfb6cd8d24f83ab5b55b2e2128a": {
+    "kv8": true,
+    "kvBytesPerToken": 28672,
+    "queryHeads": 12,
+    "trainedContext": 32768
+  },
+  "1b1f1390d5dfc715e504996ce0e8a22da5342cba": {
+    "trainedContext": 131072
+  },
+  "1c72c7702157d4588fb410677d9c819cdda200d9": {
+    "kv8": true,
+    "kvBytesPerToken": 196608,
+    "queryHeads": 40,
+    "trainedContext": 131072
+  },
+  "24d827cc23a183d88bcf863feb13449b1ce0e8e5": {
+    "kv8": true,
+    "kvBytesPerToken": 327680,
+    "queryHeads": 40,
+    "trainedContext": 131072
+  },
+  "25e549e5bb9b201031726870cec84fd9bef3d707": {
+    "kv8": true,
+    "kvBytesPerToken": 32768,
+    "queryHeads": 32,
+    "trainedContext": 131072
+  },
+  "265a24198dc17dda6aae03afd99ad21d68e9c87a": {
+    "trainedContext": 8192
+  },
+  "271f6015cea40672f77518257e443e8b8ed0714d": {
+    "kv8": true,
+    "kvBytesPerToken": 327680,
+    "queryHeads": 64,
+    "trainedContext": 32768
+  },
+  "30618df09871cff98172a60579d52d54196aa65e": {
+    "kv8": true,
+    "kvBytesPerToken": 524288,
+    "queryHeads": 32,
+    "trainedContext": 4096
+  },
+  "30f788f3579165af43185c21be48e114cdc83a6a": {
+    "kv8": true,
+    "kvBytesPerToken": 327680,
+    "queryHeads": 64,
+    "trainedContext": 32768
+  },
+  "325da4f516bd849605071725536c35655699feb2": {
+    "kv8": true,
+    "kvBytesPerToken": 262144,
+    "queryHeads": 64,
+    "trainedContext": 40960
+  },
+  "38386939cee12ed747ace23c207f2d1f1ea111e5": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 40,
+    "trainedContext": 40960
+  },
+  "47b8b13a6df0f4d5d5b5cb47221674f6976b4e35": {
+    "kv8": true,
+    "kvBytesPerToken": 262144,
+    "queryHeads": 40,
+    "trainedContext": 131072
+  },
+  "4dce35e864ccd96a65634150d3e8614e17065c9d": {
+    "trainedContext": 32768
+  },
+  "50f9453af426c93a7290730a3631cda61dfc7f6e": {
+    "trainedContext": 32768
+  },
+  "52de1c37b6e5c5f74d43973c65779cea39b4b7a7": {
+    "kv8": true,
+    "kvBytesPerToken": 36864,
+    "queryHeads": 16,
+    "trainedContext": 32768
+  },
+  "566583018d845727b30689c807f759507942a8f7": {
+    "trainedContext": 262144
+  },
+  "590e40cce8e19055bddb5884e10ebf39e4bd4279": {
+    "kv8": true,
+    "kvBytesPerToken": 327680,
+    "queryHeads": 64,
+    "trainedContext": 131072
+  },
+  "6203beb2a80911013f058847db5155243b539d86": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 32,
+    "trainedContext": 131072
+  },
+  "62e9eb9c51bfcfbbaa6c4138444c18acea984ec9": {
+    "kv8": true,
+    "kvBytesPerToken": 12288,
+    "queryHeads": 14,
+    "trainedContext": 32768
+  },
+  "6790810e32e68085b86697a5bf84e5294c9309cd": {
+    "kv8": true,
+    "kvBytesPerToken": 114688,
+    "queryHeads": 16,
+    "trainedContext": 40960
+  },
+  "68b84bf6877ff51d722ec9f076527ab29243d567": {
+    "kv8": true,
+    "kvBytesPerToken": 131072,
+    "queryHeads": 32,
+    "trainedContext": 32768
+  },
+  "6af348538aea5d45fbdcb0b60bad5908c8a27dcf": {
+    "trainedContext": 32768
+  },
+  "6c974b02334f2f5f68de4cb2796ee4fe80bfc712": {
+    "kv8": true,
+    "kvBytesPerToken": 114688,
+    "queryHeads": 16,
+    "trainedContext": 40960
+  },
+  "6d37edeb7623a2fd95ffe7f719a6475dc9a2b1ea": {
+    "kv8": true,
+    "kvBytesPerToken": 131072,
+    "queryHeads": 32,
+    "trainedContext": 131072
+  },
+  "6d6435ce84515d6ca3c7888cfd8f08eb6d6a5811": {
+    "kv8": true,
+    "kvBytesPerToken": 204800,
+    "queryHeads": 40,
+    "trainedContext": 16384
+  },
+  "6d901903a287e72c3677c1f8242a9f30c39dd117": {
+    "trainedContext": 262144
+  },
+  "6f2a32b76648381bea25bdc81fad0e7160f86ac5": {
+    "kv8": true,
+    "kvBytesPerToken": 147456,
+    "queryHeads": 32,
+    "trainedContext": 40960
+  },
+  "7435bf8befcc15cb1dc25abebd600d7b20d606fd": {
+    "kv8": true,
+    "kvBytesPerToken": 28672,
+    "queryHeads": 12,
+    "trainedContext": 131072
+  },
+  "78295a39116fde1dd1a1902c79db93fbec7a4471": {
+    "trainedContext": 128000
+  },
+  "78ede31ac1999566969b16cfaedb978c5ebb93b5": {
+    "trainedContext": 262144
+  },
+  "82a768e214bf8b5adb0837510fbc00ebd073ceab": {
+    "kv8": true,
+    "kvBytesPerToken": 131072,
+    "queryHeads": 32,
+    "trainedContext": 131072
+  },
+  "8330c26f5562fc315c450a5ee5a918f2392f960f": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 32,
+    "trainedContext": 131072
+  },
+  "8612eec2bf447275286965b9832ec4c52556dd5d": {
+    "trainedContext": 8192
+  },
+  "898bd81a540a54dfbd50e052e60ed01d10244a8a": {
+    "kv8": true,
+    "kvBytesPerToken": 262144,
+    "queryHeads": 40,
+    "trainedContext": 32768
+  },
+  "8c634f6f38604ceb13d19e9ef695c2f8576c789b": {
+    "trainedContext": 131072
+  },
+  "8e25802c4d7397793cc0c13d1cf8a2ea56399e7c": {
+    "kv8": true,
+    "kvBytesPerToken": 98304,
+    "queryHeads": 32,
+    "trainedContext": 262144
+  },
+  "973a899ea1971d85f41a08f99acddf4c50559ce1": {
+    "trainedContext": 202752
+  },
+  "994e460f155c127ed0e5d5e484786f7e53762074": {
+    "trainedContext": 8192
+  },
+  "9d799bce71e48ee62d2b3e48e4131b3ea463ff99": {
+    "kv8": true,
+    "kvBytesPerToken": 262144,
+    "queryHeads": 40,
+    "trainedContext": 32768
+  },
+  "9e6233a7e7174ab214c49dca84f2828a8fb504ef": {
+    "trainedContext": 262144
+  },
+  "a2118535ff5ab02896e34e7ea980b93634dbbf4a": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 32,
+    "trainedContext": 1024000
+  },
+  "a62ef40f820ef6b932921b8075987b8c5b00a4fc": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 32,
+    "trainedContext": 32768
+  },
+  "a9b736ccfb71d4f4eedd7291ecc42e77b1c5a016": {
+    "kv8": true,
+    "kvBytesPerToken": 62464,
+    "queryHeads": 48,
+    "trainedContext": 32768
+  },
+  "abcb9a15fdb31e0085a750f226813a8816100f9f": {
+    "kv8": true,
+    "kvBytesPerToken": 57344,
+    "queryHeads": 28,
+    "trainedContext": 32768
+  },
+  "af78f9b72159c7068abf96169854a99776dac8ed": {
+    "kv8": true,
+    "kvBytesPerToken": 131072,
+    "queryHeads": 32,
+    "trainedContext": 65536
+  },
+  "b1609c2927636476bf9024d7ec17ad8b8bfc68ab": {
+    "kv8": true,
+    "kvBytesPerToken": 114688,
+    "queryHeads": 24,
+    "trainedContext": 131072
+  },
+  "b7373646574622f9ca15968639bc760b0f8c4d0f": {
+    "trainedContext": 131072
+  },
+  "b93d7f977ca0601b7cb4f0ceb1acfc27b071a2d1": {
+    "kv8": true,
+    "kvBytesPerToken": 98304,
+    "queryHeads": 32,
+    "trainedContext": 262144
+  },
+  "bc43debb38be88320d8a29e24a8e2b54b70b3918": {
+    "kv8": true,
+    "kvBytesPerToken": 327680,
+    "queryHeads": 64,
+    "trainedContext": 32768
+  },
+  "ca98621b52f8215c4ec21694693871697dc69028": {
+    "trainedContext": 262144
+  },
+  "cb3e1a878a5c4a0505e0c9967da45820b2ca6bd3": {
+    "trainedContext": 262144
+  },
+  "cc501b9825be599fdf3b2fb22ab536ab515bb81a": {
+    "trainedContext": 262144
+  },
+  "cd47d80946932a3538e051f9aa58b259c09de812": {
+    "kv8": true,
+    "kvBytesPerToken": 163840,
+    "queryHeads": 12,
+    "trainedContext": 32768
+  },
+  "ce26e66af6f7b6cb94cadbd77dce60dcd068f6a6": {
+    "kv8": true,
+    "kvBytesPerToken": 131072,
+    "queryHeads": 32,
+    "trainedContext": 32768
+  },
+  "ce8b8eccd1cdf6d8a30767f58e8ff858dd15eab5": {
+    "kv8": true,
+    "kvBytesPerToken": 147456,
+    "queryHeads": 32,
+    "trainedContext": 262144
+  },
+  "d16e21f460cb7324ae62b6b0a5b63950d29315f4": {
+    "kv8": true,
+    "kvBytesPerToken": 57344,
+    "queryHeads": 28,
+    "trainedContext": 32768
+  },
+  "d2741b5d6d48fa6f2ada841a2d6deb8a20137e5f": {
+    "kv8": true,
+    "kvBytesPerToken": 28672,
+    "queryHeads": 12,
+    "trainedContext": 32768
+  },
+  "d4ce5c5af903137c36ea025664314d09ef97c777": {
+    "trainedContext": 262144
+  },
+  "d6a1ca7e4e5853589b6c1e32d309c8b19eb9eb3a": {
+    "kv8": true,
+    "kvBytesPerToken": 172032,
+    "queryHeads": 40,
+    "trainedContext": 262144
+  },
+  "dd2f53cf0f66f8bed0e129da8e8a3652089c36f2": {
+    "kv8": true,
+    "kvBytesPerToken": 43008,
+    "queryHeads": 16,
+    "trainedContext": 131072
+  },
+  "df726c7cbef81d08b9ccff5702fa31568cbd6b99": {
+    "kv8": true,
+    "kvBytesPerToken": 36864,
+    "queryHeads": 16,
+    "trainedContext": 32768
+  },
+  "e3a2334ebf2df216742ef3ed4b784417bfffe6fc": {
+    "trainedContext": 262144
+  },
+  "e3c0e76e4e54c951f36d49e3042347b58382136e": {
+    "kv8": true,
+    "kvBytesPerToken": 12288,
+    "queryHeads": 14,
+    "trainedContext": 32768
+  },
+  "f2a232ff3224989be3b1a4db407475dbef3247f6": {
+    "trainedContext": 262144
+  },
+  "f9dd0a512675c68d5d8d18f7e44d9f29141af60d": {
+    "kv8": true,
+    "kvBytesPerToken": 57344,
+    "queryHeads": 28,
+    "trainedContext": 32768
+  },
+  "faff99266b7d480707246441a034c63084c2a512": {
+    "trainedContext": 32768
+  },
+  "fbcc41ae9599f3d6d4677bcee91e8d81ced4169e": {
+    "kv8": true,
+    "kvBytesPerToken": 73728,
+    "queryHeads": 16,
+    "trainedContext": 65536
+  }
+}

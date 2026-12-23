@@ -113,6 +113,8 @@ def enqueue(session, msg):
             preset = raw["voice"]
     else:
         args = validate("chat", raw)
+        if args["model"]=="apple-foundation":
+            raise RequestError("unsupported","系统模型只支持实时请求。")
         args["precision"] = raw.get("precision", "auto")
     if (kind in ("chat","asr") and args["precision"] not in ("auto","saved","source")
             and (type(args["precision"]) is not int or args["precision"] <= 0)):

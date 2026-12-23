@@ -53,7 +53,7 @@ def verify(app):
     notices = bundle / "Resources/ThirdParty"
     if not (notices / "Sparkle.txt").is_file():
         raise ValueError("Sparkle license missing")
-    for file in (BASE / "requirements.lock", BASE / "licenses/README.md"):
+    for file in (BASE / "requirements.lock", BASE / "licenses/README.md", BASE / "licenses/llama.cpp.txt"):
         if (notices / file.name).read_bytes() != file.read_bytes():
             raise ValueError(f"Rebuild stale package notice: {file.name}")
     for source, frozen in [(BASE/"app/web",bundle/"Resources/web"), (BASE/"runtime",engine)]:
@@ -77,7 +77,7 @@ def verify(app):
             raise ValueError("Unexpected application script list")
         subprocess.run(["node","--check","-"],check=True,text=True,
                        input="\n;\n".join((web/name).read_text() for name in scripts))
-    components = [bundle / "MacOS/MicaRun", engine / "bin/whisper-cli", engine / "bin/whisper-quantize", engine / "bin/video-worker",
+    components = [bundle / "MacOS/MicaRun", engine / "bin/gguf-worker", engine / "bin/foundation-worker", engine / "bin/whisper-cli", engine / "bin/whisper-quantize", engine / "bin/video-worker",
                   engine / "bin/movie-writer", engine / "bin/voice-worker", engine / "python/bin/python3.13",
                   *engine.rglob("*.so"), *engine.rglob("*.dylib")]
     targets = Counter(check_macho(f) for f in components)
@@ -103,7 +103,8 @@ def verify(app):
             raise ValueError(f"Missing or stale privacy text for {lang}")
     if read_catalog(bundle/"Resources/ThirdParty/catalog.json") != registry:
         raise ValueError("Incorrect notice catalog")
-    for notice in ("Notice.txt", "Gemma-Terms.html", "Gemma-Prohibited-Use.html"):
+    for notice in ("Notice.txt", "Gemma-Terms.html", "Gemma-Prohibited-Use.html",
+                   "llama.cpp.txt", "llama-json.txt"):
         if (bundle / "Resources/ThirdParty" / notice).read_bytes() != (BASE / "licenses" / notice).read_bytes():
             raise ValueError(f"Missing or stale model notice: {notice}")
     folders = {f.name for f in (engine / "models").iterdir()}

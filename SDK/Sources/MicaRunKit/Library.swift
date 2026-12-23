@@ -4,6 +4,14 @@ public enum ModelTask: String, Sendable { case chat, asr, tts }
 public enum ModelLanguage: String, Sendable { case zh, en, ja, ko }
 public enum ModelPurpose: String, Sendable { case all, general, writing, code, follow, instruction }
 
+public struct ChatMemoryPlan: Decodable, Sendable {
+    public let fit, engine: String
+    public let context, maxContext, trainedContext, kvBits: Int
+    public let kv8: Bool
+    public let kvBytes: Int?
+    public let bytes, downloadBytes, roomBytes: Int
+}
+
 public struct CatalogModel: Decodable, Identifiable, Sendable {
     public let id, title, kind, repository, revision: String
     public let license, publisher, specialty, architecture, upstream: String?
@@ -13,6 +21,7 @@ public struct CatalogModel: Decodable, Identifiable, Sendable {
     public let installed, bundled, managed, fitsBudget, fitsDisk: Bool
     /// Name and size match the selected directory. Installation still verifies every digest.
     public let reusable: Bool
+    public let memoryPlan: ChatMemoryPlan?
 }
 
 public struct ModelRecommendation: Decodable, Sendable {
@@ -66,6 +75,16 @@ extension MicaRuntime {
         guard hello.supports(feature) else {
             throw MicaError("此版本或连接未提供 \(feature) 功能。", code: .unsupported)
         }
+    }
+
+    /// Copy and validate a trusted local GGUF file (all shards) or an MLX directory.
+    /// Available only to the initiating application. Returns the installed model ID.
+    public func importLocal(_ url: URL, approved: Bool) async throws -> String {
+        try await require("importLocal")
+        guard approved, url.isFileURL else { throw MicaError("请确认导入受信任的本机模型。", code:.forbidden) }
+        let reply = try await result("importLocal", ["directory": url.standardizedFileURL.path, "approved":true])
+        guard let name = reply.model, !name.isEmpty else { throw MicaError("未取得模型编号。") }
+        return name
     }
 
     /// Optional read-only scan of the explicitly selected parent of model directories.

@@ -10,7 +10,8 @@ enum LineChat {
         let temperature: Double?
     }
 
-    @MainActor static func run(_ kit: MicaRuntime, model: String, precision: Precision, cache: PrefixCache) async throws {
+    @MainActor static func run(_ kit: MicaRuntime, model: String, precision: Precision, cache: PrefixCache,
+                               kv: KVPrecision, window: Int, overflow: ContextOverflow) async throws {
         let decoder = JSONDecoder()
         var index = 0
         for try await line in FileHandle.standardInput.bytes.lines {
@@ -21,7 +22,8 @@ enum LineChat {
                                 code:.invalidRequest)
             }
             let options = ChatOptions(model:model, precision:precision, maxTokens:item.maxTokens ?? 256,
-                                      temperature:item.temperature ?? 0.4, cache:cache)
+                                      temperature:item.temperature ?? 0.4, cache:cache, kvBits:kv,
+                                      contextWindow:window, overflow:overflow)
             var result: Packet?
             for try await packet in try await kit.chat([ChatMessage(.user,item.text)],options:options) {
                 if packet.event == .done { result = packet }
@@ -30,6 +32,12 @@ enum LineChat {
             var row: [String:Any] = ["index":index, "text":text]
             row["model"] = result.model
             row["bits"] = result.bits
+            row["engine"] = result.engine
+            row["context"] = result.context
+            row["kvBits"] = result.kvBits
+            if let metrics = result.diagnostics {
+                row["diagnostics"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(metrics))
+            }
             row["tokens"] = result.tokens
             row["cold"] = result.cold
             row["prefixTokens"] = result.prefixTokens

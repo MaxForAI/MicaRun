@@ -50,7 +50,15 @@ def main():
     with library(data), tempfile.TemporaryDirectory(prefix="MicaRun-", dir=args.temp) as tmp:
         hub = None
         def dispatch(item):
-            emit(item)
+            if item.get("event")=="state" and hub:
+                # Only the desktop catalog needs this view. Never forward the
+                # complete registry to a scoped SDK client.
+                from micarun.memory_plan import snapshot
+                plans={r["id"]:snapshot(r,item) for r in list(control.engines.models.values())
+                       if r["kind"]=="chat"}
+                emit(dict(item,memoryPlans=plans))
+            else:
+                emit(item)
             if hub and item.get("event") == "state":
                 hub.update(item)
         control, bank = create(ROOT, data, Path(tmp), dispatch)
@@ -178,7 +186,7 @@ def main():
                     elif op == "releaseRestart":
                         control.release_restart(msg.get("ticket"))
                     elif op == "status":
-                        emit({"event": "state", **control.snapshot()})
+                        dispatch({"event": "state", **control.snapshot()})
                         emit(control.voices.snapshot())
                         emit(store.describe())
                         control.recovery.publish()

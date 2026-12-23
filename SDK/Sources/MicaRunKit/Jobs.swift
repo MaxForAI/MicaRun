@@ -59,7 +59,8 @@ extension MicaRuntime {
     /// Saved jobs use background scheduling. Live first-packet deadlines do not apply.
     public func enqueueChat(_ messages: [ChatMessage], options: ChatOptions = .init(),
                             approved: Bool) async throws -> SavedJob {
-        try await enqueue("chat", args: options.arguments(messages), approved: approved)
+        if options.needsWindow { try await require("chatWindow") }
+        return try await enqueue("chat", args: options.arguments(messages), approved: approved)
     }
 
     public func enqueueSpeech(_ text: String, options: SpeechOptions = .init(),

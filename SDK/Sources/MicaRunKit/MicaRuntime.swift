@@ -6,7 +6,7 @@ import Foundation
     /// In .whileConnected only previously authorized, connected compute clients
     /// extend service lifetime. The default ends every grant with its owner.
     public enum Sharing: Sendable { case privateProcess, whileConnected }
-    public static let version = "0.18.0"
+    public static let version = "0.19.0"
     public static let protocolVersion = 1
     public enum Idle: Int, Sendable { case immediate = 0, short = 30, standard = 120, fiveMinutes = 300, fifteenMinutes = 900 }
     public enum Preference: String, Sendable { case balanced, quality, speed, compact }
@@ -213,7 +213,8 @@ import Foundation
     }
 
     public func chat(_ messages: [ChatMessage], options: ChatOptions = .init()) async throws -> Stream {
-        try await request("chat", ["args": options.arguments(messages), "background": options.background],
+        if options.needsWindow { try await require("chatWindow") }
+        return try await request("chat", ["args": options.arguments(messages), "background": options.background],
                           firstTextTimeout: options.firstTextTimeout)
     }
 
@@ -232,8 +233,9 @@ import Foundation
 
     public func estimate(_ messages: [ChatMessage], options: ChatOptions = .init(),
                          exact: Bool = true) async throws -> Estimate {
+        if options.needsWindow { try await require("chatWindow") }
         guard let plan = try await result("plan", ["kind": "chat", "args": options.arguments(messages),
-                                                  "exact": exact]).plan
+                                                  "background": options.background, "exact": exact]).plan
         else { throw MicaError("无法预估本次请求。") }
         return plan
     }
@@ -242,9 +244,16 @@ import Foundation
     /// For tokenizer-aware text estimates use estimate(_:options:exact:).
     public func estimateTask(_ kind: TaskKind, model: String? = nil, precision: Precision? = nil,
                              profile: VideoProfile? = nil, audio: Bool = false, audioModel: String? = nil,
-                             persistent: Bool = false, inputBytes: Int = 0, voice: String? = nil) async throws -> Estimate {
+                             persistent: Bool = false, inputBytes: Int = 0, voice: String? = nil,
+                             kvBits: KVPrecision = .auto, contextWindow: Int = 0) async throws -> Estimate {
         try await require("taskPlan")
         var args: [String:Any] = ["kind":kind.rawValue, "persistent":persistent, "inputBytes":inputBytes]
+        if kvBits != .auto || contextWindow != 0 {
+            guard kind == .chat else { throw MicaError("上下文仅用于对话。", code:.invalidRequest) }
+            try await require("chatWindow")
+            args["kvBits"] = kvBits.rawValue
+            args["contextWindow"] = contextWindow
+        }
         if let model { args["model"] = model }
         if let precision { args["precision"] = precision.json }
         if let profile { args["profile"] = profile.rawValue }

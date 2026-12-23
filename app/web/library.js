@@ -2,13 +2,15 @@
 let apiInstall=null;
 let storeState={items:{}, partial:{}, transfer:null, error:"", failed:""};
 const packInfo = id=>state.precisionLibrary?.[id]||{choices:[],versions:{},estimates:{},damaged:[]};
-const fixedModel=m=>packInfo(m.id).choices.length===1;
+const fixedModel=m=>!!m.system||m.engine==="llama.cpp"||packInfo(m.id).choices.length===1;
 function selectedMode(m){
   if(fixedModel(m))return String(m.bits);
   return packInfo(m.id).mode || (m.kind==="chat" && state.adaptive===false ?
     (m.localOnly?"source":String(m.bits)) : "auto");
 }
 function bitsLabel(m, bits){
+  if(m.system)return L("系统管理");
+  if(m.format==="GGUF")return (m.quantization||"GGUF").replace(/^(Q\d_K) - (Small|Medium|Large)$/,(_,q,size)=>q+"_"+size[0]);
   if(m.precisionLabel&&String(bits)===String(m.bits))return m.precisionLabel;
   if(m.localOnly)return ({source:L("完整"),light:L("轻量"),compact:L("极简")})[bits]||L("2–4 位");
   if(m.kind==="generate")return String(bits)==="6"?L("末步局部 6 位"):bits+(" "+L("位"));
@@ -25,6 +27,8 @@ function modelLabel(id,actual){
 function choiceLabel(m){
   const mode=selectedMode(m);
   let prefix=m.title;
+  if(m.system)return m.title;
+  if(m.format==="GGUF")return prefix+" · GGUF · "+bitsLabel(m,m.bits);
   if(models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
     prefix+=`${L("（源")} ${m.bits} ${L("位）")}`;
   }
@@ -96,6 +100,7 @@ function modeTitle(m,mode){
   return title+(" "+L("· 原始"));
 }
 function fixedLabel(m){
+  if(m.system)return `<span class="systemPrecision">${L("系统管理")}</span>`;
   return '<span class="systemPrecision">'+esc(bitsLabel(m,m.bits))+(" "+L("· 固定")+"</span>");
 }
 function precisionPicker(m,locked=false){
@@ -138,6 +143,8 @@ function installedRow(m){
     const details=copies.length?(L("副本")+" ")+list+(" "+L("· 共")+" ")+mb(total):mb(m.bytes);
     meta=vendorInfo(id).vendor+" · "+type+" · "+(fixedModel(m)?"":(m.localOnly?L("混合"):L("原始"))+" "+m.bits+(" "+L("位 ·")+" "))+details+(m.bundled?(" "+L("· 内置")):"");
   }
+  if(m?.system)meta=L("本机系统模型 · 仅实时对话");
+  else if(m?.format==="GGUF")meta="GGUF · llama.cpp · "+mb(m.bytes);
   const picker=system?("<span class=\"systemPrecision\" title=\""+L("精度由 macOS 决定")+"\">"+L("系统管理")+"</span>"):precisionPicker(m,!!q);
   const status=loaded?`<span class="loaded"><i class="dot"></i>${esc(loaded)}</span>`:"";
   const more=system?'<span class="moreSpace"></span>':button("modelInfo","","info","infoButton",
@@ -205,8 +212,8 @@ function library(){
     panel(`<section class="library">
         <div class="box controls libraryPolicy"></div>
         <div class="localImport"><span>${L("本机模型")}</span>
-         <div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 文件夹…"),"folder","flat link")}${button("qualityReference",L("实测对比"),"chart","flat link")}</div></div>
-        ${catalogBar()}<div id="libraryResults"></div></section>`);
+         <div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 或 GGUF…"),"folder","flat link")}${button("qualityReference",L("实测对比"),"chart","flat link")}</div></div>
+        ${foundationNote()}${catalogBar()}<div id="libraryResults"></div></section>`);
     bindCatalog();
   }
   setMarkup(document.querySelector(".libraryPolicy"),field(L("自动选择模型"),policyNote(),prefs()));
@@ -247,6 +254,10 @@ function renderLibraryResults(){
   refreshProgress();
 }
 function syncLibraryProgress(){
+  for(const node of document.querySelectorAll("[data-fit]")){
+    const item=modelBy(node.dataset.fit);
+    if(item)setText(node,memoryNote(item));
+  }
   for(const q of state.tasks.filter(j=>j.kind==="quantize")){
     const area=document.querySelector(`[data-progress="${q.model}"]`);
     if(!area)continue;
@@ -328,6 +339,7 @@ function calibrationNote(m,detail=false){
   return [a.architecture,a.group?L("每组 {0} 个值",a.group):"",summary,space].filter(Boolean).join(" · ");
 }
 function infoDialog(m){
+  if(m.system)return providerDialog(m.id);
   const info=packInfo(m.id);
   const note=fixedModel(m)?esc(modelNotes[m.id]||L("使用模型原始精度。")):
     m.localOnly?L("这是 2–4 位混合专家权重。轻量和极简档只减少专家补偿位，可恢复到完整档。"):
@@ -350,6 +362,7 @@ function infoDialog(m){
   modal(`<div class="dialogHeading">${modelTile(m.kind)}<div><small>${L("模型管理")}</small><h3>${esc(m.title)}</h3></div></div>
     <div class="versionFiles"><div><span>${L("源文件 ·")} ${esc(bitsLabel(m,m.bits))} · ${mb(m.bytes)}</span>${source}</div>${entries.join("")}</div>
     ${info.inspection?.architecture?`<p class="calibrationNote">${esc(calibrationNote(m,true))}</p>`:""}
+    ${m.kind==="chat"?`<div class="modelFacts">${memoryFacts(m)}</div>`:""}
     <p>${note}${managed&&hasCopies?(" "+L("移除模型前请先移除副本。")):""}</p>
     <div class="model-source">${esc(m.repository)} · ${esc(m.license.toUpperCase())}</div>${repoLinks(m)}
     <div class="row"><div class="spacer"></div>${button("close",L("完成"),"","primary")}</div>`);

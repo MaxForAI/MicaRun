@@ -90,6 +90,11 @@ def assemble(resources, registry, *, kit=False, offline=False, with_video=False,
         if "generate" not in features:
             (engine / "motion.py").unlink()
         (engine / "kit.json").write_text(json.dumps(manifest(profile), indent=2)+"\n")
+    if "chat" in features:
+        run(sys.executable, "-B", "tools/llama_build.py")
+        copy(BUILD/"gguf-worker", engine/"bin/gguf-worker")
+        run("swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-module-cache-path", cache,
+            "-target", "arm64-apple-macosx14.0", "native/FoundationWorker.swift", "-o", engine/"bin/foundation-worker")
     if "asr" in features:
         copy(BUILD / "whisper-build/bin/whisper-cli", engine / "bin/whisper-cli")
         copy(BUILD / "whisper-build/bin/quantize", engine / "bin/whisper-quantize")

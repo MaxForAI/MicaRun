@@ -67,6 +67,20 @@ sdk-test:
 	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -D CLT_CHECKS -parse-as-library SDK/Sources/MicaRunKit/*.swift SDK/Tests/MicaRunKitTests/ProtocolTests.swift -o .build/kit-checks
 	.build/kit-checks
 
+.PHONY: kit-engine-swift-test kit-engines-test
+kit-engine-swift-test:
+	test -f "$(GGUF_FILE)"
+	mkdir -p .build/swift-cache
+	swiftc -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path .build/swift-cache -parse-as-library SDK/Sources/MicaRunKit/*.swift tools/KitEngineCheck.swift -o .build/kit-engines
+	.build/kit-engines "$(CURDIR)/dist/MicaRunKit/engine" "$(GGUF_FILE)"
+
+# Use existing trusted fixtures, not the caller's default data directory.
+kit-engines-test: kit-engine-swift-test
+	test -d "$(MODEL_PACK)"
+	mkdir -p .build/logs
+	$(PYTHON) -B -u tools/kit_engines.py --mlx "$(MODEL_PACK)" --gguf "$(GGUF_FILE)" --output .build/logs/engines.json
+	$(PYTHON) -B -u tools/kit_engine_policy.py --mlx "$(MODEL_PACK)" --gguf "$(GGUF_FILE)" $(if $(GGUF_SHARD),--split "$(GGUF_SHARD)") --output .build/logs/engine-policy.json
+
 .PHONY: kit-shared-test kit-race-test
 kit-race-test:
 	mkdir -p .build/swift-cache

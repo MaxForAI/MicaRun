@@ -121,6 +121,13 @@ class Store:
 
     def import_mlx(self, folder):
         from .imported import install
+        if isinstance(folder,str):
+            source=Path(folder)
+            if (source.suffix.lower()==".gguf" or source.is_dir() and not source.is_symlink()
+                    and not next(source.glob("*.safetensors"),None) and
+                    any(path.suffix.lower()==".gguf" for path in source.iterdir())):
+                from .native_chat import install as install_gguf
+                return self._import(folder, "local-gguf", install_gguf)
         self._import(folder, "local-mlx", install)
 
     def import_legacy(self, folder):

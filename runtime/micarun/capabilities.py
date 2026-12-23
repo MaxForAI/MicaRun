@@ -63,8 +63,10 @@ def block_tag(name):
 
 def inspect(row, folder):
     """Only bounded local metadata reads. An unsupported format stays at its source precision."""
-    if row.get("planes") or row.get("kind") not in ("chat","asr"):
+    if row.get("engine","mlx")!="mlx" or row.get("planes") or row.get("kind") not in ("chat","asr"):
         return
+    from .memory_plan import enrich
+    enrich(row,folder)
     base = {k:v for k,v in row.items() if k not in ("inspection", "sourceOnly")}
     result = {"status":"fixed", "targets":[], "layers":0}
     if row.get("architecture"):

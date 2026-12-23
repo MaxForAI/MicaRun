@@ -8,6 +8,9 @@ const hf="https://huggingface.co/";
 function vendorInfo(id){
   if(providers[id])return providers[id];
   const m=modelBy(id);
+  if(m?.system)return {vendor:"Apple",desc:L("本机系统模型 · 仅实时对话"),fmt:"Foundation Models"};
+  if(m?.format==="GGUF")return {vendor:L("本地导入"),desc:L("使用内置 llama.cpp 读取 GGUF，保留文件原有精度。"),
+    fmt:"GGUF · "+m.quantization};
   if(m?.publisher){
     const verified=m.generated?L("已在本机用中英文提示实测生成。"):L("已核对权重结构和对话模板，尚未实测生成。");
     return {vendor:m.publisher==="Qwen"?L("阿里通义"):m.publisher,source:hf+m.upstream,
@@ -36,7 +39,8 @@ function overBudget(m,bytes=estimateFor(m.id)){
 function memoryHint(m){
   if(m?.kind!=="chat")return "";
   const amount=estimateFor(m.id), over=overBudget(m,amount);
-  return `<span class="memoryHint${over?" overBudget":""}" data-memory="${m.id}" title="${L("用于任务调度的估算值，实际占用请查看运行状态")}"> · ${L("预留")} ${memorySize(amount)}${over?" · "+L("超出预算"):""}</span>`;
+  const fit=!usable(m.id)&&state.memoryPlans?.[m.id]?` · <span data-fit="${m.id}">${memoryNote(m)}</span>`:"";
+  return `<span class="memoryHint${over?" overBudget":""}" data-memory="${m.id}" title="${L("用于任务调度的估算值，实际占用请查看运行状态")}"> · ${L("预留")} ${memorySize(amount)}${over?" · "+L("超出预算"):fit}</span>`;
 }
 function remaining(m){
   if(usable(m.id)||m.localOnly)return 0;
@@ -52,7 +56,8 @@ function estimateFor(id){
   if(!m)return 0;
   const bits=usable(id)?selectedMode(m):planned.get(id)||selectedMode(m);
   const info=packInfo(id), charges=info.reservations||{};
-  const source=charges[bits]||m.estimateMiB*1048576||0;
+  const original=bits==="auto"||Number(bits)===m.bits||m.sourceOnly;
+  const source=(original&&state.memoryPlans?.[id]?.bytes)||charges[bits]||m.estimateMiB*1048576||0;
   if(m.kind==="chat"&&usable(id)&&bits==="auto"&&source>chatBudget()){
     // Auto can use an existing calibrated copy. Exclude manual-only copies
     // and conversions the user has not made yet.
@@ -167,7 +172,7 @@ function repoButton(url,title){
   return button("modelLink",esc(title),"","flat link",`data-ref="${esc(url.slice(hf.length))}" aria-label="${L("在浏览器打开")}${esc(title)}"`);
 }
 function repoLinks(m,p=vendorInfo(m.id)){
-  if(m.localOnly||m.imported)return "";
+  if(m.localOnly||m.imported||m.system)return "";
   const target=p.link||hf+m.repository+(m.kind==="asr"&&m.assets?.length===1?
     "/blob/"+m.revision+"/"+m.assets[0].name:"/tree/"+m.revision);
   return `<div class="repoLinks">${repoButton(p.source,L("原作者主页"))}${repoButton(target,L("固定版本文件 ↗"))}</div>`;
@@ -186,15 +191,15 @@ function providerDialog(id){
     <p>${esc(p.desc)}${!m?(" "+L("此版本尚未接入，不能在 MicaRun 内运行。")):""}</p>
     <div class="modelFacts">
       ${m?.kind==="chat"?`<div>${L("API 模型 ID")}<code>${esc(m.id)}</code></div>`:""}
-      ${m?.architecture?`<div>${L("架构")}<span>${esc(m.architecture)} · ${m.sizeB}B${m.moe?" · MoE":""}${m.textOnly?" "+L("· 仅文本"):""}</span></div>`:""}
-      ${m?.context?`<div>${L("应用上下文上限")}<span>${m.context} tokens</span></div>`:""}
-      <div>${L("文件来源")}<span>${esc(repo)}</span></div>
+      ${m?.architecture?`<div>${L("架构")}<span>${esc(m.architecture)}${m.sizeB?" · "+m.sizeB+"B":""}${m.moe?" · MoE":""}${m.textOnly?" "+L("· 仅文本"):""}</span></div>`:""}
+      ${state.memoryPlans?.[id]?memoryFacts(m):m?.context?`<div>${L("应用上下文上限")}<span>${m.context} tokens</span></div>`:""}
+      ${m?.system?"":`<div>${L("文件来源")}<span>${esc(repo)}</span></div>`}
       <div>${L("格式")}<span>${esc(p.fmt)}</span></div>
       <div>${L("许可")}<span>${esc(p.license||m?.license)}</span></div>
       ${revision?`<div>${L("固定版本")}<code>${esc(revision)}</code></div>`:""}
-      <div>${m?L("所需文件"):L("仓库体积约")}<span>${mb(m?.bytes||p.size)}</span></div>
-      ${m&&!m.localOnly?`<div>${L("还需下载约")}<span>${mb(bytes)}</span></div>`:""}
-      ${estimateFor(id)?`<div>${L("调度预留约")}<span>${memorySize(estimateFor(id))}</span></div>`:""}
+      <div>${m?L("所需文件"):L("仓库体积约")}<span>${m?.system?L("系统管理"):mb(m?.bytes||p.size)}</span></div>
+      ${m&&!m.localOnly&&!m.system?`<div>${L("还需下载约")}<span>${mb(bytes)}</span></div>`:""}
+      ${estimateFor(id)&&!state.memoryPlans?.[id]?`<div>${L("调度预留约")}<span>${memorySize(estimateFor(id))}</span></div>`:""}
     </div>${m&&overBudget(m)?`<p class="overBudget">${L("当前档位超出本机预算，建议选择更小的模型或更低精度。")}</p>`:""}${files}${repoLinks(m||{id},p)}
     ${dialogEnd(action,L("关闭"))}`);
 }

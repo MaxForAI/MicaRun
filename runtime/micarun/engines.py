@@ -219,7 +219,7 @@ class Chat:
             if task.yield_requested.is_set():
                 # Only a compatible foreground request retains weights. For
                 # pressure, pause and a stalled prefill, use the exit path.
-                if (not streaming or not task.interrupted or task.next_bits or
+                if (task.window.get("engine","mlx") not in ("mlx","llama.cpp") or not streaming or not task.interrupted or task.next_bits or
                         (self.handoff_at and time.monotonic()-self.handoff_at>
                          (.35 if task.stop_at_boundary else 1.2))):
                     raise Yielded
@@ -267,10 +267,15 @@ class Chat:
             # Import the packaged MLX runtime concurrently with hashing. The
             # child waits for our private acknowledgement before touching any
             # weights, tokenizer or model configuration.
+            if model.get("engine","mlx")!="mlx":
+                from .native_chat import native_command
+                command=native_command(self.worker.parent,model,path,"--serve")
+            else:
+                command=[str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
+                         str(model["context"]), str(os.getpid()), str(task.target),
+                         "planes" if model.get("planes") else "text", "--await-verified"]
             self.p = subprocess.Popen(
-                [str(self.python), "-I", "-B", "-u", str(self.worker), str(path),
-                 str(model["context"]), str(os.getpid()), str(task.target),
-                 "planes" if model.get("planes") else "text", "--await-verified"],
+                command,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                 stderr=None if os.getenv("MICA_DIAGNOSTICS") == "1" else DEVNULL,
             )
@@ -302,6 +307,9 @@ class Chat:
         rebuilding = bool(task.prefix)
         emit("stage", label="正在恢复上下文" if rebuilding else "生成中", model=self.model, cold=cold, **timing)
         request = {k: task.args[k] for k in ("messages", "maxTokens", "temperature")}
+        window=task.window
+        backend=window.get("engine",model.get("engine","mlx"))
+        request.update(context=window.get("context",model["context"]),kvBits=window.get("kvBits",16))
         if task.batch:
             request["batch"] = task.batch
         if (task.prefix_config.get("budget") and not task.resumed and not task.maintenance
@@ -321,19 +329,35 @@ class Chat:
         request.update(id=task.id, prefix=task.prefix, target=task.sent_target, adaptive=task.adaptive,
                        resumeKey=task.resume_key, interruptible=not task.maintenance,
                        calibration=task.calibration, maintenance=task.maintenance)
-        packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
-        while packet:
-            remaining(task.cancel, started + 95)
-            if task.yield_requested.is_set() and not task.maintenance:
-                raise Yielded
-            if not select.select([], [self.p.stdin], [], .12)[1]:
-                continue
-            try:
-                packet = packet[self._write(packet):]
-            except BlockingIOError:
-                continue
+        def transmit():
+            packet = memoryview((json.dumps(request, ensure_ascii=False) + "\n").encode())
+            while packet:
+                remaining(task.cancel, started + 95)
+                if task.yield_requested.is_set() and not task.maintenance:
+                    raise Yielded
+                if not select.select([], [self.p.stdin], [], .12)[1]:
+                    continue
+                try:
+                    packet = packet[self._write(packet):]
+                except BlockingIOError:
+                    continue
+        transmit()
+        from .history_compact import candidates
+        summaries=candidates(task.args["messages"],request["context"],request["maxTokens"])
+        compacted={}
         while True:
             event = self._read(task, started + 300, streaming=True)
+            if (event["event"]=="rejected" and event.get("reason")=="context_length"
+                    and task.args.get("overflow")=="compact" and not task.args.get("contract")
+                    and not task.args.get("embedding") and not task.batch):
+                summary=next(summaries,None)
+                if summary:
+                    request["messages"],turns=summary
+                    compacted.setdefault("originalPromptTokens",event["promptTokens"])
+                    compacted.update(compacted=True,compactedTurns=turns)
+                    emit("stage",label=f"已摘录较早的 {turns} 轮对话",**compacted)
+                    transmit()
+                    continue
             if event["event"] == "rejected" and event.get("reason") in (
                     "context_length", "template", "no_visible_output", "batch_layout"):
                 self.last = time.monotonic()
@@ -418,6 +442,7 @@ class Chat:
                     # this clock started. Do not credit them to this session.
                     emitted = event["tokens"] - task.restored_tokens
                     event["tps"] = round(max(0, emitted-1) / max(.001, self.last-task.first_decode), 2)
+                event.update(engine=backend,kvBits=request["kvBits"],context=request["context"],**compacted)
                 return dict(event, text="".join(task.pieces), model=self.model, cold=cold, bits=self.bits, **timing,
                             transitions=task.transitions, resumed=task.resumed, device=self.device,
                             elapsedMs=round((self.last-task.work_started)*1000),

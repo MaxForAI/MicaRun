@@ -495,11 +495,90 @@ final class UICheck {
         } else { throw CocoaError(.coderInvalidValue) }
     }
 
+    func checkEngines() async throws {
+        let drop = NSPasteboard.withUniqueName()
+        defer { drop.releaseGlobally() }
+        for (url, expected) in [(URL(fileURLWithPath:"/tmp/sample.gguf"),true),
+                                (URL(fileURLWithPath:"/tmp/model",isDirectory:true),true),
+                                (URL(fileURLWithPath:"/tmp/file.pdf"),false),
+                                (URL(string:"https://example.invalid/file.gguf")!,false)] {
+            drop.clearContents()
+            drop.writeObjects([url as NSURL])
+            guard (ModelDropView.model(in:drop) != nil) == expected else { throw CocoaError(.coderInvalidValue) }
+        }
+        try await expect("!profile.current && profile.sample?.tps>0 && state.memoryPlans?.[starter]?.context>0",tries:160)
+        try await visit("models")
+        try await expect("!!document.querySelector('[data-fit]') && !!document.querySelector('[data-action=importMLX]')")
+        try await perform("providerDialog('qwen3-14b-4bit')")
+        try await expect("$('dialog').innerText.includes('MLX') && $('dialog').innerText.includes('GiB')")
+        try await expect("state.memoryPlans['qwen3-14b-4bit'].bytes<=state.memoryPlans['qwen3-14b-4bit'].roomBytes || $('dialog').innerText.includes(L('预计还需内存'))")
+        try await checkSurface("preflight")
+        try await perform("$('dialog').close();document.querySelector('[data-action=importMLX]').click()")
+        try await expect("state.installed.some(id=>modelBy(id)?.format==='GGUF') && !storeState.transfer",tries:180)
+        try await checkSurface("backends")
+        try await visit("chat")
+        try await perform("const m=models.find(m=>m.format==='GGUF');$('model').value=m.id;$('model').dispatchEvent(new Event('change'));setDraft('Reply with only the number 42.')")
+        try await expect("modelBy(chat.selected)?.engine==='llama.cpp'")
+        for lang in ["zh-Hans","en","ja","ko"] {
+            try await pickLanguage(lang)
+            try await visit("chat")
+            try await perform("$('chatInference').click()")
+            try await expect("$('dialog').open && $('windowBits') && $('windowTokens') && $('windowOverflow')")
+            try await choose("windowTokens","4096")
+            try await choose("windowBits","8")
+            try await choose("windowOverflow","compact")
+            try await checkSurface("inference-"+lang)
+            try await perform("document.querySelector('[data-action=saveInference]').click()")
+            try await expect("!$('dialog').open && conversationPolicy().kvBits===8 && conversationPolicy().contextWindow===4096 && conversationPolicy().overflow==='compact' && $('input').value.includes('42')")
+        }
+        try await pickLanguage("zh-Hans")
+        try await visit("chat")
+        try await perform("$('send').click()")
+        try await expect("chat.history.at(-1)?.task?.status==='done' && chat.history.at(-1).task.engine==='llama.cpp' && chat.history.at(-1).task.kvBits===8",tries:240)
+        try await expect(#"![...document.querySelectorAll('.answerfoot small')].some(e=>/\.\d{3,} tok\/s/.test(e.textContent))"#)
+        try await expect("document.querySelector('.answerfoot small').textContent.includes(chat.history.at(-1).task.diagnostics.firstTextMs+' ms')")
+        try await perform("document.querySelector('.answerfoot [data-action=showMetrics]').click()")
+        try await expect("$('dialog').innerText.includes('llama.cpp') && $('dialog').innerText.includes('8 bit')")
+        try await checkSurface("chat-metrics")
+        try await perform("$('dialog').close()")
+        if try await js("return state.foundationStatus") == "ready" {
+            try await choose("model","apple-foundation")
+            try await perform("$('chatInference').click()")
+            try await expect("!$('windowBits') && $('windowOverflow').value==='reject' && !$('dialog').innerText.includes('0 bit')")
+            try await checkSurface("system-chat")
+            try await perform("$('dialog').close()")
+            if ProcessInfo.processInfo.environment["MICARUN_TEST_APPLE_AUTO"] == "1" {
+                try await visit("models")
+                try await perform("qualityDialog(modelBy('apple-foundation'))")
+                try await expect("!!document.querySelector('[data-action=toggleCandidate]')")
+                try await checkSurface("system-auto")
+                try await perform("document.querySelector('[data-action=toggleCandidate]').click()")
+                try await expect("!qualityState.current && autoMember(modelBy('apple-foundation'))",tries:900)
+                try await perform("$('dialog').close()")
+                try await visit("chat")
+                try await choose("model","auto")
+                try await perform("setDraft('How does a compass work?');$('send').click()")
+                try await expect("chat.history.at(-1)?.task?.status==='done' && chat.history.at(-1).task.engine==='foundation'",tries:300)
+                try await expect(#"document.querySelector('.assistant:last-child .answerfoot').innerText.includes('端到端') && ![...document.querySelectorAll('.answerfoot small')].some(e=>/\.\d{3,} tok\/s/.test(e.textContent))"#)
+                try await checkSurface("system-auto-chat")
+            }
+        }
+        try await visit("queue")
+        try await expect("!!document.querySelector('#joblist [data-action=showMetrics]')")
+        print("PASS catalog forecast, native GGUF import, four languages, per-model cache and context controls, streaming, diagnostics")
+    }
+
     func start(){
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
                 try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_ENGINES"] == "1" {
+                    try await checkEngines()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_OBSERVE"] == "1" {
                     try await checkExternalOwner()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

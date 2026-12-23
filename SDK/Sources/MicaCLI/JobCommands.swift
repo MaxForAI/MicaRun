@@ -53,7 +53,8 @@ enum JobCommands {
 
     @MainActor static func run(_ input: [String], endpoint: LocalEndpoint?, keyFile: String?, approved: Bool,
                                engine: URL, folder: URL, model: String?, language: String?,
-                               precision: Precision?, policy: String?) async throws {
+                               precision: Precision?, policy: String?, kv: KVPrecision, window: Int,
+                               overflow: ContextOverflow) async throws {
         var args = input
         let bad = MicaError(CLI.usage, code:.invalidRequest)
         func take(_ flag: String) throws -> String? {
@@ -93,6 +94,8 @@ enum JobCommands {
                 options["audioModel"] = audioModel
                 options["precision"] = policy
                 options["voice"] = voice
+                if kv != .auto { options["kvBits"] = kv.rawValue }
+                if window != 0 { options["contextWindow"] = window }
                 if audio || kind == .video { options["audio"] = audio }
                 try await request(endpoint, "runtime/estimate", method:"POST", key:try keyFile.map(readKey),
                                   body:JSONSerialization.data(withJSONObject:options))
@@ -100,7 +103,8 @@ enum JobCommands {
                 let kit = try MicaRuntime(engine:engine, data:folder, client:"micactl")
                 defer { kit.close() }
                 let estimate = try await kit.estimateTask(kind, model:model, precision:precision, profile:profile,
-                    audio:audio, audioModel:audioModel, persistent:persistent, inputBytes:size, voice:voice)
+                    audio:audio, audioModel:audioModel, persistent:persistent, inputBytes:size, voice:voice,
+                    kvBits:kv, contextWindow:window)
                 try FileHandle.standardOutput.write(contentsOf:JSONEncoder().encode(estimate) + Data([10]))
             }
             return
@@ -125,6 +129,9 @@ enum JobCommands {
             case .chat:
                 fields["messages"] = [["role":"user","content":text]]
                 fields["precision"] = policy
+                if kv != .auto { fields["kv_bits"] = kv.rawValue }
+                if window != 0 { fields["context_window"] = window }
+                if overflow != .reject { fields["overflow"] = overflow.rawValue }
             case .tts:
                 fields["input"] = text
                 fields["voice"] = voice

@@ -41,6 +41,7 @@ localized(()=>{pickerNames={
   vendor:L("模型厂商"),kind:L("模型用途"),support:L("安装状态"),scene:L("场景"),autoCopy:L("自动生成精度"),
   apiPreset:L("API 音色"),apiVoiceFilter:L("按模型筛选音色"),exampleKind:L("接口示例"),voiceFormat:L("音色输出格式"),
   speechFormat:L("语音输出格式"),step:L("采样间隔"),motionFormat:L("视频规格"),part:L("选取段落"),subset:L("时间线内容"),
+  windowTokens:L("上下文窗口"),windowBits:L("KV 缓存精度"),windowOverflow:L("对话超限时"),
   idle:L("模型闲置释放"),adaptive:L("默认推理精度")
 };});
 const pickerName=id=>id.startsWith("scene-")?slotNames[id.slice(6)]:pickerNames[id];
@@ -90,7 +91,7 @@ function format(text){
   }).join("");
 }
 function useStarterForGreeting(){
-  return profile.first&&chat.selected==="auto"&&state.installed.includes(starter)&&autoMember(modelBy(starter));
+  return profile.first&&!conversationPolicy().kvBits&&!conversationPolicy().contextWindow&&chat.selected==="auto"&&state.installed.includes(starter)&&autoMember(modelBy(starter));
 }
 // Keep the native menu and the draft untouched when the scheduler switches
 // models. Only the current thread can supply an active or previous answer.
@@ -146,6 +147,7 @@ function chatView(){
      <textarea id="input" rows="2" maxlength="16000" placeholder="${L("输入消息…")}" aria-label="${L("消息")}"></textarea>
      <div class="row"><div class="model-select">${icon("models",16)}<select id="model" aria-label="${L("对话模型")}"></select></div>
      <span id="chatModelInfo" role="status" aria-live="polite" aria-atomic="true"></span><div class="spacer"></div>
+     ${button("inferenceSheet","","quantize","mini",`id="chatInference" title="${L("对话推理")}" aria-label="${L("对话推理")}"`)}
      <small id="dictation" role="status"></small><button id="pushTalk" class="holdTalk" aria-label="${L("按住说话，松开发送")}">${L("按住说话")}</button>${button("dictate","","mic","iconbutton",("id=\"mic\" title=\""+L("录音转文字")+"\" aria-label=\""+L("录音转文字")+"\""))}${button("send","","send","send",("id=\"send\" aria-label=\""+L("发送")+"\" disabled"))}</div>
    </div><div class="privacy">${icon("lock",12)}${chatPrivacy()}</div></div>`;
   syncChatModels();
@@ -187,18 +189,24 @@ function drawHistory(){
 }
 function answer(t,i){
   let status=statusText(t.error || (t.status==="cancelled"?L("本次生成已取消"):t.label));
-  if(t.status==="done") status=`${modelLabel(t.model,t.bits)} · ${t.tokens} tokens · ${t.tps} ${L("tok/s · 首字")} ${t.visibleMs??"—"} ms${t.finish==="length"?(" "+L("· 已达输出上限")):""}`+
+  if(t.status==="done"){
+    const system=t.engine==="foundation"||t.diagnostics?.rateScope==="endToEnd";
+    const name=system?modelBy(t.model)?.title||engineName("foundation"):modelLabel(t.model,t.bits);
+    const speed=Number.isFinite(t.tps)?Math.round(100*t.tps)/100:"—";
+    status=`${name} · ${t.estimatedTokens?"≈":""}${t.tokens} tokens · ${system?L("端到端")+" ":""}${speed} ${L("tok/s · 首字")} ${t.diagnostics?.firstTextMs??t.visibleMs??"—"} ms${t.finish==="length"?(" "+L("· 已达输出上限")):""}`+
     (t.prefixTokens?" · "+(t.cacheSource==="ssd"?L("SSD 复用 {0} tokens",t.prefixTokens):L("内存复用 {0} tokens",t.prefixTokens)):"");
+  }
   if(t.archived)status=L("已恢复的上下文");
   if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?(" "+L("· 极简档")):(" "+L("· 轻量档"))):(" "+L("· 混合精度"));
   if(t.status==="done" && t.reloads?.length)status+=(" "+L("· 已从")+" ")+t.reloads[0].beforeBits+(" "+L("位切换"));
   if(t.status==="done" && t.transitions?.length) status+=(" "+L("· 动态精度")+" ")+t.transitions.length+(" "+L("次"));
   if(t.status==="done" && t.resumed) status+=(" "+L("· 已恢复")+" ")+t.resumed+(" "+L("次"));
-  const aside=running(t)&&!t.utterance?(t.background?("<small>"+L("后台")+"</small>"):button("asideChat",L("转到后台"),"","flat link",'data-id="'+t.id+("\" title=\""+L("允许前台语音提问优先处理")+"\""))):"";
+  if(t.compacted)status+=" · "+L("已摘录 {0} 轮对话",t.compactedTurns);
+  const aside=running(t)&&!t.utterance&&t.engine!=="foundation"&&!modelBy(t.model)?.system?(t.background?("<small>"+L("后台")+"</small>"):button("asideChat",L("转到后台"),"","flat link",'data-id="'+t.id+("\" title=\""+L("允许前台语音提问优先处理")+"\""))):"";
   const archive=t.status==="done"&&t.text?button("chatToNotes","","note","mini",`data-i="${i}" title="${L("将对话整理到资料库")}" aria-label="${L("将对话整理到资料库")}"`):"";
   const reason=t.choice&&t.auto?`<div class="reason">${esc(statusText(t.choice))}</div>`:"";
   return `<div class="copytext">${format(t.text||"")}${running(t)?'<span class="cursor"></span>':""}</div>
-    <div class="answerfoot">${aside}<small>${esc(status||L("等待调度"))}</small>${!running(t)&&t.text?button("copyReply","","copy","mini",'data-i="'+i+("\" title=\""+L("复制回答")+"\""))+button("readReply","","volume","mini",'data-i="'+i+("\" title=\""+L("直接朗读（再次点击停止）")+"\""))+button("editReply","","pen","mini",'data-i="'+i+("\" title=\""+L("转到语音合成，编辑或导出")+"\"")):""}${archive}</div>${reason}`;
+    <div class="answerfoot">${aside}<small>${esc(status||L("等待调度"))}</small><span class="replyTools">${metricsButton(t)}${!running(t)&&t.text?button("copyReply","","copy","mini",'data-i="'+i+("\" title=\""+L("复制回答")+"\""))+button("readReply","","volume","mini",'data-i="'+i+("\" title=\""+L("直接朗读（再次点击停止）")+"\""))+button("editReply","","pen","mini",'data-i="'+i+("\" title=\""+L("转到语音合成，编辑或导出")+"\"")):""}${archive}</span></div>${reason}`;
 }
 function updateAnswer(t){
   if(route!=="chat" || !$("message-"+t.id))return;
@@ -228,6 +236,9 @@ function syncComposer(){
   const micLabel=busy?L("结束录音"):hasASR?L("录音转文字"):L("设置语音输入…");
   if(mic.title!==micLabel){mic.title=micLabel;mic.setAttribute("aria-label",micLabel);}
   setDisabled($("model"),active);
+  setDisabled($("chatInference"),!!active||!ready);
+  const options=conversationPolicy();
+  $("chatInference").classList.toggle("custom",!!(options.kvBits||options.contextWindow||options.overflow==="compact"));
   const info=$("chatModelInfo"),detail=composerModelLabel(active);
   if(info.textContent!==detail){
     info.textContent=detail;
@@ -252,7 +263,9 @@ function submitQuestion(text,utterance){
   }
   messages.push({role:"user",content:text});
   const first=useStarterForGreeting();
-  const task=submit("chat",{messages,maxTokens:768,temperature:.4,model:first?starter:chat.selected,voiceTurn:utterance},
+  const policy=conversationPolicy();
+  const task=submit("chat",{messages,maxTokens:Math.min(768,(policy.contextWindow||4096)/2),temperature:.4,
+    model:first?starter:chat.selected,voiceTurn:utterance,...policy},
     {greeting:profile.first,auto:chat.selected==="auto",utterance});
   chat.history.push({role:"user",text},{role:"assistant",task});
   setDraft("");
@@ -576,7 +589,7 @@ function updateQueue(){
     const detail=live?state.tasks.find(x=>x.id===t.id)?.stage||t.stage||t.label:t.error||({done:L("已完成"),cancelled:L("已取消")}[t.status]||L("已结束"));
     return field(esc(names[t.kind]||t.kind)+" <small>"+esc(t.time||"API")+(row?.background?" · "+L("后台"):"")+(row?.recoverable?" · "+L("退出后可继续"):"")+"</small>",
       esc(statusText(detail))+(t.choice&&t.choice!==detail&&t.kind!=="generate"?" · "+esc(statusText(t.choice)):"")+(t.model?" · "+esc(systemModel(t.model)?.title||modelLabel(t.model,t.finalBits||t.bits)):""),
-      jobActions(t,live));
+      metricsButton(t)+jobActions(t,live));
     }).join(""):'<div class="none">'+icon("queue",26)+("<p>"+L("还没有任务")+"</p></div>");
   const active=document.activeElement?.closest("#joblist [data-action=cancel]")?.dataset.id;
   setMarkup($("joblist"),listing);
@@ -609,6 +622,7 @@ function updateTimer(){
 }
 setInterval(updateTimer,400);
 const actions={
+  inferenceSheet,saveInference,showMetrics,
   observe:()=>post("observe"),disconnect:()=>post("disconnect"),
   new:newChat,send:sendChat,pause,
   confirm:()=>{$("dialog").close();holding=false;cancelTurn();post("pause");},
@@ -793,8 +807,9 @@ function receive(e){
     if(task.greeting && profile.first){profile.first=false;post("greeted");}
     if(task.dictate)handoff(e.text,"chat",L("听写内容"),{thread:task.dictate,dictate:true});
   }
+  if(e.diagnostics)task.diagnostics=e.diagnostics;
   if(["done","cancelled","failed"].includes(type))finishSpokenTask(task);
-  if(type==="started"){task.choice=task.greeting&&task.auto?"首轮使用内置模型 · 后续按偏好选择":e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
+  if(type==="started"){task.engine=e.engine;task.choice=task.greeting&&task.auto?"首轮使用内置模型 · 后续按偏好选择":e.choice;task.model=e.model;task.bits=e.bits;task.label="正在启动";}
   if(type==="stage"){
     task.label=e.label;
     if(task.kind==="tts"&&e.deferred)task.requeuedAt=performance.now();

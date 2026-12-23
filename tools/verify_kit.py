@@ -27,6 +27,8 @@ def integrity(kit):
     assert build.isdecimal() and build == plistlib.loads((ROOT/"app/Info.plist").read_bytes())["CFBundleVersion"]
     assert not (engine/"launch.py").exists()
     assert (engine/"motion.py").is_file() == ("generate" in flags)
+    for worker in ("gguf-worker", "foundation-worker"):
+        assert (engine/"bin"/worker).is_file() == ("chat" in flags)
     assert (engine/"bin/movie-writer").is_file() == ("generate" in flags)
     assert (engine/"bin/whisper-cli").is_file() == ("asr" in flags)
     assert (engine/"bin/voice-worker").is_file() == ("tts" in flags)
@@ -39,6 +41,8 @@ def integrity(kit):
     assert starter["kind"] == "chat" and starter["starter"] and valid(starter, engine/"models"/starter["id"])
     assert list((engine/"models").iterdir()) == [engine/"models"/starter["id"]]
     assert (kit/"ThirdParty/Packages.txt").is_file() and (kit/"Examples/QuickStart/Package.swift").is_file()
+    for notice in ("llama.cpp.txt", "llama-json.txt"):
+        assert (kit/"ThirdParty"/notice).read_bytes()==(ROOT/"licenses"/notice).read_bytes()
     for guide in (kit/"README.md",kit/"docs/runtime-kit.md",kit/"docs/api.md"):
         for link in re.findall(r"\]\(([^)]+)\)",guide.read_text()):
             target = link.split("#",1)[0]

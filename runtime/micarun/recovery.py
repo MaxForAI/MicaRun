@@ -151,7 +151,12 @@ class Record:
         if job.kind=="generate" and job.checkpoint:
             cp=job.checkpoint
             motion=dict(peaks=cp.peaks,times=cp.times,hashes={str(k):v for k,v in cp.hashes.items()})
-        state=dict(schema=SCHEMA, id=job.id, kind=job.kind, args=job.args,
+        saved_args=job.args
+        if job.kind=="chat" and job.prefix and job.window.get("context"):
+            # A resumed prefix must see the exact same excerpt and cache
+            # precision, even if the new process has more free memory.
+            saved_args=dict(job.args,contextWindow=job.window["context"],kvBits=job.window["kvBits"])
+        state=dict(schema=SCHEMA, id=job.id, kind=job.kind, args=saved_args,
                    background=job.background, time=int(time.time()), cursor=job.cursor,
                    fingerprint=job.fingerprint, progress=job.progress, motion=motion,
                    revision=row.get("revision"), bits=job.bits, mode=job.precision_modes.get(model),
@@ -192,7 +197,7 @@ class Record:
                 or not isinstance(s["fingerprint"],list) or not isinstance(s["reloads"],list)
                 or type(s.get("adaptive",False))!=bool or not isinstance(s.get("transitions",[]),list)
                 or not all(isinstance(row,dict) for row in s.get("transitions",[]))
-                or type(s["bits"])!=int or s["bits"] not in (0,2,3,4,5,6,8,16)):
+                or type(s["bits"])!=int or s["bits"] not in (0,1,2,3,4,5,6,7,8,16,32)):
             raise RunError(BAD)
         return s
 

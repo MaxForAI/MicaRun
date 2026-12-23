@@ -23,7 +23,7 @@ from .routing import SYSTEM, VOICES, SYSTEM_MODELS
 MAX_LINE = 512 * 1024
 TERMINAL = ("failed", "cancelled", "done")
 PARAMS = {
-    "chat": ("model", "messages", "maxTokens", "temperature"),
+    "chat": ("model", "messages", "maxTokens", "temperature", "kvBits", "contextWindow", "overflow"),
     "asr": ("model", "path", "language", "simplified"),
     "tts": ("model", "text", "voice", "rate", "instructions", "lightweight"),
 }
@@ -35,7 +35,8 @@ OUTPUT = frozenset(("event", "kind", "model", "bits", "waitMs", "label", "text",
                     "keptWorker", "precisionLevel", "changes", "activeBytes", "peakBytes",
                     "choice", "voice", "total", "reason", "verifyMs", "loadMs", "context",
                     "maxOutputTokens", "cacheSource", "prefixTokens", "savedPrefixTokens", "prefixBytes",
-                    "diskReadMs", "diskWriteMs", "diskSaved", "diskDecision", "percent", "diagnostics", "batchResults"))
+                    "diskReadMs", "diskWriteMs", "diskSaved", "diskDecision", "percent", "engine","kvBits","compacted",
+                    "compactedTurns","originalPromptTokens","estimatedTokens","rateScope", "diagnostics", "batchResults"))
 
 
 def check_id(value):
@@ -96,9 +97,11 @@ class Session:
                                          self.hub and "neuralVoice" not in self.hub.components):
                 continue  # Guests have only the standard macOS voices.
             bits = row.get("bits")
-            levels = sorted({b for k, b in copies if k == key} | ({bits} if type(bits) is int else set()))
+            levels = sorted({b for k, b in copies if k == key} | ({bits} if type(bits) is int and bits>0 else set()))
             models.append(dict(id=key, title=row["title"], kind=row["kind"], bits=levels,
                                context=row.get("context") or 0, bundled=bool(row.get("bundled")),
+                               engine=row.get("engine"), trainedContext=row.get("trainedContext"),
+                               kv8=bool(row.get("kv8")), quantization=row.get("quantization"),
                                estimatedBytes=row["estimateMiB"] * 1024**2))
         if "tts" in self.scopes:
             models.append(dict(id=SYSTEM, title="macOS", kind="tts", bits=[],
@@ -120,6 +123,9 @@ class Session:
                      footprint=sum(n or 0 for n in snap["footprints"].values()) if visible else None)
         if visible:
             state["active"] = len(snap["tasks"])
+            if "chat" in self.scopes:
+                state["foundationStatus"]=snap.get("foundationStatus")
+            state["lastReleaseMs"]=(snap.get("receipt") or {}).get("elapsedMs")
             if state["warm"]:
                 task = self.control.busy.get("chat")
                 row = self.control.engines.models.get(state["warm"], {})
@@ -134,7 +140,7 @@ class Session:
     def features(self):
         features = ["tasks","taskPlan"]
         if "chat" in self.scopes and hasattr(self.control.engines, "meter"):
-            features.append("context")
+            features.extend(["context","chatWindow","chatEngines","stageDiagnostics"])
             features.append("prefixCache")
             if "manage" in self.scopes:
                 features.append("prepareChat")
@@ -255,7 +261,8 @@ class Session:
 
         def run():
             try:
-                plan.update(engines.meter.measure(model, folder, args))
+                plan.update(engines.meter.measure(model, folder,
+                    dict(args,contextWindow=plan["context"],kvBits=plan.get("kvBits",16))))
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 plan.update(action="unknown", reason="无法核对本地分词器和上下文长度。")
             finally:
@@ -442,11 +449,12 @@ class Session:
                 self.send(dict(event="done", id=key, result=advice, accepted=advice=="resident"))
                 return
         if op == "plan":
-            d = c.forecast(kind, args, precision=precision)
+            d = c.forecast(kind, args, precision=precision, persistent=msg.get("background") is True)
             plan = dict(action=d.action, reason=d.reason, model=d.model, bits=d.bits,
                         level=d.level, bytes=d.amount)
             if kind == "chat" and d.model:
                 plan.update(context=c.engines.models[d.model].get("context"), contextChecked=False)
+                plan.update({k:v for k,v in d.window.items() if v is not None})
                 if (msg.get("exact", True) is not False and hasattr(c.engines, "meter")
                         and d.action in ("run", "evict")):
                     return self._measure(key, validate("chat", args), plan)

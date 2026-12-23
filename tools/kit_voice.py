@@ -23,6 +23,8 @@ def measure(engine):
                         tick, first = client.wait(request, "audio")
                         end, final = client.wait(request)
                         assert final["model"] == "macos-speech" and first["offset"] == 0
+                        diag=final["diagnostics"]
+                        assert diag["totalMs"]>=diag["firstAudioMs"]>=diag["queueMs"] and diag["reservedBytes"]>0
                         packets = client.packets(request, "audio")
                         labels = [p.get("label") for p in client.packets(request, "stage")]
                         sizes = [len(base64.b64decode(p["pcm"], validate=True)) for p in packets]
@@ -30,7 +32,7 @@ def measure(engine):
                         result = dict(lang=lang, trial=n+1, phase=phase,
                                       firstMs=round((tick-start)*1000), doneMs=round((end-start)*1000),
                                       fallback="使用同一系统声音重新合成" in labels, packets=len(packets),
-                                      voice=final["voice"], firstBytes=sizes[0], bytes=sum(sizes))
+                                      voice=final["voice"], firstBytes=sizes[0], bytes=sum(sizes),diagnostics=diag)
                         print(result, flush=True)
                         rows.append(result)
             assert client.call("end", "release")["state"]["workers"] == 0

@@ -1,5 +1,8 @@
 # Bundled components
 
+- The embedded GGUF text worker statically links [llama.cpp and GGML](https://github.com/ggml-org/llama.cpp/tree/b73db588ec6e54fec6a08850c596d951e0731901). The upstream MIT notice is in `llama.cpp.txt`. The license for the bundled nlohmann JSON headers is in `llama-json.txt`. No GGUF model weights are included.
+- The Apple Foundation Models worker calls the on-device framework provided by macOS when it is available. MicaRun does not redistribute Apple system model weights.
+
 - [Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) provides the signed macOS update installer. Its license and third-party notices are in `Sparkle.txt` inside the application's ThirdParty folder.
 
 MicaRun includes an isolated CPython interpreter and the dependencies pinned in requirements.lock. Python's license is in engine/python/lib/python3.13/LICENSE.txt. Package credits and original license files are under engine/python/lib/python3.13/site-packages/*.dist-info. The bundle also provides a generated package inventory.

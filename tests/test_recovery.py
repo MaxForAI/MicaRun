@@ -62,6 +62,22 @@ class Restart(unittest.TestCase):
         self.assertEqual(job.progress,task.progress)
         self.assertTrue(job.args["useAuto"])
 
+    def test_atomically_snapshots_the_dispatched_window_for_a_live_prefix(self):
+        name="qwen3-06-4bit"
+        task=self.create("chat",model=name,overflow="compact",**PROMPT)
+        task.window=dict(engine="mlx",context=8192,kvBits=8)
+        task.bits=4
+        task.cursor=2
+        task.prefix=[125,11]
+        task.pieces=["北","京"]
+        task.record.save(task)
+        self.assertNotIn("contextWindow",task.args)
+        resume=self.restore()
+        self.assertEqual(resume.args["contextWindow"],8192)
+        self.assertEqual(resume.args["kvBits"],8)
+        self.assertEqual(resume.args["overflow"],"compact")
+        resume.discard()
+
     def test_private_no_startup_prompt_and_no_replay(self):
         task=self.create("chat",model=DEFAULT_MODEL,**PROMPT)
         task.cursor=2

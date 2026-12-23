@@ -1,14 +1,14 @@
-# MicaRunKit 0.18.0 · Apple Silicon 本地开发包
+# MicaRunKit 0.19.0 · Apple Silicon 本地开发包（本地预览）
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
-[English](https://github.com/MicaHub/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ko.md)
+上一公开版文档　[English](https://github.com/MicaHub/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ko.md)
 
 开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
 
-## v0.19 本地实验
+## 多应用共享与配额
 
-本分支在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。实验仍用 0.18.0 版本号，不包含在原版 1802 开发包中。
+本分支在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。这些功能已经纳入 0.19 本地预览。
 
 启动方可以调用 `try await host.startLocalAPI(port: 0, jobsPerKey: 8)`，或执行 `./micactl serve --connection service.json --jobs-per-key 8`。每把密钥限制在 1 到 32 条之间，所有密钥仍共用 32 条保存名额。默认沿用共享总额。需要调整上限时，先停止接口并重新启动。原作业和断点仍可读取、继续、取消或删除。旧运行时不支持这项功能，显式指定限额时新版 SDK 会报告不支持。
 
@@ -18,7 +18,7 @@
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
 
-可从 [GitHub Releases](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) 下载对应的开发包及同名校验文件。正式 ZIP 内的原生组件使用 Developer ID 签名，发布包提交 Apple 公证。独立命令行程序的公证票据由 macOS 在线查询，首次打开时请保持联网。用源码自行运行 `make developer-kits` 生成的包使用本机临时签名。使用 ZIP 时先在压缩包所在目录执行 `shasum -a 256 -c 文件名.zip.sha256`，再解压并进入开发包根目录。首次运行前执行 `shasum -a 256 -c MANIFEST.sha256` 可校验随包文件。请从可信来源获取校验值。随包的 `docs/api.md` 提供 HTTP 接口示例，实际可用能力以当前包的 `GET /v1/openapi.json` 为准。
+当前 0.19.0 预览包使用本机临时签名，未公开发布。公开的 v0.18.0 安装包不含本节新增的引擎。源码构建需要安装含 Foundation Models SDK 的 Apple 开发工具和 CMake，运行导出的包不需要这些构建工具。
 
 ```sh
 ./micactl version
@@ -77,6 +77,45 @@ func ask() async throws {
 前台短对话第一次使用某个精度时，如果还没有兼容的逐层校准记录，先用已验证的原权重生成。模型空闲两秒后，剩余时间和预算充足才自动尝试校准。新请求可打断校准。完成前保持原始精度，未完成的方案不写入缓存。校准不延长原有的空闲卸载期限。在有观察权限的连接上，`state.calibration` 提供 `pending`、`checking`、`calibrated`、`protected` 等状态。校准与下文的手动语言样例检查各自独立。
 
 通过 `ready().supports(...)` 区分协议 v1 下的功能。`info.models` 是启动快照，`runtime.models` 和 `onModels` 反映后续变化。`onState` 和 `status()` 提供资源状态。捕获 `MicaError.code` 区分 `incompatible`、`unsupported`、`forbidden`、`busy`、`integrity`、`insufficientSpace`、`timeout`、`disconnected` 等情形。用户取消用 `CancellationError` 处理。旧运行时可能缺少新字段。应用可继续用基础对话，跳过缺失的可选功能。
+
+## 同一入口调用三种文本引擎
+
+宿主只需嵌入一个 `engine`。MLX 读取受支持的 Safetensors 目录，内置 llama.cpp 读取带有受支持对话模板的 GGUF 文本模型。Apple Foundation Models 由 macOS 提供。按 `ready().models` 或 `runtime.models` 枚举可用 ID。系统模型需要 macOS 26 或更新版本、支持的设备和已就绪的 Apple Intelligence。运行时不会代为开启它。
+
+选择已信任的本机文件，先获取用户同意，再交给启动应用。GGUF 分片应在同一目录，文件名采用 `model-00001-of-00003.gguf` 的形式，可选择其中任意一片。运行时复核分片、内容摘要、模型结构和模板，复制到私有目录。移除时只清理受管理的副本。导入不会安装第三方服务或执行自带 Python 脚本。
+
+```sh
+./micactl status
+./micactl catalog
+./micactl plan chat --model qwen3-14b-4bit --context 8192 --kv-bits 8
+id=$(./micactl import "/path/to/model.gguf" --approve)
+./micactl ask "用一句话解释月相。" --model "$id" --context auto --kv-bits auto
+printf '%s\n' '{"text":"Give me two moon facts.","maxTokens":64}' | ./micactl ask --jsonl --model "$id"
+```
+
+```swift
+@MainActor
+func askLocal(_ runtime: MicaRuntime, file: URL, approved: Bool) async throws {
+    let model = try await runtime.importLocal(file, approved: approved)
+    let options = ChatOptions(model: model, maxTokens: 64, kvBits: .auto,
+                              contextWindow: 0, overflow: .compact)
+    let input = [ChatMessage(.user, "用一句话解释潮汐。")]
+    let estimate = try await runtime.estimate(input, options: options)
+    guard ["run", "evict"].contains(estimate.action) else { return }
+    for try await packet in try await runtime.chat(input, options: options) {
+        if packet.event == .delta { print(packet.text ?? "", terminator: "") }
+        if let d = packet.diagnostics {
+            print(d.engine ?? "", d.firstTextMs as Any, d.sampledPeakBytes as Any)
+        }
+    }
+}
+```
+
+- `model: "auto"` 只考虑已安装且符合条件的版本。外部导入和系统模型默认仅手动使用。启动应用可在用户确认后调用 `try await runtime.evaluate(id, enroll: true, approved: true)`。本地每种语言检查 5 项，至少通过 2 项的语言才参与该语言的自动选择。各引擎之间不换算权重，指定模型或精度的请求不能自动改投其他模型。
+- `catalog()` 返回的 `memoryPlan` 区分下载字节、当前余量、预留字节、窗口与 KV。建议值会考虑其他工作进程、待分配内存和语音预留。`estimateTask(.chat, model: id)` 可查看未安装目录项，`modelReady == false` 仍可有容量预估。只有 `estimate(_:options:)` 会检查具体对话的分词。没有已验证布局的模型保留登记上限，估算值不保证加载成功。
+- `kvBits` 取 `.auto`、`.fp16` 或 `.q8`，与权重精度分开。KV 8 位使用 MLX 分组量化或 llama.cpp Q8_0。只有支持的布局才可选。8 位可能降低长窗口峰值，也可能增加处理时间或影响回答。窗口为 0 时按预算规划，手动为 256 至 32768，且不能超过引擎和模型的上限。本次生成开始后不切换 KV 格式。8 位和非 MLX 请求跳过 MLX 前缀缓存及 SSD 快照。
+- `overflow` 默认为 `.reject`。`.compact` 在超限时按原角色摘录早期完整问答，保留开头的系统指令和最后一个问题。摘录有损，局部细节可能丢失。三次尝试仍超限则返回错误。不会改写原对话，不压缩工具、结构化输出或单条过长输入。完成包携带 `compactedTurns` 和 `originalPromptTokens`。
+- `apple-foundation` 只用于实时对话。其 KV 精度、权重和部分内存由系统管理，无法从中断点继续。批处理、向量、结构化输出和工具契约目前需要兼容的 MLX 模型。GGUF 是固定权重，只提供文本生成和可恢复的普通文本作业。应用使用 `supports("chatWindow")` 判断扩展是否可用。
 
 ## 预估、内存和 SSD 缓存
 
@@ -343,7 +382,9 @@ v0.17 的启动方可以在用户聚焦输入框时调用 `prepareChat()`，或�
 
 ## 读懂测量数据
 
-v0.17 的终态数据包带有 `diagnostics`。通过 `MicaRuntime.onDiagnostics` 按请求接收，也可以读取本轮的 `Conversation.chatDiagnostics` 和 `speechDiagnostics`。分项包括排队、校验、加载、分词、处理输入、解码、语音准备与合成、重试、首次文字或音频。缺项表示未测得，阶段可能重叠，不能简单相加。记录只含计时、状态、次数和固定分类。非流式 HTTP 响应在可用时通过 `X-MicaRun-Timing` 返回计时。
+终态数据包带有 `diagnostics`。通过 `MicaRuntime.onDiagnostics` 按请求接收，也可以读取本轮的 `Conversation.chatDiagnostics` 和 `speechDiagnostics`。分项包括排队、校验、加载、分词、处理输入、解码、语音准备与合成、重试、首次文字或音频。缺项表示未测得，阶段可能重叠，不能简单相加。记录只含计时、状态、次数和固定分类。非流式 HTTP 响应在可用时通过 `X-MicaRun-Timing` 返回计时。
+
+v0.19 增加 `longestStage`、`reservedBytes`、`sampledPeakBytes`、`allocatorPeakBytes` 和 `tokensPerSecond` 等可选值。采样值是单个子进程观测到的物理占用下界，不能代表整机统一内存，也不含独立系统服务。Apple 的 `rateScope` 为 `endToEnd`，统计模型请求开始到输出结束的速度。MLX 和 llama.cpp 的 `decode` 只统计解码。调用 `releaseIdle()` 或 `status()` 获取最近一次释放的 `lastReleaseMs`。
 
 `./micactl measure` 跑 3 轮中英文短句，每轮先卸载再生成，紧接着重复一次。文字包省略首音。命令只收取 PCM。`startupMs` 截止进程握手。`firstTextMs`、`firstSentenceMs`、`firstAudioMs` 从发起交互算到首字、可合成的首句、收到首包。`totalMs` 到该轮完成。`workerBytes` 是当时工作进程的合计占用，不含宿主与 GUI。冷启动保留完整性检查，并行导入已打包的依赖。`verifyMs` 到校验完成，`loadMs` 从校验完成到推理进程就绪。旧引擎缺失的分项会省略。短问候的 token 数太少，不能用来衡量长文速度。
 

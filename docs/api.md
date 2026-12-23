@@ -1,10 +1,33 @@
 # 本机接口使用指南
 
-**[MicaRun v0.18.0](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。所有开发包均可离线对话，语音包和完整包还支持系统朗读。完整包和桌面版可直接使用 Apple Vision 分析画面。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MicaHub/MicaRun/blob/v0.13.0/docs/api.md)。
+**MicaRun v0.19.0 本地预览**　首次使用只有一个随包提供的模型 `gemma3-270m-dwq`。所有开发包均可离线对话，语音包和完整包还支持系统朗读。完整包和桌面版可直接使用 Apple Vision 分析画面。语音转写、音轨字幕、第三方语音和视频生成需先在模型库安装对应权重。可通过 `/v1/models` 和 OpenAPI 文档中的 `x-micarun-ready` 检查可用性。请求不会触发模型下载。结构化输出、Responses、向量和可恢复作业从 v0.14.0 开始支持。使用 v0.13.0 时请参考[对应版本的接口文档](https://github.com/MicaHub/MicaRun/blob/v0.13.0/docs/api.md)。
 
 在「本地 API」选择端口并开启，复制地址和密钥。默认地址为 `http://127.0.0.1:11439/v1`。若端口已占用，请更换或留空自动分配。每次开启生成新密钥，关闭或退出后失效，重开应用默认关闭。更换密钥后，普通 HTTP 请求下次需使用新密钥。由接口签发的邀请和已建立的原生客户端连接会立即失效。原生宿主持有密钥，页面只接收末四位提示，复制密钥会将它写入系统剪贴板。
 
 接口只面向同一台 Mac 上的非浏览器客户端。它提供部分 OpenAI 风格接口，使用模型和语音的本机能力。MicaRun 不执行客户端声明的函数，也不接受任意文件路径、远程 URL 或插件。请勿通过代理把端口转发到公网。普通请求与桌面任务共用调度和内存预算。关闭接口或退出应用会结束普通请求。显式提交的作业有独立的[恢复与清理机制](#需要跨重启保留时)。
+
+## v0.19 对话引擎和窗口
+
+`GET /v1/models` 中的文本项包含引擎标识。已导入的 GGUF 使用 `gguf-` 开头的 ID，苹果系统模型就绪时可选 `apple-foundation`。运行时自动按格式使用 MLX、llama.cpp 或系统模型。请通过桌面应用、SDK 启动方或本地命令行导入文件。HTTP 不接收模型路径。
+
+```sh
+# BASE 指向 /v1，KEY 为本次本机服务的访问密钥
+curl -sS "$BASE/runtime/estimate" -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"chat","model":"qwen3-14b-4bit","contextWindow":8192,"kvBits":8}'
+
+curl -sS "$BASE/chat/completions" -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"用一句话解释潮汐。"}],"max_tokens":64,"kv_bits":0,"context_window":0,"overflow":"reject"}'
+```
+
+资源预估沿用任务字段 `contextWindow`、`kvBits`。未安装的目录模型仍会返回 `missingModel`，可按 `downloadBytes`、`roomBytes`、`bytes`、`maxContext` 和 `fit` 决定是否安装。`fits` 表示当前预算允许，`tight` 表示余量较少，`wait` 表示应等待或调整预算，`unsupported` 表示所选配置不受支持。快照不下载、不锁定资源。
+
+对话和可恢复对话作业的 `request` 用 `context_window`、`kv_bits`。0 表示自动。窗口含输入和回答，手动范围为 256 至 32768。KV 可手动指定 8 或 16 位，独立于权重。8 位要求支持的布局。系统模型只接受自动 KV 且仅用于实时对话。MLX 和 GGUF 可从持久作业断点继续。指定不支持的配置会报错。
+
+普通对话可选 `overflow: "compact"`。只有超限时才摘录较早的完整轮次，尽量保留最近的对话，开头的系统指令和最后一个问题原样保留。此操作可能丢失信息。无法缩短时仍会拒绝。结构化或带工具的请求请由调用方整理。压缩情况见 `micarun.compactedTurns`、`originalPromptTokens` 和 `usage.prompt_tokens`。
+
+非流式响应和对话作业结果的 `micarun` 字段提供 `engine`、`context`、`kvBits` 和 `diagnostics`。SSE 需要 `"stream_options":{"include_usage":true}`，请读取结束前的用量块。响应头提供 `X-MicaRun-Engine`、`X-MicaRun-Context` 和 `X-MicaRun-KV-Bits`。系统模型的 0 表示精度由系统管理。首字和首段音频延迟包括排队。进程采样峰值不含系统服务内存。释放耗时可查 `GET /v1/runtime` 的 `lastReleaseMs`。
 
 ## 共享本机运行时
 
@@ -34,7 +57,7 @@ HTTP 视频分析默认启用字幕，与上传接口一致。仅检查画面时
 
 构建 1302 在[模型库](v0.13-models.md)增加 0.5B–72B 的可选文本模型。点击名称查看 API 模型 ID。例如安装 Qwen2.5 0.5B 4 位后，可在 `POST /v1/chat/completions` 中传 `"model": "qwen25-0-5b-4bit"`，或在「本地 API」页面将其设为默认值。未安装的目录条目不会出现在 `/v1/models` 和 `/v1/openapi.json` 的可用列表中。显式指定未安装的 ID 返回 404。请求不会自动下载权重。
 
-在「模型库 → 导入 MLX 文件夹…」添加的文件若完整匹配本版新增的已固定版本，沿用目录 ID。其他兼容的本机模型使用以 `mlx-` 开头的稳定 ID，目录名仅供显示。请从本机模型列表读取实际 ID。新增模型默认手动选择。可在「模型库」检查语言表现并加入自动候选，已检查的语言需达到 2/5。明确指定模型时优先使用该模型。模型本身的精度 Auto 仍可独立使用，具体取决于权重结构和校准结果。
+在「模型库 → 导入 MLX 或 GGUF…」添加的文件若完整匹配本版新增的已固定版本，沿用目录 ID。其他兼容的 MLX 本机模型使用以 `mlx-` 开头的稳定 ID，目录名仅供显示。请从本机模型列表读取实际 ID。新增模型默认手动选择。可在「模型库」检查语言表现并加入自动候选，已检查的语言需达到 2/5。明确指定模型时优先使用该模型。模型本身的精度 Auto 仍可独立使用，具体取决于权重结构和校准结果。
 
 - 客户端明确传入 `model` 时，仅本次请求使用该模型。省略此字段时使用收到请求时的 API 默认值。视频字幕同理，用 `audio_model` 覆盖。只有对话支持 `model="auto"`。语音的 `voice="auto"` 用于音色选择。
 - 访问 `GET /v1/models` 可读到当前已安装 ID、`kind` 和各项 `defaults`。默认值可指向已移除或尚未下载的版本。用 `data` 检查它是否可用。指定了缺失模型时会报告 404，不会偷偷换成别的模型。
@@ -288,6 +311,6 @@ curl -fsS "$base/jobs" -H "Authorization: Bearer $MICARUN_API_KEY" \
 | POST /v1/videos/analysis | multipart/form-data。file 为 MOV、MP4 或 M4V，model 可选 `apple-vision` 或 `apple-vision-v2`。step 采样间隔可选 1、2、5、10、30 秒。audio 默认 true，audio_model 可选已安装的转写 ID。只做画面分析时请传 `audio=false`，否则未安装转写模型会返回 404。返回画面文字、标签和可用的字幕 |
 | POST /v1/videos/generations | JSON。model 可选 `fastmetal-1-3b-qad` 或 `fastwan-2-1-1-3b`。prompt 为 1 至 1200 个字符。profile 可选 quick、standard、wide、native，默认 standard。seed 为 0 至 4294967295 的整数，默认 42。只有 FastMetal 可启用 adaptive。返回 MP4 文件 |
 
-每次仅生成一份回答。聊天最多 80 条消息、48000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。内置的 Gemma 3 270M 为 4096 tokens，目录内其他对话模型通常为 8192 tokens。Chat Completions 的 SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。普通流式请求断开时会请求取消当前任务。内存压力正常、允许常驻且工作进程确认停止后，下一次对话可以复用已加载的权重。冷加载、内存紧张、停止超时或主动释放时会退出进程。
+每次仅生成一份回答。普通聊天最多 80 条消息、48000 个输入字符，显式开启自动摘录时最多 256 条、96000 个输入字符，渲染后的提示与输出上限之和还须符合模型的上下文限制。内置的 Gemma 3 270M 为 4096 tokens，其他对话模型的实际窗口请查预估和响应。Chat Completions 的 SSE 输出使用 `data:` 事件并以 `[DONE]` 结束，若中途失败会先发送 error 对象。普通流式请求断开时会请求取消当前任务。内存压力正常、允许常驻且工作进程确认停止后，下一次对话可以复用已加载的权重。冷加载、内存紧张、停止超时或主动释放时会退出进程。
 
 请求需要 Content-Length，不接受压缩或分块上传。JSON 不超过 512 KiB，音频或视频上传含表单开销不超过 25 MiB。并发连接最多 4 个。Host 仅接受带实际端口的 127.0.0.1 或 localhost，拒绝带 Origin 的浏览器请求。鉴权错误返回 401，模型不匹配返回 404，无法推理返回 422，队列已满返回 429，暂停或暂时不可用返回 503。请检查客户端是否会附加本版未实现的参数。

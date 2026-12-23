@@ -34,7 +34,7 @@ def measured(row, bits, language):
 
 
 def eligible(row, bits, language):
-    if not member(row):
+    if not member(row) or (row.get("system") and language not in row.get("languages",())):
         return False
     result = measured(row, bits, language)
     if result:

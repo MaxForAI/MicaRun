@@ -46,7 +46,17 @@ import MicaRunKit
             let selected = take("--model")
             let model = selected ?? "auto"
             let jobFile = take("--job-key")
+            let rawKV = take("--kv-bits"), rawWindow = take("--context"), rawOverflow = take("--overflow")
             let cmd = args.first ?? "status"
+            guard let kv = KVPrecision(rawValue:rawKV == "auto" ? 0 : (Int(rawKV ?? "0") ?? -1)),
+                  let window = Int(rawWindow == "auto" ? "0" : rawWindow ?? "0"),
+                  window == 0 || (256...32768).contains(window),
+                  let overflow = ContextOverflow(rawValue:rawOverflow ?? "reject"),
+                  rawKV == nil && rawWindow == nil || cmd == "ask" || args.prefix(2).elementsEqual(["plan","chat"])
+                      || args.prefix(3).elementsEqual(["job","submit","chat"]),
+                  rawOverflow == nil || cmd == "ask" || args.prefix(3).elementsEqual(["job","submit","chat"]),
+                  !["--kv-bits","--context","--overflow"].contains(where:args.contains)
+            else { throw MicaError(usage, code:.invalidRequest) }
             let language = languageFlag ?? (cmd == "transcribe" ? "auto" : "zh")
             let text = args.dropFirst().joined(separator: " ")
             if ["help","-h","--help"].contains(cmd) { print(usage); return }
@@ -77,7 +87,8 @@ import MicaRunKit
             if cmd == "job" || cmd == "plan" {
                 try await JobCommands.run(args, endpoint:endpoint, keyFile:jobFile, approved:approved,
                     engine:engine, folder:folder, model:selected, language:languageFlag,
-                    precision:precisionFlag == nil ? nil : precision, policy:precisionFlag)
+                    precision:precisionFlag == nil ? nil : precision, policy:precisionFlag,
+                    kv:kv, window:window, overflow:overflow)
                 return
             }
             if cmd == "ask", args.contains("--jsonl"), args != ["ask","--jsonl"] {
@@ -131,12 +142,16 @@ import MicaRunKit
                 print("MicaRun \(info.version) · \(info.profile ?? "legacy") · \(info.state.workers) workers · \(startup) ms")
                 print("Budget \(info.state.cap) bytes · warm \(info.state.warm) · \(info.state.bits)bit")
                 print("Capabilities", info.capabilities.joined(separator:", "), info.features?.joined(separator:", ") ?? "")
-                for m in info.models { print(m.kind, m.id, m.bits, m.title) }
+                for m in info.models { print(m.kind, m.id, m.bits, m.title, m.engine ?? "", m.quantization ?? "") }
+            case "import":
+                guard args.count == 2 && approved else { throw MicaError(usage,code:.invalidRequest) }
+                print(try await kit.importLocal(URL(fileURLWithPath:args[1]),approved:approved))
             case "catalog":
                 for row in try await kit.catalog(existingModels:directory) {
                     let state = row.installed ? "installed" : row.reusable ? "reusable" : row.partialBytes > 0 ? "partial" : "available"
                     let fit = !row.fitsBudget ? "over budget" : !row.fitsDisk ? "insufficient space" : ""
-                    print(row.id, row.kind, "\(row.bits)bit", "\(row.bytes)B", "RAM≈\(row.estimatedBytes)B", state, fit)
+                    print(row.id, row.kind, "\(row.bits)bit", "\(row.bytes)B", "RAM≈\(row.estimatedBytes)B", state, fit, row.memoryPlan?.fit ?? "",
+                          row.memoryPlan.map { "context=\($0.context) max=\($0.maxContext) KV=\($0.kvBits)" } ?? "")
                 }
             case "recommend":
                 guard let task = ModelTask(rawValue:text.isEmpty ? "chat" : text),
@@ -206,10 +221,12 @@ import MicaRunKit
                 print(String(decoding:encoded,as:UTF8.self))
             case "ask":
                 if args == ["ask","--jsonl"] {
-                    try await LineChat.run(kit, model:model, precision:precision, cache:cache)
+                    try await LineChat.run(kit, model:model, precision:precision, cache:cache,
+                                           kv:kv, window:window, overflow:overflow)
                     return
                 }
-                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, precision:precision, cache:cache))
+                let chat = try await kit.chat([ChatMessage(.user, text)], options: .init(model:model, precision:precision, cache:cache,
+                    kvBits:kv, contextWindow:window, overflow:overflow))
                 for try await packet in chat where packet.event == .delta {
                     FileHandle.standardOutput.write(Data((packet.text ?? "").utf8))
                 }
@@ -255,6 +272,9 @@ import MicaRunKit
       --model ID precision | ask TEXT [--precision auto|source|saved|BITS]
       --model ID --precision BITS quantize | select-precision | remove-copy --approve
       version | status | ask TEXT | check | measure | benchmark | voices
+      import MODEL.gguf|MLX_DIR --approve
+      ask TEXT | plan chat | job submit chat TEXT   [--kv-bits auto|8|16] [--context auto|256...32768]
+      ask TEXT | job submit chat TEXT   [--overflow reject|compact]
       catalog [--scan MODEL_PARENT] | transcribe FILE [--language LANG]
       recommend [chat|asr|tts] [--language zh|en|ja|ko] [--purpose all|writing|code|general|follow|instruction]
       reuse MODEL_FOLDER | download --approve | evaluate --approve | discard --approve | remove --approve

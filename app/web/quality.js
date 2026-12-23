@@ -13,7 +13,7 @@ function qualityDialog(m){
   const source=qualityBits(m), current=Number(selectedMode(m));
   const bits=qualityState.current?.model===m.id?qualityState.current.bits:current||source;
   const choices=[source,...Object.keys(packInfo(m.id).versions||{}).map(Number)];
-  const label=b=>b?bitsLabel(m,b):L("混合精度");
+  const label=b=>b||m.system?bitsLabel(m,b):L("混合精度");
   const picker=choices.length<2?esc(label(source)):`<select id="probeBits" aria-label="${L("检查精度")}">${choices.map(b=>
     `<option value="${b}" ${b===bits?"selected":""}>${esc(label(b))}</option>`).join("")}</select>`;
   modal(`<section id="qualityPanel" data-id="${m.id}" data-bits="${bits}">
@@ -22,6 +22,7 @@ function qualityDialog(m){
     <small class="qualityRevision">${esc(state.chip)} · ${esc(m.revision.slice(0,10))} · ${esc(calibrationNote(m,true)||L("使用模型原始精度。"))}</small>
     <div id="qualityBody"></div>
     <div id="calibrationInfo"></div>
+    ${m.system?`<small class="qualityFoot">${L("加入自动候选后，系统模型可能接管实时对话。这些回答中断后无法续写。")}</small>`:""}
     <small class="qualityFoot">${m.starter?L("入门模型用于首次对话和测速。保留在自动候选时，即使检查分数较低也能作为备用。"):L("每种语言用 5 个内置任务检查提取、计算、追问、代码和改写。通过至少 2 项才参与该语言的自动选择。")}</small>
     <small class="qualityFoot">${L("只记录分数和性能。首字为热启动中位数，峰值为推理进程采样值。手动指定始终优先。")}</small>
     <div class="row dialogEnd"><div id="qualityControls" class="row"></div><div class="spacer"></div>${button("close",L("完成"))}</div>
@@ -161,7 +162,7 @@ function refreshReference(lang){
   document.querySelectorAll("#referencePanel [data-lang]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lang===lang)));
   const rows=applicableReports().map((r,i)=>{
     const x=r.languages[lang],m=modelBy(r.model),id="checks-"+i;
-    const label=esc(m.title), precision=r.bits?bitsLabel(m,r.bits):L("混合精度");
+    const label=esc(m.title), precision=r.bits||m.system?bitsLabel(m,r.bits):L("混合精度");
     return `<tbody class="referenceItem"><tr>
       <th scope="row">${button("referenceChecks",`<span>${label}<small>${precision}</small></span>`,"right","referenceName",
         `aria-controls="${id}" aria-expanded="false" aria-label="${label} · ${esc(precision)} · ${L("判定条件")}"`)}</th>

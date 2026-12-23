@@ -163,6 +163,8 @@ class Controller:
                     voiceLightweight=voice.lightweight if cached else False,
                     voiceIdleFor=round(time.monotonic()-voice.last) if cached else 0,
                     pressure=pressure, workers=pids, footprints=footprints,
+                    reservations={k:j.charge for k,j in self.busy.items() if not j.maintenance},
+                    foundationStatus=getattr(self.engines,"foundation_status","notBundled"),
                     activeBytes=chat.active_bytes if chat.pid else 0,
                     warmBits=getattr(chat, "bits", 0) if chat.pid else 0,
                     precisionLibrary=self.bank.information() if self.bank else {},
@@ -182,9 +184,22 @@ class Controller:
 
     def _send(self, job, event, **detail):
         if not job.maintenance:
+            if event in ("done","failed","cancelled","stage") and job.started:
+                self._sample(job)
             observe(job, event, detail)
         item = dict(event=event, id=job.id, kind=job.kind, **detail)
         (job.sink or self.emit)(item)
+
+    def _sample(self, job, footprints=None):
+        # Darwin phys_footprint of this specific child only. Sampling is a lower
+        # bound and does not include weights served by macOS out of process.
+        if footprints is None:
+            pid=self.engines.pids().get(job.kind)
+            value=self.machine.footprint(pid) if pid else None
+        else:
+            value=footprints.get(job.kind)
+        if type(value) is int and value>0:
+            job.metrics["sampledPeakBytes"]=max(job.metrics.get("sampledPeakBytes",0),value)
 
     def _preparing(self, name):
         return any(j.kind == "quantize" and j.args["model"] == name
@@ -298,9 +313,9 @@ class Controller:
             raise RunError("指定精度需要选择已安装的模型和本地精度副本。")
         job.precision_modes[name] = str(precision)
 
-    def forecast(self, kind, args, *, precision="auto", http=False):
+    def forecast(self, kind, args, *, precision="auto", http=False, persistent=False):
         # Never evict, warm, calibrate, or mutate an existing task during a quote.
-        job = Task("forecast", kind, validate(kind, args), sink=lambda _: None)
+        job = Task("forecast", kind, validate(kind, args), background=persistent, sink=lambda _: None)
         if http and kind=="chat":
             job.args["precision"]=precision
         return self._quote(job, precision, http=http)
@@ -466,6 +481,10 @@ class Controller:
                        and journal.job.kind=="video")
             if not caption and self.queue_full(background=job.background):
                 raise QueueFull("队列已满，请稍后再试。")
+            if kind=="chat" and self.engines.models.get(job.args["model"],{}).get("system"):
+                if journal or restore or (job.background and not job.probing):
+                    raise RunError("系统模型不支持断点恢复，请使用实时对话。")
+                persist=False
             if restore is not None:
                 record,state=restore
                 record.populate(job,state)
@@ -476,6 +495,7 @@ class Controller:
                     and not job.interactive and not job.args.get("direct")):
                 try:
                     self.recovery.begin(job)
+                    job.provisional_autosave=(kind=="chat" and job.args["model"]=="auto" and not job.background)
                 except (OSError,ValueError,RunError):
                     self.emit(dict(event="notice",message="无法保存进度，本次任务仅在当前会话运行。"))
             self.recent.append(task_id)
@@ -523,7 +543,9 @@ class Controller:
         """Let a foreground job of the same kind preempt explicitly backgrounded work."""
         with self.condition:
             for job in [*self.queue,*self.busy.values()]:
-                if job.id==task_id and job.sink is None and not job.interactive:
+                if (job.id==task_id and job.sink is None and not job.interactive
+                        and job.window.get("engine")!="foundation"
+                        and not self.engines.models.get(job.args.get("model"),{}).get("system")):
                     job.background=True
                     if job.record:
                         job.record.flush(job,force=True)
@@ -719,6 +741,10 @@ class Controller:
                     except OSError:
                         pass
                 status, result = "cancelled", {}
+            if status=="deferred" and job.window.get("engine")=="foundation":
+                # System sessions cannot replay partial output or a KV snapshot.
+                status, result = "failed", dict(reason="notResumable",
+                    message="系统模型已中断，不能重放已生成内容，请重试。")
             if status == "deferred" and job.budget_exhausted:
                 status, result = "failed", dict(reason="budget_exhausted",
                     message="实际内存占用超过本次运行预算，已停止重载。请提高预算或选择更小的模型。")
@@ -938,6 +964,8 @@ class Controller:
         engine = self.engines.chat
         pids, footprints, available, pressure = self._read()
         voice = getattr(self.engines, "voice", None)
+        for job in self.busy.values():
+            self._sample(job,footprints)
         if voice and voice.model and "tts" not in self.busy:
             pressured = pressure in ("warning","critical")
             if self.paused or self.suspended or not voice.pid or pressured or now-voice.last >= min(self.idle,30):
@@ -1173,6 +1201,15 @@ class Controller:
             if task.kind == "chat":
                 task.args["model"] = decision.model
                 row=self.engines.models[decision.model]
+                if row.get("system") and task.provisional_autosave:
+                    # The user enrolled this live-only backend. Never save
+                    # pseudo-token IDs as though they can be replayed later.
+                    task.discard()
+                task.provisional_autosave=False
+                task.window=dict(decision.window)
+                if task.window.get("kvBits")==8 or row.get("engine","mlx")!="mlx":
+                    # Prefix snapshots are only compatible with the original MLX KV layout.
+                    task.prefix_config={}
                 task.planes=bool(row.get("planes"))
                 task.adaptive = (task.adaptive and supports_layers(row)
                                  and task.precision_modes.get(decision.model, "auto") == "auto"
@@ -1214,6 +1251,7 @@ class Controller:
                            cursor=task.cursor,bits=task.bits)
             else:
                 self._send(task, "started", choice=decision.reason, model=decision.model, bits=task.bits,
+                           **({k:task.window[k] for k in ("engine","context","kvBits") if k in task.window}),
                            waitMs=round((now-task.created)*1000))
             threading.Thread(target=self._run, args=(task,), name=task.kind, daemon=True).start()
 

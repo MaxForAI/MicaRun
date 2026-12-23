@@ -87,6 +87,8 @@ def expected_files(model, folder):
 
 
 def valid(model, folder, *, parallel=False, **kwargs):
+    if model.get("engine")=="foundation" and model.get("system"):
+        return model["id"]=="apple-foundation" and (folder/"foundation-worker").is_file()
     if not expected_files(model, folder):
         return False
 

@@ -31,6 +31,11 @@ public struct CacheUsage: Decodable, Sendable {
     public let bytes, count, limit, lifetimeSeconds, maxEntryBytes: Int
 }
 
+/// KV storage is independent of the precision of the model weights.
+public enum KVPrecision: Int, Sendable { case auto = 0, q8 = 8, fp16 = 16 }
+/// Compact preserves system instructions and the final user input. Older turns are lossy.
+public enum ContextOverflow: String, Sendable { case reject, compact }
+
 public struct ChatOptions: Sendable {
     public var model: String
     public var precision: Precision
@@ -40,9 +45,15 @@ public struct ChatOptions: Sendable {
     /// From submission to first nonempty visible text, including queue and load.
     public var firstTextTimeout: TimeInterval?
     public var cache: PrefixCache
+    public var kvBits: KVPrecision
+    /// Zero lets the scheduler choose a safe window. Otherwise request 256...32768 tokens.
+    public var contextWindow: Int
+    public var overflow: ContextOverflow
+    var needsWindow: Bool { kvBits != .auto || contextWindow != 0 || overflow != .reject }
     public init(model: String = "auto", precision: Precision = .auto, maxTokens: Int = 256,
                 temperature: Double = 0.4, background: Bool = false, firstTextTimeout: TimeInterval? = nil,
-                cache: PrefixCache = .memory) {
+                cache: PrefixCache = .memory, kvBits: KVPrecision = .auto, contextWindow: Int = 0,
+                overflow: ContextOverflow = .reject) {
         self.model = model
         self.precision = precision
         self.maxTokens = maxTokens
@@ -50,11 +61,18 @@ public struct ChatOptions: Sendable {
         self.background = background
         self.firstTextTimeout = firstTextTimeout
         self.cache = cache
+        self.kvBits = kvBits
+        self.contextWindow = contextWindow
+        self.overflow = overflow
     }
 
     func arguments(_ messages: [ChatMessage]) -> [String: Any] {
-        ["model": model, "precision": precision.json, "maxTokens": maxTokens,
+        var result: [String:Any] = ["model": model, "precision": precision.json, "maxTokens": maxTokens,
          "temperature": temperature, "messages": messages.map(\.json), "cache": cache.rawValue]
+        if kvBits != .auto { result["kvBits"] = kvBits.rawValue }
+        if contextWindow != 0 { result["contextWindow"] = contextWindow }
+        if overflow != .reject { result["overflow"] = overflow.rawValue }
+        return result
     }
 }
 
@@ -98,6 +116,9 @@ public struct LocalModel: Decodable, Sendable, Identifiable {
     public let context: Int
     public let bundled: Bool
     public let estimatedBytes: Int
+    public let engine, quantization: String?
+    public let trainedContext: Int?
+    public let kv8: Bool?
 }
 
 public struct ClientUsage: Decodable, Sendable {
@@ -110,6 +131,8 @@ public struct RuntimeState: Decodable, Sendable {
     public let warm, pressure: String
     /// Optional status for the observed resident chat model. No prompts or layer data.
     public let calibration: String?
+    public let foundationStatus: String?
+    public let lastReleaseMs: Int?
     public let footprint, available, active: Int?
     public let clients: [ClientUsage]?
 }
@@ -142,6 +165,11 @@ public struct Estimate: Codable, Sendable {
     public let bytes, bits, level: Int
     public let contextChecked: Bool?
     public let context, promptTokens, maxOutputTokens, kvBytes: Int?
+    public let engine, fit, windowError: String?
+    public let trainedContext, maxContext, kvBits, roomBytes, downloadBytes: Int?
+    public let kv8: Bool?
+    public let compacted: Bool?
+    public let compactedTurns, originalPromptTokens: Int?
     public let kind, code, resumeUnit: String?
     public let supported, modelReady, persistent: Bool?
     public let diskRequiredBytes, peakStageBytes, inputLimitBytes: Int?
@@ -175,6 +203,11 @@ public struct RuntimeDiagnostics: Codable, Sendable {
     public let beforeGenerateMs, retryAfterMs: Double?
     public let resumes, retries: Int?
     public let retryReason: String?
+    public let engine, rateScope, longestStage: String?
+    public let kvBits, context, kvBytes, reservedBytes: Int?
+    /// Sampled worker footprint excludes out-of-process Apple system services.
+    public let sampledPeakBytes, allocatorPeakBytes: Int?
+    public let tokensPerSecond: Double?
 }
 
 public struct BatchReply: Codable, Sendable {
@@ -191,6 +224,9 @@ public struct Packet: Decodable, Sendable {
     public let id, kind, model, label, text, voice, message, finish, choice: String?
     public let waitMs, visibleMs, elapsedMs, tokens, promptTokens, bits, precisionLevel: Int?
     public let context, maxOutputTokens: Int?
+    public let engine, rateScope: String?
+    public let kvBits, compactedTurns, originalPromptTokens: Int?
+    public let compacted, estimatedTokens: Bool?
     public let activeBytes, peakBytes, cachedTokens, reusedTokens, resumed, cursor: Int?
     public let cacheSource: String?
     public let prefixTokens, savedPrefixTokens, prefixBytes: Int?

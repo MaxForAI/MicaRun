@@ -13,7 +13,7 @@ from .routing import SYSTEM, WHISPER
 from .selection import LANGUAGES, measured, member, strength
 from .store import Store
 
-OPERATIONS = frozenset(("catalog", "recommend", "benchmark", "evaluate", "install", "remove", "discard"))
+OPERATIONS = frozenset(("catalog", "recommend", "benchmark", "evaluate", "importLocal", "install", "remove", "discard"))
 PURPOSES = ("all", "general", "writing", "code", "follow", "instruction")
 
 
@@ -44,15 +44,17 @@ class ModelLibrary:
         state = self.c.snapshot()
         space = shutil.disk_usage(self.data).free
         store = self.store.describe()
+        from .memory_plan import snapshot
         rows = []
         for name, model in self.c.engines.models.items():
-            if not self.supported(model) or model.get("localOnly") or model.get("imported"):
+            if not self.supported(model) or model.get("localOnly") or model.get("imported") or model.get("system"):
                 continue
             installed = name in self.c.installed
             partial = store["partial"].get(name, 0)
             # The read-only scan is only a hint. Verify every digest on import.
             reusable = bool(source and not installed and valid(model, source/name, full=False))
-            estimate = model["estimateMiB"] * MIB
+            memory=snapshot(model,state) or None
+            estimate = memory["bytes"] if memory else model["estimateMiB"] * MIB
             rows.append(dict(id=name, title=model["title"], kind=model["kind"],
                              revision=model["revision"], repository=model["repository"],
                              license=model.get("license"), publisher=model.get("publisher"),
@@ -63,7 +65,8 @@ class ModelLibrary:
                              bits=model.get("bits") or 0, bytes=model["bytes"], estimatedBytes=estimate,
                              installed=installed, bundled=bool(model["bundled"]), reusable=reusable,
                              managed=store["items"].get(name) == "managed", partialBytes=partial,
-                             fitsBudget=estimate <= state["cap"],
+                             memoryPlan=memory,
+                             fitsBudget=estimate <= state["cap"]-(state.get("asrReserve",0) if memory else 0),
                              fitsDisk=installed or model["bytes"] - partial + 512*MIB <= space))
         return rows
 
@@ -144,9 +147,26 @@ class ModelLibrary:
                 self.probe = None
                 raise
             return
+        if op=="importLocal":
+            path=msg.get("directory")
+            if msg.get("approved") is not True or not isinstance(path,str) or not Path(path).is_absolute():
+                raise RequestError("forbidden","导入需要本机文件或文件夹及明确授权。")
+            if self.transfer:
+                raise RequestError("busy","已有模型传输任务。")
+            self.transfer=key
+            self.last_progress=0
+            try:
+                self.store.import_mlx(path)
+            except Exception:
+                self.transfer=None
+                raise
+            owner.send(dict(id=key,event="queued",model="local"))
+            return
         name = msg.get("model")
         model = self.c.engines.models.get(name)
-        if not model or not self.supported(model) or model.get("localOnly") or model.get("imported"):
+        if (not model or not self.supported(model) or model.get("localOnly")
+                or model.get("imported") and op not in ("evaluate","remove")
+                or model.get("system") and op!="evaluate"):
             raise RequestError("unsupported", "请选择当前组件支持的目录模型。")
         if op == "install" and name in self.c.installed:
             done(model=name, result="available", models=owner.inventory())

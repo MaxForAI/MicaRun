@@ -7,10 +7,12 @@ from .api_jobs import CURSOR_UNITS
 from .kit_audio import MAX_PCM, speech_params
 from .kit_config import RequestError
 from .machine import MIB
+from .memory_plan import snapshot, window_fields
 from .motion_spec import PROFILES, charges
 from .routing import DEFAULTS, SYSTEM, WHISPER, available_models
 
-FIELDS = {"kind", "model", "precision", "profile", "audio", "audioModel", "persistent", "inputBytes", "voice"}
+FIELDS = {"kind", "model", "precision", "profile", "audio", "audioModel", "persistent", "inputBytes", "voice",
+          "contextWindow", "kvBits"}
 
 
 def task_plan(control, options, components, *, defaults=None, storage=None, http=False,
@@ -30,6 +32,7 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
     precision=options.get("precision")
     if (not isinstance(model,str) or type(persistent) is not bool or type(audio) is not bool
             or type(size) is not int or not 0<=size<=4*1024**3
+            or ({"contextWindow","kvBits"} & options.keys() and kind!="chat")
             or ({"audio","audioModel"} & options.keys() and kind!="video")
             or ("profile" in options and (kind!="generate" or not isinstance(options["profile"],str)
                                          or options["profile"] not in PROFILES))
@@ -45,7 +48,8 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
               diskRequiredBytes=size+256*MIB if persistent else 0)
     args={"model":model}
     if kind=="chat":
-        args.update(messages=[dict(role="user",content="…")])
+        args.update(messages=[dict(role="user",content="…")],
+                    **window_fields(options,lambda msg:RequestError("invalidRequest",msg)))
     elif kind=="asr":
         args.update(path="/estimate.wav")
     elif kind=="tts":
@@ -92,6 +96,16 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
     with control.condition:
         installed=available_models(control.engines.models,control.installed)
         ready=model in installed[kind] and (not audio or args["audioModel"] in installed["asr"])
+        row=control.engines.models.get(model,{})
+        if kind=="chat" and row.get("kind")=="chat":
+            # Guests may inspect selected, installed models only. The public
+            # download catalog is available to the owner and local API.
+            if not ready and not row.get("imported") and (http or "manage" in components):
+                guidance=snapshot(row,control.snapshot(),args)
+                info.update({k:v for k,v in guidance.items() if v is not None})
+                info["bits"]=row.get("bits") or 0
+            if persistent and row.get("system"):
+                return dict(info,code="unsupported",reason="系统模型不支持持久作业。")
         if not ready:
             return dict(info,code="missingModel",reason="模型或字幕所需的转写模型尚未就绪。")
         info["modelReady"]=True
@@ -127,7 +141,7 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
         # The same model may still accept a short live request at warning level.
         pressure=control._read()[3]
         policy = "auto" if not http and precision is None else precision
-        d=control.forecast(kind,args,precision=policy,http=http)
+        d=control.forecast(kind,args,precision=policy,http=http,persistent=persistent)
         code={"run":"ready","evict":"releaseIdle","wait":"capacity","reject":"budget"}.get(d.action,"unknown")
         if d.action=="wait" and kind in control.busy:
             code="busy"
@@ -135,6 +149,8 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
             code="memoryPressure"
         info.update(model=d.model or model,bytes=d.amount,bits=d.bits,level=d.level,
                     action=d.action,code=code,reason=d.reason)
+        if kind=="chat":
+            info.update({k:v for k,v in getattr(d,"window",{}).items() if v is not None})
         if kind=="generate":
             info["peakStageBytes"]=max(charges(args["profile"],model))
         if d.action=="reject":
@@ -159,7 +175,9 @@ def describe(kinds):
         "persistent":flag, "jobLimitChecked":flag, "keyJobLimitChecked":flag, "diskRequiredBytes":count,
     }
     result = {"type":"object","required":list(fields),
-              "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count)}
+              "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count,context=count,
+                  maxContext=count,trainedContext=count,engine={"type":"string"},kvBits=count,kvBytes=count,
+                  kv8=flag,roomBytes=count,downloadBytes=count,fit={"type":"string"})}
     return {"post":{"operationId":"estimateTask",
         "parameters":[{"name":"X-MicaRun-Job-Key","in":"header","required":False,
                        "description":"提供本应用的作业密钥，可同时检查该密钥的保存名额。",
@@ -169,6 +187,8 @@ def describe(kinds):
             "type":"object","additionalProperties":False,"required":["kind"],"properties":{
                 "kind":fields["kind"],"model":{"type":"string"},
                 "precision":{"enum":["desktop","source"]},"persistent":{"type":"boolean"},
+                "kvBits":{"enum":[0,8,16]},"contextWindow":{"anyOf":[{"const":0},
+                    {"type":"integer","minimum":256,"maximum":32768}]},
                 "inputBytes":{"type":"integer","minimum":0,"maximum":4*1024**3},
                 "voice":{"type":"string","description":"语音合成可选的音色或已授权预设 ID。"},
                 "audio":{"type":"boolean","default":True},

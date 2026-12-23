@@ -50,6 +50,53 @@ class Meter:
                 self.proc.terminate()
 
     def measure(self, model, folder, args):
+        original=self._measure_once(model,folder,args)
+        if (original.get("action")!="reject" or args.get("overflow")!="compact"
+                or args.get("contract") or args.get("embedding")):
+            return original
+        from .history_compact import candidates
+        for messages,turns in candidates(args["messages"],original["context"],args.get("maxTokens",512)):
+            fit=self._measure_once(model,folder,dict(args,messages=messages))
+            if fit.get("action")!="reject":
+                return dict(fit,compacted=True,compactedTurns=turns,
+                            originalPromptTokens=original["promptTokens"])
+        return original
+
+    def _measure_once(self, model, folder, args):
+        cap=args.get("contextWindow") or model["context"]
+        maximum=args.get("maxTokens",512)
+        if model.get("engine","mlx")!="mlx":
+            from .native_chat import native_command
+            command=native_command(self.script.parent,model,folder,"--count")
+            payload=args if model["engine"]=="foundation" else args["messages"]
+            if model["engine"]!="foundation" and not expected_files(model,folder):
+                raise ValueError("Unexpected model files")
+            with self.lock:
+                with self.process_lock:
+                    if self.closed:
+                        raise ValueError("Meter closed")
+                    self.proc=child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                                      stderr=subprocess.DEVNULL)
+                try:
+                    try:
+                        raw,_=child.communicate(json.dumps(payload).encode()+b"\n",timeout=25)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.communicate()
+                        raise
+                finally:
+                    with self.process_lock:
+                        self.proc=None
+            result=json.loads(raw)
+            count=result["tokens"]
+            if type(count) is not int or count<0:
+                raise ValueError("Tokenizer failed")
+            fields=limits(count,cap,maximum,{})
+            fields["contextChecked"]=not result.get("estimated",False)
+            if model.get("kvBytesPerToken"):
+                from .memory_plan import kv_unit
+                fields["kvBytes"]=kv_unit(model,args.get("kvBits"))*min(cap,count+maximum)
+            return fields
         # Verify the exact files used by the local tokenizer, including its template.
         # There is no reason to touch multi-gigabyte tensors to count input tokens.
         payload = json.dumps(args["messages"], ensure_ascii=False, sort_keys=True).encode()
@@ -85,4 +132,7 @@ class Meter:
                 if len(self.recent) > 32:
                     self.recent.popitem(last=False)
         config = json.loads((folder/"config.json").read_bytes())
-        return limits(count, model["context"], args.get("maxTokens",512), config)
+        fields=limits(count,cap,maximum,config)
+        if args.get("kvBits")==8 and fields.get("kvBytes"):
+            fields["kvBytes"]=(fields["kvBytes"]*17+31)//32
+        return fields

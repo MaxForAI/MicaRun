@@ -7,6 +7,7 @@ import threading
 import time
 
 from .machine import MIB, GIB
+from .memory_plan import choose_window, window_fields, input_bound
 from .selection import eligible, member, profile, select
 from .engines import RunError
 from .capabilities import speech_file
@@ -83,8 +84,10 @@ def validate(kind, args):
         raise RunError("任务参数错误。")
     if kind == "chat":
         messages = args.get("messages")
-        if not isinstance(messages, list) or not 1 <= len(messages) <= 80:
-            raise RunError("请保留 1 至 80 条对话消息。")
+        compact=args.get("overflow")=="compact"
+        limit=256 if compact else 80
+        if not isinstance(messages, list) or not 1 <= len(messages) <= limit:
+            raise RunError("请保留 1 至 256 条对话消息。" if compact else "请保留 1 至 80 条对话消息。")
         chars = 0
         clean = []
         for message in messages:
@@ -95,7 +98,7 @@ def validate(kind, args):
                 raise RunError("对话内容或角色无效。")
             chars += len(message["content"])
             clean.append({"role": message["role"], "content": message["content"]})
-        if chars > 48000:
+        if chars > (96000 if compact else 48000):
             raise RunError("内容过长，请新建对话或缩短输入。")
         tokens = args.get("maxTokens", 512)
         temp = args.get("temperature", .4)
@@ -106,7 +109,7 @@ def validate(kind, args):
         model = args.get("model", "auto")
         if not isinstance(model, str) or not ID_PATTERN.fullmatch(model):
             raise RunError("模型名称错误。")
-        return dict(messages=clean, maxTokens=tokens, temperature=temp, model=model)
+        return dict(messages=clean, maxTokens=tokens, temperature=temp, model=model, **window_fields(args,RunError))
     if kind == "tts":
         text = args.get("text")
         voice, rate = args.get("voice", "auto"), args.get("rate", 190)
@@ -199,6 +202,9 @@ class Task:
     pressure_yields: int = 0
     stable_since: float = 0
     charge: int = 0
+    window: dict = field(default_factory=dict)
+    # Only a fresh, foreground desktop turn may drop its provisional autosave.
+    provisional_autosave: bool = False
     started: float = 0
     choice: str = ""
     adaptive: bool = False
@@ -283,7 +289,8 @@ class Task:
                 "cursor": self.cursor, "resumed": self.resumed, "target": self.target,
                 "adaptive": self.adaptive, "finalBits": self.final_bits,
                 "model": self.args.get("model",""), "bits": self.bits, "percent":self.percent,
-                "canBackground": self.sink is None and not self.interactive and not self.background,
+                "canBackground": self.sink is None and not self.interactive and not self.background
+                                 and self.window.get("engine")!="foundation" and self.args.get("model")!="apple-foundation",
                 "nextBits": self.next_bits,"recoverable":bool(self.record and not self.record.warned)}
         if self.client:
             info.update(client=self.client, preparing=self.preparing)
@@ -301,6 +308,7 @@ class Decision:
     model: str = ""
     level: int = 0
     bits: int = 0
+    window: dict = field(default_factory=dict, hash=False)
 
 
 def budget(total):
@@ -496,6 +504,33 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     after_idle = headroom + resident.get("chat", 0)
     occupied = footprints.get("chat", 0) if warm else 0
     physical = None if available is None else available - pending - 384*MIB - reserve
+    # Plain-text dispatch may use any enabled backend. Explicit model choices
+    # must never fall through to a different engine or a different precision.
+    def incompatible(row):
+        native=row.get("engine","mlx")!="mlx"
+        if native and (job.batch or job.args.get("embedding") or job.args.get("contract")):
+            return "此任务需要支持向量、批处理或结构化输出的 MLX 模型。"
+        if row.get("system") and ((job.record and not job.provisional_autosave) or job.resumed or
+                                  (job.background and not job.probing)):
+            return "系统模型不提供可重放的生成记录，请选择 MLX 或 GGUF。"
+        if not row.get("kv8") and job.args.get("kvBits")==8:
+            return "此模型未验证 8 位 KV 缓存，请使用自动或 16 位。"
+        if row.get("system") and job.args.get("kvBits"):
+            return "系统模型由 macOS 管理缓存精度。"
+        length=job.args.get("contextWindow",0)
+        ceiling=row.get("trainedContext") if row.get("kvBytesPerToken") else row.get("context")
+        if length and ceiling and length>ceiling:
+            return "所选窗口超过模型或后端支持的上下文长度。"
+        return None
+    violations={k:incompatible(models[k]) for k in choices}
+    choices=[k for k in choices if not violations[k]]
+    if not choices:
+        return Decision("reject",next(iter(violations.values()),"没有匹配的推理后端。"))
+    requested=input_bound(job.args)
+    room_for_chat=after_idle-reserve
+    if physical is not None:
+        room_for_chat=min(room_for_chat,physical+occupied)
+    windows={}
     def configurations(key):
         row=models[key]
         for bits in profiles(job,row,pressure):
@@ -512,12 +547,21 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             if row.get("planes") and not auto:
                 level={"light":1,"compact":2}.get(mode,0)
             last = 2 if row.get("planes") and auto else level
+            tiers=list(range(level,last+1))
             if level and auto and reuse and pressure=="normal" and restore_warm:
-                # Test the original charge independently. If the app budget
-                # cannot fit it, the resident level is still admissible.
-                yield bits,0,chat_charge(models,key,0),reuse
-            for tier in range(level,last+1):
+                # The full tier also pays for its requested context.
+                tiers.insert(0,0)
+            for tier in tiers:
                 cost=chat_charge(models,key,tier) if native else variant_cost(job,row,bits)
+                if not job.batch and not job.args.get("embedding") and (row.get("context") or row.get("engine")):
+                    args=job.args
+                    if job.prefix and job.window:
+                        args=dict(args,contextWindow=job.window["context"],kvBits=job.window["kvBits"])
+                    window=choose_window(row,args,cost,room_for_chat,pressure,bound=requested)
+                    if window.get("windowError"):
+                        continue
+                    windows[key,bits,tier]=window
+                    cost=window["bytes"]
                 cost += job.batch_reserve
                 if job.batch and reuse and warm_level:
                     reuse = False
@@ -533,14 +577,21 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             options.append((model,bits,tier,cost,reuse))
             break  # respect the model's precision policy before ranking models
     if options:
+        if selected=="auto" and len(options)>1:
+            # Prefer enough headroom for the conservative input bound. Never
+            # reject based only on that bound; the real tokenizer decides.
+            covers=[o for o in options if windows.get(o[:3],{}).get("context",0)>=requested]
+            if covers:
+                options=covers
         # The welcome model is a fallback. A warm first-run probe must never
         # keep Auto on a 270M model once a regular chat model fits.
         if selected == "auto" and len(options) > 1 and preference != "compact":
             options = [o for o in options if o[0] != DEFAULT_MODEL]
         chosen,reason=select(options,job.args,preference,models,timings,intent=job.intent)
         model,bits,tier,cost,reuse=chosen
+        window=windows.get((model,bits,tier),{})
         if warm and not reuse:
-            return Decision("evict", "切换模型或推理精度", cost, model, tier, bits)
+            return Decision("evict", "切换模型或推理精度", cost, model, tier, bits, window)
         if selected!="auto":
             reason="继续原模型" if job.resumed else "手动指定"
         elif pressure=="warning":
@@ -549,9 +600,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             reason+=" · 本地量化副本"
         elif tier:
             reason+=" · 沿用已降档权重" if reuse and tier==warm_level else " · 按预算加载部分专家补偿位"
-        return Decision("run",reason,cost,model,tier,bits)
+        return Decision("run",reason,cost,model,tier,bits,window)
     def minimum(key):
-        return min(cost for _,_,cost,_ in configurations(key))
+        return min((cost for _,_,cost,_ in configurations(key)),default=cap+1)
     if all(minimum(i) + reserve > cap for i in choices):
         return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
     return Decision("wait", "等待可用内存")

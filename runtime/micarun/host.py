@@ -72,11 +72,19 @@ def create(root, data, temp, emit, *, settings=None):
     registry = read_catalog(root / "catalog.json")
     row = descriptor()
     registry[row["id"]] = row
+    from . import native_chat, memory_plan
+    memory_plan.catalog_facts(registry.values())
     local_models(data, registry)
+    if (root/"bin/gguf-worker").is_file():
+        native_chat.discover(data, registry)
+    foundation_status=native_chat.foundation(root,registry)
     paths = {key: (root if m["bundled"] else data) / "models" / key
              for key, m in registry.items()}
+    if native_chat.APPLE in registry:
+        paths[native_chat.APPLE]=root/"bin"
     inspect_installed(registry, paths)
     engines = Engines(root, temp, registry, paths)
+    engines.foundation_status=foundation_status
     engines.bank = PrecisionBank(data, registry)
     machine = Mac()
     timings = Timings(data, machine, registry)
