@@ -90,6 +90,15 @@ extension UICheck {
     func captureApp(_ name:String) async throws {
         guard let frame=view.window?.contentView?.superview,
               let bitmap=frame.bitmapImageRepForCachingDisplay(in:frame.bounds) else {return}
+        // Offscreen Core Animation cannot composite the source-list material.
+        // Use AppKit's regular selection for the snapshot so the selected
+        // label stays visible. Keep the live selection and restore its style.
+        let sidebar=chrome.split.splitViewItems[0].viewController.view
+        let table=sidebarList(in:sidebar)
+        let style=table?.selectionHighlightStyle
+        table?.selectionHighlightStyle = .regular
+        defer { if let style { table?.selectionHighlightStyle=style } }
+        try await sleep(100)
         let webContent=try await view.takeSnapshot(configuration:nil)
         let viewport=view.convert(view.bounds, to:frame)
         frame.cacheDisplay(in:frame.bounds, to:bitmap)
@@ -100,8 +109,7 @@ extension UICheck {
                             width:viewport.width,height:viewport.height)
             // Vibrant material leaves the scroll view transparent when
             // captured offscreen. Render the live list's own backing layer.
-            let sidebar=chrome.split.splitViewItems[0].viewController.view
-            if let table=sidebarList(in:sidebar), let scroll=table.enclosingScrollView?.contentView,
+            if let scroll=table?.enclosingScrollView?.contentView,
                let layer=scroll.layer {
                 let bounds=scroll.convert(scroll.bounds,to:frame)
                 let y=frame.isFlipped ? frame.bounds.height-bounds.maxY : bounds.minY
@@ -185,27 +193,29 @@ extension UICheck {
 
     func checkCatalog() async throws {
         try await expect("!profile.current && profile.sample?.tps>0 && state.installed.filter(id=>!modelBy(id)?.system).join()===starter",tries:180)
-        guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
-        for lang in ["zh-Hans","en","ja","ko"] {
-            let compact=lang=="en" || lang=="ko"
-            window.setContentSize(compact ? NSSize(width:900,height:600) : NSSize(width:1160,height:770))
-            window.appearance=NSAppearance(named:compact ? .darkAqua : .aqua)
-            window.contentView?.layoutSubtreeIfNeeded()
-            chrome.split.splitView.setPosition(compact ? 266 : 220,ofDividerAt:0)
+        for layout in LocaleViewport.allCases {
+            try await setViewport(layout)
+            try await checkCatalog(prefix:layout == .regular ? "" : "compact-")
+        }
+        print("PASS model size, budget, source, download confirmation, desktop and API isolation in four languages")
+    }
+
+    private func checkCatalog(prefix:String) async throws {
+        for lang in AppLanguage.supported {
             try await pickLanguage(lang)
             try await visit("models")
             try await perform("actions.resetFilters()")
             try await expect("models.filter(m=>m.publisher).length>=65 && document.querySelectorAll('[data-scale]').length===7")
-            try await checkSurface("catalog-\(lang)")
+            try await checkSurface("\(prefix)catalog-\(lang)")
             try await choose("kind","chat")
             try await perform("document.querySelector('[data-scale=\"0\"]').click()")
             try await expect("!!$('plan-qwen25-0-5b-4bit') && !!$('plan-llama-3-2-1b-4bit') && !$('plan-qwen25-72b-4bit')")
-            try await checkSurface("small-\(lang)")
-            if !compact { try await captureApp("small-\(lang)") }
+            try await checkSurface("\(prefix)small-\(lang)")
+            try await captureApp("\(prefix)small-\(lang)")
             try await perform("document.querySelector('[data-scale=\"5\"]').click()")
             try await expect("document.querySelectorAll('.providerName').length===models.filter(m=>m.sizeB>40).length && !!$('plan-qwen25-72b-4bit')")
-            try await checkSurface("large-\(lang)")
-            try await captureApp("large-\(lang)")
+            try await checkSurface("\(prefix)large-\(lang)")
+            try await captureApp("\(prefix)large-\(lang)")
             try await perform("const q=$('modelQuery'); q.focus(); q.value='72B'; q.dispatchEvent(new Event('input'))")
             try await expect("document.activeElement===$('modelQuery') && document.querySelectorAll('.providerName').length===3 && !$('plan-qwen25-72b-3bit')")
             try await expect("[...document.querySelectorAll('[data-memory]')].every(e=>e.classList.contains('overBudget')===overBudget(modelBy(e.dataset.memory)))")
@@ -213,11 +223,11 @@ extension UICheck {
             try await expect("!document.querySelector('#libraryResults .overBudget') && [...document.querySelectorAll('#libraryResults .providerName')].length===models.filter(m=>m.sizeB===72&&!overBudget(m)).length")
             try await perform("$('fits').click();document.querySelector('.providerName[data-id=qwen25-72b-4bit]').click()")
             try await expect("$('dialog').open && $('dialog').innerText.includes('qwen25-72b-4bit') && document.querySelectorAll('#dialog .repoLinks [data-ref]').length===2 && document.querySelectorAll('#dialog .assetList [data-ref]').length>=8")
-            try await checkSurface("source-\(lang)")
-            if lang=="zh-Hans" { try await captureApp("source-zh") }
+            try await checkSurface("\(prefix)source-\(lang)")
+            try await captureApp("\(prefix)source-\(lang)")
             try await perform("$('dialog').close();document.querySelector('[data-action=download][data-id=qwen25-72b-3bit]').click()")
             try await expect("$('dialog').open && $('beginInstall').dataset.id==='qwen25-72b-3bit' && $('installSizes').innerText.includes('31.83') && $('installSizes').innerText.includes(memorySize(estimateFor('qwen25-72b-3bit'))) && !storeState.transfer")
-            try await checkSurface("install-\(lang)")
+            try await checkSurface("\(prefix)install-\(lang)")
             try await expect("$('installDetails').innerText.includes(riskMessage(modelBy('qwen25-72b-3bit'),3))")
             try await perform("$('dialog').close()")
             try await choose("plan-qwen25-72b-8bit","4")
@@ -237,7 +247,101 @@ extension UICheck {
             try await perform("$('dialog').close()")
             try await expect("state.installed.filter(id=>!modelBy(id)?.system).join()===starter && state.installed.every(id=>id===starter||id==='apple-foundation'&&state.foundationStatus==='ready') && !storeState.transfer && !apiState.enabled")
         }
-        print("PASS model size, budget, source, download confirmation, desktop and API isolation in four languages")
+    }
+
+    // Every language gets the same window, sidebar and appearance. Never
+    // use the locale to select a compact or dark screenshot.
+    private enum LocaleViewport: String, CaseIterable { case regular, compact }
+
+    private func setViewport(_ layout:LocaleViewport) async throws {
+        guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
+        let compact=layout == .compact
+        window.setContentSize(compact ? NSSize(width:900,height:600) : NSSize(width:1160,height:770))
+        window.appearance=NSAppearance(named:compact ? .darkAqua : .aqua)
+        window.contentView?.layoutSubtreeIfNeeded()
+        chrome.split.splitView.setPosition(compact ? 266 : 220,ofDividerAt:0)
+        try await sleep(420)
+    }
+
+    // Compare fixed controls at the same viewport. Help text is free to wrap,
+    // so compare columns and grouping rather than absolute page heights.
+    private func localeLayout() async throws -> String {
+        try await js("""
+            const root=$('page'), layout={}, rect=e=>e.getBoundingClientRect();
+            const title=root.querySelector('h2');
+            if(title){
+              const style=getComputedStyle(title);
+              layout.title=[style.fontSize,style.fontWeight,style.letterSpacing,style.lineHeight];
+            }
+            for(const key of ['#input','#model','#preference','#modelQuery','#vendor','#kind','#support',
+                              '.installedRow .precisionPicker','#interfaceLanguage','#idle','#adaptive',
+                              '#presetChoice','#voiceLanguage','#voice','#motionFormat']){
+              const e=root.querySelector(key);
+              if(e)layout[key]=[rect(e).x,rect(e).width].map(Math.round);
+            }
+            for(const key of ['.welcome h2','.composer','#chatModelInfo','#send']){
+              const e=root.querySelector(key);
+              if(e)layout[key]=[rect(e).x,rect(e).y,rect(e).height].map(Math.round);
+            }
+            // A clean profile has no ASR weights. Lay out the real hold button
+            // synchronously for this measurement only, without starting a mic.
+            const talk=root.querySelector('#pushTalk');
+            if(talk?.hidden){
+              talk.hidden=false;
+              try { layout.voice=[rect(talk).width,rect($('chatInference')).x].map(Math.round); }
+              finally { talk.hidden=true; }
+            }
+            return JSON.stringify(layout);
+            """)
+    }
+
+    private func localeFit() async throws -> String {
+        try await js("""
+            const root=$('page'), issues=[];
+            for(const row of ['.audioform','.motionOptions','.voicePick','.presetBar','.prompts','.importTools']){
+              const controls=[...root.querySelectorAll(row+' :is(button,select,input,#motionCount)')].filter(e=>e.clientWidth);
+              const centers=controls.map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2;});
+              if(Math.max(...centers)-Math.min(...centers)>3)issues.push('wrapped controls '+row);
+            }
+            const sample=document.createElement('span');
+            sample.style.cssText='position:fixed;visibility:hidden;white-space:pre';
+            document.body.appendChild(sample);
+            for(const el of root.querySelectorAll('select')){
+              if(!el.clientWidth||!el.selectedOptions.length)continue;
+              const style=getComputedStyle(el);
+              sample.style.font=style.font;
+              sample.textContent=el.selectedOptions[0].text;
+              const space=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+              const need=sample.getBoundingClientRect().width;
+              if(need>space+1)issues.push('clipped '+(el.id||el.dataset.slot||el.className)+' '+Math.ceil(need)+'/'+space);
+            }
+            sample.remove();
+            return issues.join(', ');
+            """)
+    }
+
+    // A row can keep the same height while SwiftUI truncates the label.
+    // Compare the actual, left-aligned cells at two widths within this run.
+    // Exclude group headers, row backgrounds and the selection material.
+    private func sidebarLabels(_ table:NSTableView) throws -> [Int:Data] {
+        guard let screen=table.window else { throw CocoaError(.coderInvalidValue) }
+        let scale=screen.backingScaleFactor
+        let width=Int(ceil(chrome.split.splitViewItems[0].maximumThickness*scale))
+        var labels:[Int:Data]=[:]
+        for row in 0..<table.numberOfRows {
+            guard let view=table.rowView(atRow:row,makeIfNecessary:false) else { throw CocoaError(.coderInvalidValue) }
+            if view.isGroupRowStyle { continue }
+            guard let cell=table.view(atColumn:0,row:row,makeIfNecessary:false), let layer=cell.layer,
+                  let canvas=CGContext(data:nil,width:width,height:Int(ceil(cell.bounds.height*scale)),
+                                      bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let bytes=canvas.data else { throw CocoaError(.coderInvalidValue) }
+            canvas.scaleBy(x:scale,y:scale)
+            layer.render(in:canvas)
+            labels[row]=Data(bytes:bytes,count:canvas.bytesPerRow*canvas.height)
+        }
+        guard labels.count==SidebarState.pages.count else { throw CocoaError(.coderInvalidValue) }
+        return labels
     }
 
     func checkLanguages() async throws {
@@ -249,18 +353,14 @@ extension UICheck {
         try await expect("!profile.current && voiceLoaded && !!windowInfo && profile.sample?.tps>0",tries:180)
         try await expect("!apiState.enabled && state.installed.filter(id=>!modelBy(id)?.system).join()===starter && state.installed.every(id=>id===starter||id==='apple-foundation'&&state.foundationStatus==='ready') && state.asrReserve===0")
         guard let window=view.window else { throw CocoaError(.coderInvalidValue) }
-        let locales = ["zh-Hans","en","ja","ko"]
         var failures:[String]=[]
-        let only = ProcessInfo.processInfo.environment["MICARUN_LOCALE_CASE"]
-        for (size,scheme,dark,width) in [(NSSize(width:1160,height:770),"regular",false,220.0),
-                                         (NSSize(width:900,height:600),"compact",true,266.0)] {
-            if let only,only != scheme { continue }
-            window.setContentSize(size)
-            window.appearance=NSAppearance(named:dark ? .darkAqua : .aqua)
-            window.contentView?.layoutSubtreeIfNeeded()
-            chrome.split.splitView.setPosition(width,ofDividerAt:0)
-            try await sleep(420)
-            for lang in locales {
+        for layout in LocaleViewport.allCases {
+            let scheme=layout.rawValue
+            try await setViewport(layout)
+            let sidebar=chrome.split.splitViewItems[0].viewController.view
+            let frame=window.frame, divider=sidebar.frame.width, editor=view.bounds.size
+            var reference:[String:String]=[:], rowHeights:[CGFloat]=[]
+            for lang in AppLanguage.supported {
                 try await pickLanguage(lang)
                 try await checkRuntimeText(lang)
                 for page in SidebarState.pages.map(\.id)+["settings"] {
@@ -317,7 +417,36 @@ extension UICheck {
                     try copy.write(to:output.appendingPathComponent(name+".txt"),atomically:true,encoding:.utf8)
                     do { try await checkSurface(name) }
                     catch { failures.append(error.localizedDescription) }
-                    if scheme=="regular" && page=="settings" { try await captureApp(name) }
+                    let geometry=try await localeLayout(), fit=try await localeFit()
+                    print("Locale",name,geometry,fit)
+                    if !fit.isEmpty { failures.append("\(name): \(fit)") }
+                    if let first=reference[page],first != geometry {
+                        failures.append("\(name) changed column or title style: \(geometry) vs \(first)")
+                    } else { reference[page]=geometry }
+                    if window.frame != frame || sidebar.frame.width != divider || view.bounds.size != editor {
+                        failures.append("\(name) resized window/sidebar/editor: \(window.frame) \(sidebar.frame.width) \(view.bounds.size)")
+                    }
+                    if page=="chat" {
+                        guard let table=sidebarList(in:sidebar) else { throw CocoaError(.coderInvalidValue) }
+                        let heights=(0..<table.numberOfRows).map { table.rect(ofRow:$0).height }
+                        if !rowHeights.isEmpty && rowHeights != heights { failures.append("\(name) sidebar rows changed") }
+                        else { rowHeights=heights }
+                        if layout == .compact {
+                            let labels=try sidebarLabels(table)
+                            let minimum=chrome.split.splitViewItems[0].minimumThickness
+                            chrome.split.splitView.setPosition(minimum,ofDividerAt:0)
+                            try await sleep(300)
+                            let narrow=try sidebarLabels(table)
+                            let changed=labels.keys.filter { labels[$0] != narrow[$0] }.sorted()
+                            if sidebar.frame.width != minimum || !changed.isEmpty {
+                                failures.append("\(name) sidebar at \(sidebar.frame.width) pt, changed labels: \(changed)")
+                            }
+                            try await captureApp("sidebar-\(lang)")
+                            chrome.split.splitView.setPosition(divider,ofDividerAt:0)
+                            try await sleep(300)
+                        }
+                    }
+                    if page=="chat" || page=="settings" { try await captureApp(name) }
                 }
                 try await visit("chat")
                 try await expect("$('pushTalk').hidden && $('mic').title===L('设置语音输入…') && !film.audio")
@@ -357,6 +486,6 @@ extension UICheck {
         guard failures.isEmpty else {
             throw NSError(domain:"Layout",code:1,userInfo:[NSLocalizedDescriptionKey:failures.joined(separator:"\n")])
         }
-        print("PASS single model, 4 languages, live menus and titles, drafts, no automatic download")
+        print("PASS 4 locales: stable window, sidebar, controls and menus, preserved drafts, no automatic download")
     }
 }

@@ -24,7 +24,7 @@ function motionView(){
        <textarea id="motionText" maxlength="1200" rows="4" aria-label="${L("画面描述")}" placeholder="${L("描述主体、动作和镜头变化，也可以试试上面的示例…")}"></textarea>
        <div class="row motionOptions"><label>${L("规格")} ${opt("motionFormat",motion.profile,formats)}</label>
        <label>${L("种子")} <input type="text" id="motionSeed" inputmode="numeric" maxlength="10" aria-label="${L("随机种子")}"></label>
-       <span class="spacer"></span><small id="motionCount"></small></div>
+       <small id="motionCount"></small></div>
     </section>
     <label class="tailSetting" ${motionModel===fastMetal?"":"hidden"}><input type="checkbox" id="motionAdaptive">${mode==="auto"?L("Auto 可在最后一步将部分前馈层从 8 位降至 6 位，画面可能变化。"):L("模型库已指定")+(mode==="6"?L("末步局部 6 位"):L("保持 8 位"))+"。"} </label>
     <div id="motionAction"></div><div id="motionResult"></div>

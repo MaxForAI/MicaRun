@@ -1,16 +1,18 @@
 /* Native-sized, high-contrast controls shared by the library, voice and API views. */
-.policy,.segments,.policy label,.catalogToolbar,.repoLinks,.sceneChoice,.presetBar,
+.policy,.segments,.policy label,.repoLinks,.sceneChoice,.presetBar,
 .voicePick,.voiceButtons,.voiceEntry label,.precisionCheck,.shareOption,.transferFields{
  display:flex;align-items:center;gap:8px
 }
 .policy{flex-direction:column;align-items:flex-end;gap:7px;flex:none}
 .policy label,.shareOption,.precisionCheck,.voiceEntry label{gap:5px;font-size:13px;color:var(--sub);white-space:nowrap}
 .policy label{font-size:12px}
+.policy .segments{display:grid;grid-template-columns:repeat(3,76px)}
+.policy .segments button{padding-inline:6px}
 .segments{border:0;border-radius:var(--control-radius);background:var(--control);padding:3px;gap:2px}
 .segments button{height:28px;min-height:28px;min-width:64px;padding:0 11px;border-radius:4px;color:var(--sub);font-size:13px}
 .segments [aria-pressed=true],.segments .selected{background:var(--paper);color:var(--text);box-shadow:0 1px 3px #0002,inset 0 0 0 1px #8882;font-weight:500}
 .libraryPolicy .field p{max-width:440px;text-wrap:balance}
-.catalogToolbar{margin:var(--gap) 0 10px}
+.catalogToolbar{display:grid;align-items:center;gap:8px;grid-template-columns:minmax(0,1fr) 148px 134px 140px 124px;margin:var(--gap) 0 10px}
 .catalogSizes,.catalogSizes>div,.catalogSizes label{display:flex;align-items:center;flex-wrap:wrap}
 .catalogSizes{justify-content:space-between;gap:6px 10px;margin:0 0 19px;font-size:12px;color:var(--sub)}
 .catalogSizes[hidden]{display:none}
@@ -26,12 +28,12 @@
 .overBudget{color:light-dark(#905415,#efbf82)}
 @media(max-width:900px){.catalogSizes button{padding-inline:6px}}
 .catalogToolbar select,.catalogToolbar input{height:var(--control-h);min-width:0}
-.catalogToolbar select{width:max-content;max-width:24%;background-color:var(--paper);border-color:var(--edge);flex-shrink:1}
+.catalogToolbar select{width:100%;max-width:100%;background-color:var(--paper);border-color:var(--edge)}
 .catalogToolbar input,.textField{
  appearance:none;color:var(--text);background:var(--paper);border:1px solid var(--edge);
  border-radius:var(--field-radius);font:13px var(--ui);padding:0 10px;user-select:text;-webkit-user-select:text
 }
-.catalogToolbar .searchModels{position:relative;flex:1;min-width:110px}
+.catalogToolbar .searchModels{position:relative;min-width:0}
 .searchModels svg{position:absolute;left:10px;color:var(--muted);pointer-events:none}
 .searchModels input{width:100%;padding-left:31px;background:var(--paper)}
 .searchModels input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent);outline-offset:0}
@@ -58,7 +60,7 @@ dialog:has(#beginInstall,.modelFacts,#scene,#manageVoices,#excerpt,.memoryChoice
 .sceneChoice span{min-width:64px}
 .sceneChoice select{flex:1;min-width:0;max-width:none}
 .sceneChoice svg{color:var(--green);margin:0 8px}
-.holdTalk{min-height:var(--control-h);min-width:88px;flex:none;padding:0 12px;border-radius:var(--control-radius);background:var(--control);font-size:13px;touch-action:none;-webkit-user-select:none}
+.holdTalk{min-height:var(--control-h);min-width:122px;flex:none;padding:0 8px;border-radius:var(--control-radius);background:var(--control);font-size:13px;touch-action:none;-webkit-user-select:none}
 .holdTalk[hidden]{display:none}
 .holdTalk.holding,.holdTalk.holding:hover:not(:disabled){background:var(--action);color:var(--on-action)}
 #dictation{font-size:12px;max-width:156px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -66,12 +68,12 @@ dialog:has(#beginInstall,.modelFacts,#scene,#manageVoices,#excerpt,.memoryChoice
 .answerfoot{flex-wrap:wrap}
 .answerfoot .flat{min-height:var(--hit);padding:2px 6px}
 .presetBar{border-bottom:1px solid var(--line);padding:12px 0;flex-wrap:wrap;row-gap:6px}
-.presetBar strong{font-weight:500;margin-right:6px}
-.presetBar select{min-width:115px;max-width:176px;flex-shrink:1}
+.presetBar strong{font-weight:500;min-width:68px}
+.presetBar select{width:168px;flex:none}
 .presetBar button{padding:0 6px}
-.voicePick select{min-width:166px}
-.voicePick{flex-wrap:wrap;justify-content:flex-end}
-.voicePick #voiceLanguage{min-width:82px;max-width:150px}
+.voicePick{flex:none;justify-content:flex-end}
+.voicePick select{width:212px}
+.voicePick #voiceLanguage{width:150px}
 .voicePick .mini{color:var(--sub)}
 .voiceEntry{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:8px 5px;border-top:1px solid var(--line);padding:12px 0}
 .voiceEntry strong,.voiceEntry small{display:block;overflow-wrap:anywhere}
@@ -91,24 +93,25 @@ dialog:has(#beginInstall,.modelFacts,#scene,#manageVoices,#excerpt,.memoryChoice
 .memoryChoices small{line-height:1.65}
 .transferFields{flex-wrap:wrap}
 #excerpt{padding:11px;border-radius:8px;max-height:235px;overflow:auto;background:var(--control);white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text;font:13px/1.65 var(--ui)}
+@media(max-width:850px){
+ .catalogToolbar{grid-template-columns:repeat(3,minmax(0,1fr)) 114px}
+ .catalogToolbar .searchModels{grid-column:1 / -1}
+ .catalogToolbar select{padding-left:8px}
+ .catalogToolbar .control{padding-inline:9px}
+}
 @media(max-width:810px){
- .policy{max-width:242px}
+ .policy .segments{grid-template-columns:repeat(3,70px)}
  .segments button{min-width:54px;padding:0 8px}
- .catalogToolbar{gap:8px}
- .catalogToolbar select{max-width:20%;padding-left:8px}
  #dictation{max-width:95px}
 }
 @media(max-width:720px){
- .catalogToolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) max-content}
- .catalogToolbar .searchModels{grid-column:1 / -1}
- .catalogToolbar select{max-width:100%;width:100%}
- .catalogToolbar .control{padding-inline:9px}
  .libraryPolicy .field{align-items:flex-start;flex-direction:column;gap:8px}
- .libraryPolicy .policy{flex-direction:row;max-width:none;gap:12px}
- .policy .segments button{font-size:13px}
- .voicePick select{max-width:190px}
+ .libraryPolicy .policy{flex-direction:row;gap:12px}
+ .voicePick{gap:6px}
+ .voicePick select{width:164px}
+ .voicePick #voiceLanguage{width:130px}
  .presetBar{gap:4px}
- .presetBar select{max-width:129px}
+ .presetBar select{width:148px}
  .composer .row{gap:5px}
  #dictation{max-width:90px}
  .model-select{max-width:48%}
@@ -124,9 +127,5 @@ dialog:has(#beginInstall,.modelFacts,#scene,#manageVoices,#excerpt,.memoryChoice
  .voiceStyle input{margin-top:6px}
 }
 @media(max-width:668px){
- .presetBar select{min-width:84px;max-width:116px}
  .presetBar button{padding:0 4px}
- .voicePick{gap:6px}
- .voicePick select{min-width:134px}
- .voicePick #voiceLanguage{max-width:146px}
 }

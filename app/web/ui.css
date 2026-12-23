@@ -40,10 +40,9 @@ button:active:not(:disabled){filter:brightness(.88);box-shadow:inset 0 0 0 100px
 textarea{resize:none;outline:0;background:transparent;border:0;padding:0;width:100%;line-height:1.65;display:block;-webkit-user-select:text;user-select:text;caret-color:var(--accent)}
 textarea::placeholder{color:var(--muted)}
 h1,h2,h3,p{margin:0}
-h2{font-size:24px;line-height:1.32;font-weight:650;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:24px;line-height:1.32;font-weight:650;text-wrap:balance}
 :lang(zh),:lang(ja){line-break:strict}
 :lang(ko){word-break:keep-all;overflow-wrap:anywhere}
-:lang(zh) h2,:lang(ja) h2{letter-spacing:0}
 h3{font-size:16px;font-weight:600}
 small,.muted{font-size:12px;color:var(--muted)}
 strong,b{font-weight:500}
@@ -97,7 +96,6 @@ main{height:100%;display:flex;flex-direction:column;min-width:0}
 .welcome h2{font-size:clamp(26px,3.6vw,33px);font-weight:650;line-height:1.35;margin:14px 0}
 .welcome p{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;line-height:1.4}
 .welcome p strong{font-size:15px;font-weight:600;color:var(--text);margin-right:3px}
-.deviceDetail:lang(ko){word-break:keep-all}
 .prompts{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:14px 0 0 -8px}
 .prompt{padding:0 9px;min-height:30px;color:var(--sub);background:none;box-shadow:none;border-color:transparent}
 .prompt svg{color:var(--muted)}
@@ -111,13 +109,14 @@ main{height:100%;display:flex;flex-direction:column;min-width:0}
 .composer .row{gap:6px;margin-top:8px;flex-wrap:nowrap}
 #input{font-size:15px;min-height:54px;max-height:160px;line-height:1.7;padding-inline:6px}
 .model-select{position:relative;display:flex;align-items:center;min-width:0;max-width:min(55%,340px);color:var(--sub)}
-.model-select:has(+ #chatModelInfo:not(:empty)){flex:none}
+/* Keep the model name anchored next to Auto. Pinned models can use the full label width. */
+.model-select:has(option[value="auto"]:checked){flex:none;width:122px}
+.model-select:has(option[value="auto"]:checked) select{min-width:0;width:100%}
 #chatModelInfo{min-width:0;margin-inline-start:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
  font-size:12.5px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums}
 #chatModelInfo:empty{display:none}
-.model-select select{field-sizing:content}
 .model-select svg{position:absolute;pointer-events:none;left:8px}
-.model-select select{min-width:0;max-width:100%;padding:4px 28px 4px 30px;border:0;border-radius:var(--control-radius);background-color:var(--control);text-overflow:ellipsis;color:inherit}
+.model-select select{field-sizing:content;min-width:180px;max-width:100%;padding:4px 28px 4px 30px;border:0;border-radius:var(--control-radius);background-color:var(--control);text-overflow:ellipsis;color:inherit}
 .iconbutton,.send{width:32px;height:32px;min-height:0;flex:none;border-radius:7px;padding:0}
 .iconbutton{color:var(--sub)}
 .iconbutton.recording{color:var(--red);background:var(--hover)}
@@ -163,6 +162,7 @@ pre code{padding:0}
 .field>div:first-child{min-width:0}
 .field strong{overflow-wrap:anywhere}
 .field>select,.field>b{flex:none;font-size:13px}
+#interfaceLanguage,#idle,#adaptive{width:170px}
 .field .row{min-width:198px;flex-wrap:nowrap}
 .field .row small{min-width:85px;text-align:right}
 #rate{width:116px}
@@ -215,6 +215,7 @@ dialog .primary,dialog .control,dialog .destructive{min-height:30px;min-width:65
 }
 @media(max-width:780px){
  .field{gap:12px}
+ .audioform{gap:10px}
  .stat{padding:16px 12px}
 }
 @media(max-height:600px){

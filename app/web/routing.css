@@ -53,8 +53,7 @@
 .apiHint{padding:0 2px}
 .apiHint code{font:12px/1.5 "SFMono-Regular",Menlo,monospace;-webkit-user-select:text;user-select:text}
 @media(max-width:760px){
- .switchMenu{width:min(278px,51%)}
- .apiEndpoints .switchMenu{max-width:49%}
+ .switchMenu,.apiEndpoints .switchMenu{width:min(290px,52%)}
  .apiEndpoints .switchMenu select{width:100%;max-width:100%}
 }
 @media(max-height:740px){

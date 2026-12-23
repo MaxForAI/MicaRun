@@ -3,7 +3,10 @@
 .motionHead small{padding-right:5px}
 .motionHead .flat{color:var(--accent);min-height:var(--hit);padding:0 8px}
 #motionText{font-size:15px;line-height:1.62;height:108px;margin:12px 0 8px}
-.motionOptions{border-top:1px solid var(--edge);padding-top:14px;gap:16px}
+.motionOptions{border-top:1px solid var(--edge);padding-top:14px;gap:12px}
+.motionOptions label:first-child{width:298px;justify-content:space-between}
+#motionFormat{width:248px}
+#motionCount{margin-left:auto;font-variant-numeric:tabular-nums}
 #motionSeed{width:108px;padding:5px 8px;line-height:18px;border-radius:var(--field-radius);border:1px solid var(--edge);background:var(--control);outline-color:var(--accent);user-select:text;-webkit-user-select:text}
 .tailSetting{font-size:12px;color:var(--sub);margin:13px 1px 0}
 #motionAction{margin:var(--gap) 0}
@@ -18,6 +21,10 @@
 .motionDetails .row{margin-top:14px}
 .motionDetails strong{font-size:16px}
 p.motionNote{font-size:12px;margin-top:19px}
+@media(max-width:720px){
+ .motionOptions{gap:8px}
+ #motionSeed{width:96px}
+}
 @media(max-height:620px){
  #motionText{height:78px}
  .motionClip{grid-template-columns:.9fr 1fr;gap:15px}

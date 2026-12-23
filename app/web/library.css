@@ -1,4 +1,4 @@
-.library{--menu:150px;--links:156px;--gap:16px;--columns:minmax(0,1fr) var(--menu) var(--links)}
+.library{--menu:150px;--links:184px;--gap:16px;--columns:minmax(0,1fr) var(--menu) var(--links)}
 .libraryHead,.installedRow{display:grid;align-items:center;grid-template-columns:var(--columns);gap:var(--gap)}
 .libraryHead{margin:0 calc(var(--inset) + 1px) 10px 1px}
 .library h2{font-size:15px;font-weight:600;line-height:22px}
@@ -43,7 +43,6 @@
 .installPlan select,.installPlan .precisionPicker{width:152px}
 .installPlan+.quantSummary{margin-top:10px}
 .downloadRow .model-actions small{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
-.library:is(:lang(en),:lang(ko),:lang(ja)){--links:184px}
 .getModel{min-height:var(--control-h);padding:0 11px;color:var(--accent);background:var(--wash);font-weight:500}
 .getModel:hover:not(:disabled){background:var(--tint)}
 .getModel svg{width:15px;height:15px}
@@ -63,9 +62,10 @@
 .quantProgress .track{flex:1}
 .quantProgress .flat{min-height:var(--hit);color:var(--accent);padding:0 3px}
 @media(max-width:810px){
- .library{--menu:132px;--links:144px;--gap:12px}
+ .library{--menu:132px;--links:178px;--gap:12px}
  .modelName{gap:10px}
  .model-actions{gap:6px}
+ .getModel{padding-inline:8px;gap:5px}
  .modelTile{height:32px;width:32px}
  .precisionPicker select{padding-left:8px}
  .systemPrecision{padding-left:9px}
