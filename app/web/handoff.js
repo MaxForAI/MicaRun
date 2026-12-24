@@ -66,7 +66,7 @@ function handoffDialog(){
   const part=f.parts[f.index];
   const free=(speak?5000:16000)-f.draft.length-2-f.prefix.length;
   modal(`<h3>${esc(f.source)} ${L("· 选择内容")}</h3>
-    <p>${L("共")} ${f.model[f.key].length.toLocaleString()} ${L("个字符")}${f.parts.length>1?(L("，分成")+" ")+f.parts.length+(" "+L("段，当前仅带入选中段")):""}。${f.draft?L("目标中已有未发送的文稿。"):""}${L("原文保留在来源页。")}</p>
+    <p>${L("共")} ${f.model[f.key].length.toLocaleString()} ${L("个字符")}${f.parts.length>1?(L("，分成")+" ")+f.parts.length+(" "+L("段，当前仅带入选中段")):""}${sentenceEnd()}${f.draft?L("目标中已有未发送的文稿。")+wordSpace():""}${L("原文保留在来源页。")}</p>
     <div class="transferFields">${filters.length>1?opt("subset",f.key,filters):""}
       ${ranges.length>1?opt("part",String(f.index),ranges):""}</div>
     <pre id="excerpt">${esc(part)}</pre>

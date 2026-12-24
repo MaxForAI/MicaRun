@@ -33,7 +33,10 @@ function apiVoicesPanel(){
 function bindApiVoices(){
   $("followPrecision").onchange=e=>post("settings",{followPrecision:e.target.checked});
   $("apiVoiceFilter").onchange=e=>{apiVoiceFilter=e.target.value;apiVoice="";apiView();};
-  if($("apiPreset"))$("apiPreset").onchange=e=>{apiVoice=e.target.value;apiView();};
+  if($("apiPreset")){
+    if(apiVoice)$("apiPreset").title=$("apiPreset").selectedOptions[0]?.text||"";
+    $("apiPreset").onchange=e=>{apiVoice=e.target.value;apiView();};
+  }
   if($("voiceFormat"))$("voiceFormat").onchange=e=>{apiStream=e.target.value==="pcm";apiView();};
 }
 const apiVoiceActions={

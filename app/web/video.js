@@ -57,7 +57,7 @@ function videoView(){
   }
   const meta=info?clockLabel(info.duration*1000)+(" "+L("· 每")+" ")+(+info.interval.toFixed(2))+(" "+L("秒采样 ·")+" ")+
      (info.hasAudio?L("含音轨"):L("无音轨")):L("本地视频 · MP4、MOV 或 M4V");
-  const picker='<div class="box moviefile"><div class="row">'+mark+'<div class="filemeta"><strong>'+
+  const picker='<div class="box moviefile"><div class="row">'+mark+'<div class="filemeta"><strong title="'+esc(v.file.name)+'">'+
     esc(v.file.name)+'</strong><p>'+esc(meta)+'</p></div>'+
     button("pickMovie",L("更换"),"folder","control",busy?"disabled":"")+'</div>'+
     ("<div class=\"row moviebar\"><label>"+L("采样间隔")+" ")+opt("step",v.step,[[1,L("1 秒")],[2,L("2 秒")],[5,L("5 秒")],[10,L("10 秒")],[30,L("30 秒")]])+

@@ -124,6 +124,9 @@ function syncChatModels(){
   if(menu.value!==chat.selected)menu.value=chat.selected;
   const title=menu.selectedOptions[0]?.text||L("对话模型");
   if(menu.title!==title)menu.title=title;
+  // Reserve room for source precision and memory warnings in every language.
+  const model=modelBy(chat.selected);
+  menu.parentElement.classList.toggle("detailed",!!model&&(multipleSources(model)||overBudget(model)||model.format==="GGUF"));
 }
 function resizeDraft(){
   const input=$("input");
@@ -304,7 +307,7 @@ function transcribe(){
       ${busy?button("cancel",L("取消转写"),"stop","control",'data-id="'+a.id+'"'):button("transcribe",L("开始转写"),"asr","primary",!r.file?.id||recording||requesting||state.paused||!usable(current("asr"))?"disabled":"")}
    </div>
    ${a?.noteKey&&notebook.items.some(n=>n.key===a.noteKey)?`<section class="box controls">${field(L("会议纪要"),L("回听原文，核对要点和待办。保存后可在本机继续查看。"),button("viewNote",L("查看会议纪要"),"note","control",'data-key="'+a.noteKey+'"'))}</section>`:""}
-   <div class="box result"><div class="row"><strong>${L("转写结果")}</strong>${a?.bits?`<small>${esc(modelLabel(a.model,a.bits))}</small>`:""}<div class="spacer"></div>${a?.text?button("copyAsr",L("复制"),"copy","flat")+button("asrSRT",L("导出 SRT"),"download","flat")+button("askAsr",L("发到对话"),"chat","flat"):""}</div>
+   <div class="box result"><div class="row"><strong>${L("转写结果")}</strong>${a?.bits?`<small>${esc(modelLabel(a.model,a.bits))}</small>`:""}<div class="spacer"></div>${a?.text?`<div class="resultActions">${button("copyAsr",L("复制"),"copy","flat")}${button("asrSRT",L("导出 SRT"),"download","flat")}${button("askAsr",L("发到对话"),"chat","flat")}</div>`:""}</div>
      <div class="copytext ${a?.text?"":"muted"}">${esc(a?.text||statusText(a?.error)||(busy?statusText(a.label):a?.status==="cancelled"?L("已取消"):L("识别完成后，文字会显示在这里。")))}</div>
    </div>`);
   bindModels(transcribe);
@@ -334,7 +337,7 @@ function speechView(){
   const rate=mac?s.rate:kokoro?s.kokoroRate||190:s.fishRate;
   const speed=id===voiceVox||qwen?"":field(L("朗读速度"),mac?L("建议先使用默认语速试听。"):kokoro?L("改变朗读节奏，1 × 为原速。"):L("调整速度会同时改变音高。"),
     `<label class="row"><input id="rate" aria-label="${L("朗读速度")}" type="range" min="${mac?100:105}" max="310" step="5" value="${rate}"><small id="rateLabel"></small></label>`);
-  const playback=mac?"":`<label class="liveChoice">${L("播放方式")}${opt("playback",s.playback,[["live",L("边生成边播放")],["smooth",L("先缓冲再播放")],["wav",L("仅生成 WAV")]])}</label>`;
+  const playback=mac?"":`<label class="liveChoice"><span class="playbackLabel">${L("播放方式")}</span>${opt("playback",s.playback,[["live",L("边生成边播放")],["smooth",L("先缓冲再播放")],["wav",L("仅生成 WAV")]])}</label>`;
   const liteHint=fish?L("在内存中将主要计算层转成 4 位，不改动文件。首次转换要稍等，音色可能变化。"):
     L("将扩散采样从 10 步降至 6 步，节省计算。音色和停顿可能变化。");
   const lite=mac||kokoro||qwen?"":`<label class="liveChoice" title="${esc(liteHint)}"><input id="voiceLite" type="checkbox" ${s.lightweight[id]?"checked":""}>${L("轻量推理")}</label>`;
@@ -426,7 +429,7 @@ function speechStatus(){
   const reserve=packInfo(id).reservations?.[modelBy(id)?.bits];
   if(reserve>state.cap)return L("模型超出本机内存预算，请选择较小的模型。");
   if(state.pressure==="warning")return L("内存紧张，当前模型需要排队。可切换到系统语音。");
-  return reserve?(L("预计需要")+" ")+mb(reserve)+(" "+L("内存")):"";
+  return reserve?L("预计需要 {0} 内存",mb(reserve)):"";
 }
 function speechResidency(t){
   if(!t?.stream||t.status!=="done")return "";

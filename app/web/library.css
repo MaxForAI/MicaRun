@@ -1,4 +1,4 @@
-.library{--menu:150px;--links:184px;--gap:16px;--columns:minmax(0,1fr) var(--menu) var(--links)}
+.library{--menu:174px;--links:184px;--gap:16px;--columns:minmax(0,1fr) var(--menu) var(--links)}
 .libraryHead,.installedRow{display:grid;align-items:center;grid-template-columns:var(--columns);gap:var(--gap)}
 .libraryHead{margin:0 calc(var(--inset) + 1px) 10px 1px}
 .library h2{font-size:15px;font-weight:600;line-height:22px}
@@ -15,7 +15,7 @@
 .modelTile{height:36px;width:36px;display:grid;place-items:center;flex:none;border-radius:9px;color:var(--accent);background:var(--wash);border:1px solid color-mix(in srgb,currentColor 10%,transparent)}
 .modelTile.asr,.modelTile.tts,.modelTile.generate{color:var(--sub);background:var(--control);border-color:var(--line)}
 .modelTile svg{stroke-width:1.65}
-.loaded,.recommended{font-size:11px;line-height:17px;color:var(--green);gap:5px;font-weight:400}
+.loaded,.recommended{font-size:12px;line-height:17px;color:var(--green);gap:5px;font-weight:400}
 .loaded .dot{width:5px;height:5px}
 .recommended{color:var(--accent);background:var(--wash);padding:1px 6px;border-radius:5px;font-weight:500}
 .model-actions{justify-content:flex-end;gap:13px;flex:none}
@@ -26,7 +26,7 @@
 .infoButton svg{width:17px;height:17px}
 .infoButton:hover{color:var(--accent)}
 .precisionPicker{position:relative;min-width:0}
-.precisionPicker select{width:100%;max-width:100%;min-width:0}
+.precisionPicker select{width:100%;max-width:100%;min-width:0;padding-inline:8px 26px}
 .systemPrecision{font-size:13px;color:var(--muted);padding-left:12px}
 .libraryHint{font-size:12px;line-height:18px;color:var(--muted);margin:9px 2px 0}
 .libraryGroup{justify-content:space-between;gap:8px;flex-wrap:wrap;margin:24px 0 9px 2px}
@@ -40,13 +40,14 @@
 .installPlan{margin-top:15px}
 .installPlan label{display:flex;justify-content:space-between;padding:3px 0}
 .installPlan label[hidden]{display:none}
-.installPlan select,.installPlan .precisionPicker{width:152px}
+.installPlan select,.installPlan .precisionPicker{width:180px;flex:none}
 .installPlan+.quantSummary{margin-top:10px}
 .downloadRow .model-actions small{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 .getModel{min-height:var(--control-h);padding:0 11px;color:var(--accent);background:var(--wash);font-weight:500}
 .getModel:hover:not(:disabled){background:var(--tint)}
 .getModel svg{width:15px;height:15px}
 .dialogHeading{gap:12px}
+.dialogHeading>div{min-width:0}
 .dialogHeading h3{margin-top:2px;line-height:22px}
 .dialogHeading .modelTile{width:42px;height:42px;border-radius:11px}
 .dialogHeading .modelTile svg{height:23px;width:23px}
@@ -62,15 +63,24 @@
 .quantProgress .track{flex:1}
 .quantProgress .flat{min-height:var(--hit);color:var(--accent);padding:0 3px}
 @media(max-width:810px){
- .library{--menu:132px;--links:178px;--gap:12px}
+ .library{--menu:166px;--links:170px;--gap:10px}
  .modelName{gap:10px}
  .model-actions{gap:6px}
  .getModel{padding-inline:8px;gap:5px}
  .modelTile{height:32px;width:32px}
- .precisionPicker select{padding-left:8px}
  .systemPrecision{padding-left:9px}
  .libraryGroup{margin-top:19px}
  .downloadRow{padding:11px 0}
+}
+/* Keep model details readable when the name, precision and actions cannot share one row. */
+@media(max-width:760px){
+ .libraryHead{display:block}
+ .libraryHead>span{display:none}
+ .installedRow,.plannedRow{grid-template-columns:32px var(--menu) minmax(0,1fr);row-gap:8px}
+ :is(.installedRow,.plannedRow)>.modelName{grid-column:1/-1}
+ :is(.installedRow,.plannedRow)>:is(.precisionPicker,.systemPrecision){grid-column:2}
+ .installedRow .systemPrecision{padding-left:0}
+ .modelName small{text-wrap:pretty}
 }
 @media(prefers-contrast:more){
  .precisionPicker select,.getModel{border:1px solid var(--muted)}

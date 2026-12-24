@@ -74,7 +74,10 @@ function applyVoice(p,save=true){
 function clearVoice(){
   if(!pickedVoice)return;
   pickedVoice="";
-  if($("presetChoice"))$("presetChoice").value="";
+  if($("presetChoice")){
+    $("presetChoice").value="";
+    $("presetChoice").removeAttribute("title");
+  }
   post("voices",{action:"select",preset:""});
 }
 function receiveVoices(e){
@@ -100,12 +103,13 @@ function voiceBar(id,busy){
   return `<div class="presetBar"><strong>${L("我的音色")}</strong>
        ${opt("presetChoice",pickedVoice,list)}<div class="spacer"></div>
        ${button("tryVoice",L("试听"),"volume","flat link",!usable(id)||state.paused||busy?"disabled":"")}
-       ${[voiceKokoro,voiceQwen].includes(id)?button("compareVoices",L("对比中文音色"),"","flat link",!usable(id)||state.paused||busy?"disabled":""):""}
+       ${[voiceKokoro,voiceQwen].includes(id)?button("compareVoices",L("对比音色"),"","flat link",`title="${esc(L("对比中文音色"))}" ${!usable(id)||state.paused||busy?"disabled":""}`):""}
        ${button("saveVoice",L("保存"),"plus","flat link",!usable(id)||busy?"disabled":"")}
        ${button("manageVoices",L("管理"),"","flat",!voiceBook.presets.length?"disabled":"")}</div>`;
 }
 function bindVoices(id,busy){
   $("presetChoice").disabled=busy;
+  if(pickedVoice)$("presetChoice").title=$("presetChoice").selectedOptions[0]?.text||"";
   $("presetChoice").onchange=e=>{
     if(e.target.value)applyVoice(voiceBy(e.target.value));else clearVoice();
     speechView();

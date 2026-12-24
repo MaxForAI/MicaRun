@@ -24,13 +24,16 @@ function modelLabel(id,actual){
   const bits=actual!=null?(actual||m.bits):(["auto","auto4"].includes(mode)?m.bits:mode);
   return m.title+" · "+bitsLabel(m,bits);
 }
+function multipleSources(m){
+  return models.some(x=>x.id!==m.id&&x.title===m.title&&state.installed.includes(x.id));
+}
 function choiceLabel(m){
   const mode=selectedMode(m);
   let prefix=m.title;
   if(m.system)return m.title;
   if(m.format==="GGUF")return prefix+" · GGUF · "+bitsLabel(m,m.bits);
-  if(models.filter(x=>x.title===m.title && state.installed.includes(x.id)).length>1){
-    prefix+=`${L("（源")} ${m.bits} ${L("位）")}`;
+  if(multipleSources(m)){
+    prefix+=`${wordSpace()}${L("（源")} ${m.bits} ${L("位）")}`;
   }
   return prefix+" · "+(["auto","auto4"].includes(mode)?"Auto":bitsLabel(m,mode))+
     (overBudget(m)?" · "+L("超出预算"):"");
@@ -370,7 +373,7 @@ function infoDialog(m){
 function dropDialog(m,bits){
   const info=packInfo(m.id),switching=info.mode===bits;
   modal(`<h3>${L("移除")} ${esc(bitsLabel(m,bits))}${m.kind==="asr"?" ":""}${L("副本？")}</h3>
-    <p>${L("将移除")} ${esc(m.title)} ${L("的本地副本，释放约")} ${mb(info.versions[bits])}。${switching?L("精度改为 Auto。"):""}${L("源文件和其他副本都会保留。")}</p>
+    <p>${L("将移除")} ${esc(m.title)} ${L("的本地副本，释放约")} ${mb(info.versions[bits])}${sentenceEnd()}${switching?L("精度改为 Auto。")+wordSpace():""}${L("源文件和其他副本都会保留。")}</p>
     ${dialogEnd(button("dropPrecision",L("移除副本"),"","destructive",`data-id="${m.id}" data-bits="${bits}"`))}`);
 }
 function refreshSuggestion(){
@@ -441,15 +444,15 @@ function refreshInstall(m){
     (shortage?`<div><small class="overBudget">${L("上次检测可用磁盘约 {0}，安装前请腾出空间。",mb(profile.disk))}</small></div>`:"");
   const risk=riskMessage(m,target);
   const format=m.textOnly?L("当前仅用于文本对话。"):"";
-  const note=later?L("仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。"):target?`${L("校验后在本机生成")} ${target} ${L("位副本，保留源文件。")}${risk}`:
+  const note=later?L("仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。"):target?`${L("校验后在本机生成")} ${target} ${L("位副本，保留源文件。")}${risk?wordSpace()+risk:""}`:
     m.kind==="chat"&&m.bits===3?riskMessage(m,3):
     m.localOnly?L("仅兼容本地 P14 分片和匹配的 Qwen3.6 分词器。原始目录不会改变。"):
     m.id===voiceFish?L("仅研究及非商用用途免费，商业使用须另获 Fish Audio 授权。"):
     m.id===voiceVox?L("在本机运行，支持用文字描述声音。"):
-    m.kind==="generate"?L("已安装其他视频模型时，自动复用相同的编码器和解码器。")+(fixedModel(m)?L("使用 16 位去噪。"):L("6 位选项只影响最后一步的部分前馈层。")):"";
+    m.kind==="generate"?L("已安装其他视频模型时，自动复用相同的编码器和解码器。")+wordSpace()+(fixedModel(m)?L("使用 16 位去噪。"):L("6 位选项只影响最后一步的部分前馈层。")):"";
   const from=m.localOnly?"":(!$("dialog").querySelector("[data-action=importModel]")?L("从 Hugging Face 下载固定版本。"):L("可从 Hugging Face 下载，也可导入同一版本的本地文件。"));
   const api=$("beginInstall").dataset.apiSlot;
-  $("installDetails").textContent=from+format+note+(api?L("校验完成后会设为此接口的默认模型，桌面选择保持不变。"):"");
+  $("installDetails").textContent=[from,format,note,api?L("校验完成后会设为此接口的默认模型，桌面选择保持不变。"):""].filter(Boolean).join(wordSpace());
   $("beginInstall").textContent=api?(m.localOnly?L("导入并设为 API 默认"):L("下载并设为 API 默认")):m.localOnly?L("选择目录"):later?L("下载并允许量化"):target?L("下载并量化"):L("开始下载");
 }
 function modelDialog(name,remove,apiSlot=""){

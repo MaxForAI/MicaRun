@@ -1,5 +1,5 @@
 .importTools{flex-wrap:wrap;justify-content:flex-end}
-.qualityEntry{font-size:11px;line-height:17px;padding:2px 6px;border-radius:5px;font-weight:500;min-height:21px;max-width:100%;color:var(--sub);background:var(--control)}
+.qualityEntry{font-size:12px;line-height:18px;padding:2px 6px;border-radius:5px;font-weight:500;min-height:24px;max-width:100%;color:var(--sub);background:var(--control)}
 .qualityEntry.enrolled{color:var(--accent);background:var(--wash)}
 .qualityEntry:hover{background:var(--selection)}
 dialog:has(#qualityPanel){width:min(520px,90%);max-height:88vh;overflow:auto}
@@ -53,4 +53,4 @@ dialog:has(#referencePanel){width:min(638px,94%);max-height:90vh;overflow:auto}
 #hardwareSuggestion strong{font-weight:550;overflow-wrap:anywhere}
 #hardwareSuggestion p{margin:6px 0 0;color:var(--muted);line-height:1.5;font-size:12px;text-wrap:pretty}
 .localImport>span{white-space:nowrap;flex-shrink:0}
-@media(max-width:680px){.localImport{align-items:flex-start;flex-direction:column;gap:6px}.importTools{justify-content:flex-start;gap:5px}}
+@media(max-width:780px){.localImport{align-items:flex-start;flex-direction:column;gap:6px}.importTools{justify-content:flex-start;gap:5px}}

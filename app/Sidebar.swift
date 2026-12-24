@@ -127,12 +127,16 @@ struct Sidebar: View {
                 Button(action: { state.select("settings") }) {
                     HStack(spacing: 8) {
                         Image(systemName: "gearshape").imageScale(.large)
-                        Text(L("设置"))
-                        Spacer()
+                        Text(L("设置")).fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
                         if !state.badge.isEmpty {
-                            Text(state.badge).font(.caption).monospacedDigit()
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(.quaternary, in: Capsule())
+                            ViewThatFits(in: .horizontal) {
+                                Text(state.badge).monospacedDigit().fixedSize()
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(.quaternary, in: Capsule())
+                                Image(systemName: "arrow.down.circle").accessibilityLabel(state.badge)
+                            }
+                            .font(.system(size: 12)).help(state.badge)
                         }
                     }
                     .padding(.horizontal, 10).frame(minHeight: 32)

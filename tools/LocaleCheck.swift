@@ -275,13 +275,26 @@ extension UICheck {
             }
             for(const key of ['#input','#model','#preference','#modelQuery','#vendor','#kind','#support',
                               '.installedRow .precisionPicker','#interfaceLanguage','#idle','#adaptive',
-                              '#presetChoice','#voiceLanguage','#voice','#motionFormat']){
+                              '#presetChoice','#voiceLanguage','#voice','#motionFormat','#motionSeed','#step',
+                              '#language','#asrModel','#ttsModel','#videoModel','#videoAsrModel','#generateModel',
+                              '#api-chatModel','#api-ttsModel','#apiVoiceFilter','#exampleKind']){
               const e=root.querySelector(key);
               if(e)layout[key]=[rect(e).x,rect(e).width].map(Math.round);
             }
             for(const key of ['.welcome h2','.composer','#chatModelInfo','#send']){
               const e=root.querySelector(key);
               if(e)layout[key]=[rect(e).x,rect(e).y,rect(e).height].map(Math.round);
+            }
+            // Identical drafts should use the same line breaking in every UI language.
+            const editor=root.querySelector('#input');
+            if(editor){
+              const text=editor.value, height=editor.style.height;
+              try {
+                editor.value="MicaRun  ·  "+"MicaRun-Offline-Model-Comparison-December-24-Workshop-Notes".repeat(2);
+                resizeDraft();
+                const css=getComputedStyle(editor);
+                layout.draft=[css.fontSize,css.lineHeight,css.wordBreak,css.lineBreak,editor.scrollHeight];
+              } finally {editor.value=text;editor.style.height=height;}
             }
             // A clean profile has no ASR weights. Lay out the real hold button
             // synchronously for this measurement only, without starting a mic.
@@ -297,25 +310,64 @@ extension UICheck {
 
     private func localeFit() async throws -> String {
         try await js("""
-            const root=$('page'), issues=[];
-            for(const row of ['.audioform','.motionOptions','.voicePick','.presetBar','.prompts','.importTools']){
-              const controls=[...root.querySelectorAll(row+' :is(button,select,input,#motionCount)')].filter(e=>e.clientWidth);
-              const centers=controls.map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2;});
-              if(Math.max(...centers)-Math.min(...centers)>3)issues.push('wrapped controls '+row);
-            }
+            const modal=$('dialog').open,root=modal?$('dialog'):$('page'),issues=[];
             const sample=document.createElement('span');
-            sample.style.cssText='position:fixed;visibility:hidden;white-space:pre';
+            sample.style.cssText='position:fixed;visibility:hidden;white-space:pre;width:max-content';
             document.body.appendChild(sample);
-            for(const el of root.querySelectorAll('select')){
-              if(!el.clientWidth||!el.selectedOptions.length)continue;
-              const style=getComputedStyle(el);
-              sample.style.font=style.font;
-              sample.textContent=el.selectedOptions[0].text;
-              const space=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-              const need=sample.getBoundingClientRect().width;
-              if(need>space+1)issues.push('clipped '+(el.id||el.dataset.slot||el.className)+' '+Math.ceil(need)+'/'+space);
+            function measure(label){
+              for(const group of root.querySelectorAll('.audioform,.resultActions,.motionOptions,.voicePick,.presetBar,.prompts,.importTools,#speechTools')){
+                const controls=[...group.querySelectorAll('button,select,input,#motionCount,#count')].filter(e=>e.clientWidth);
+                const centers=controls.map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2;});
+                if(Math.max(...centers)-Math.min(...centers)>3)issues.push(label+' wrapped '+(group.id||group.className));
+              }
+              for(const el of root.querySelectorAll('select,#motionSeed')){
+                if(!el.clientWidth)continue;
+                const style=getComputedStyle(el);
+                sample.style.font=style.font;
+                sample.style.fontVariantNumeric=style.fontVariantNumeric;
+                const space=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+                // A closed popup normally only needs room for its selected option.
+                // Also exercise fixed choices that all become selected in place.
+                const options=el.matches('#kind,#vendor,#support,#language,#step,#playback,#motionFormat,.sceneChoice select')
+                  ?el.options:el.selectedOptions;
+                for(const text of el.id==='motionSeed'?['4294967295']:Array.from(options,o=>o.text)){
+                  sample.textContent=text;
+                  const need=sample.getBoundingClientRect().width;
+                  if(need>space+1)issues.push(label+' clipped '+el.id+' '+Math.ceil(need)+'/'+space);
+                }
+              }
+              for(const el of root.querySelectorAll('small,button,label,select,p,code,.loaded,.recommended,.modelCount,.tags span,.thumb time')){
+                if(el.getClientRects().length && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize)<12)
+                  issues.push(label+' small type '+(el.id||el.className||el.tagName));
+              }
             }
-            sample.remove();
+            // Render extra control states synchronously without changing saved
+            // choices, requesting a download, using a microphone or starting a job.
+            try {
+              measure(route);
+              if(!modal&&route==='tts'){
+                const original={speech,localChoices};
+                try {
+                  for(const tts of [voiceFish,voiceQwen,voiceVox,voiceKokoro]){
+                    localChoices={...original.localChoices,tts};
+                    speech={...original.speech,text:'x'.repeat(4500),playback:'smooth'};
+                    speechView();
+                    measure(tts);
+                  }
+                } finally {speech=original.speech;localChoices=original.localChoices;speechView();}
+              }
+              if(!modal&&route==='asr'){
+                const original=recognition;
+                try {
+                  recognition={...original,language:'es',task:{status:'started',id:'test',kind:'asr'}};
+                  transcribe();
+                  measure('transcribing');
+                  recognition.task={status:'done',kind:'asr',text:'Sample',bits:16,model:current('asr')};
+                  transcribe();
+                  measure('transcribed');
+                } finally {recognition=original;transcribe();}
+              }
+            } finally {sample.remove();}
             return issues.join(', ');
             """)
     }
@@ -464,6 +516,8 @@ extension UICheck {
                 try await expect("$('dialog').open && !!$('scene')")
                 do { try await checkSurface("\(scheme)-\(lang)-scenes") }
                 catch { failures.append(error.localizedDescription) }
+                let sceneFit=try await localeFit()
+                if !sceneFit.isEmpty { failures.append("\(scheme)-\(lang)-scenes: \(sceneFit)") }
                 try await perform("$('dialog').close()")
                 try await visit("models")
                 try await perform("providerDialog(starter)")

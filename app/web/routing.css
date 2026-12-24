@@ -1,6 +1,6 @@
 .modelPanel{margin:0 0 var(--gap)}
 .tailSetting[hidden],.installPlan[hidden]{display:none}
-.switchMenu{display:inline-flex;min-width:0;width:min(288px,54%);flex:none}
+.switchMenu{display:inline-flex;min-width:0;width:300px;flex:none}
 .switchMenu select{width:100%;max-width:100%;min-width:0}
 .pendingModel{border-top:1px solid var(--line)}
 .pendingModel .downloadRow{padding:10px 0 12px}
@@ -21,13 +21,23 @@
 .speechDetail small{font-size:12px}
 .speechTimes span+span:before{content:"·";margin:0 9px;color:var(--muted)}
 #speakActions .row{flex-wrap:wrap}
-#speechStatus{min-width:0}
+#speechStatus{min-width:0;flex:1}
+#speechStatus+.spacer{display:none}
 .voiceStyle input{display:block;border:1px solid var(--edge);border-radius:var(--field-radius);background:var(--canvas);padding:8px 10px;width:100%;margin-top:9px;user-select:text;-webkit-user-select:text;font-size:13px}
 .voiceStyle small{margin-left:5px}
 .voiceStyle input::placeholder{color:var(--muted)}
 #speechSettings .field{min-height:64px;padding:12px 0}
 #speechSettings .field:first-child strong{font-weight:600}
-#speakActions .done{display:inline-flex;align-items:center;gap:5px}
+#speakActions .done{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+#speakActions .done svg{flex:none}
+#playback{width:172px}
+@media(max-width:810px){
+ #speakActions .done{flex-basis:100%}
+ #speechTools:has(#voiceLite) .playbackLabel{display:none}
+ #speechTools .flat{padding-inline:3px}
+ #speechTools .liveChoice{gap:6px}
+ #speechTools .liveChoice+small{padding-left:8px}
+}
 #speakActions small{overflow-wrap:anywhere}
 #speakActions .row{row-gap:10px}
 .apiEndpoints{margin-top:11px}
@@ -39,10 +49,13 @@
 .jobPanel .jobActions{gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .jobCommand{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh}
 .apiEndpoints .field{min-height:64px;padding:12px 0}
-.apiEndpoints .switchMenu{width:min(294px,50%)}
+.apiEndpoints .switchMenu{width:424px}
 .apiEndpoints .switchMenu select{width:100%}
 .apiEndpoints .field p{margin-top:2px}
-.apiEndpoints code{font-size:11px}
+.apiEndpoints code{font-size:12px}
+.apiHeading label:has(#exampleKind)>strong{width:74px}
+#exampleKind{width:156px}
+#voiceFormat,#speechFormat{width:136px}
 .apiEndpoints .field>div:first-child{overflow-wrap:anywhere}
 .apiHeading{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .apiHeading label{font-weight:400}
@@ -53,8 +66,12 @@
 .apiHint{padding:0 2px}
 .apiHint code{font:12px/1.5 "SFMono-Regular",Menlo,monospace;-webkit-user-select:text;user-select:text}
 @media(max-width:760px){
- .switchMenu,.apiEndpoints .switchMenu{width:min(290px,52%)}
- .apiEndpoints .switchMenu select{width:100%;max-width:100%}
+ .apiEndpoints .field{flex-direction:column;align-items:stretch;gap:6px}
+ .apiEndpoints .field>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+ .apiEndpoints .switchMenu{width:100%}
+ .apiHeading:has(#apiLite){display:grid;grid-template-columns:1fr auto}
+ .apiHeading:has(#apiLite)>label:first-child{grid-column:1/-1}
+ .apiHeading:has(#apiLite) .liveChoice{justify-self:start}
 }
 @media(max-height:740px){
  #speechSettings .field{min-height:59px;padding:9px 0}

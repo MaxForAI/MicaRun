@@ -231,7 +231,7 @@ function sceneDialog(){
   const choices=rows.map(([k,id])=>{
     const items=[...systemModels,...models].filter(m=>m.kind===kindOf(k)&&(!m.localOnly||usable(m.id)));
     if(kindOf(k)==="chat")items.sort((a,b)=>Number(usable(b.id))-Number(usable(a.id))||bySize(a,b));
-    return `<div class="sceneChoice"><span>${slotNames[k]}</span>
+    return `<div class="sceneChoice"><span>${names[k]||slotNames[k]}</span>
       ${opt("scene-"+k,id,items.map(m=>[m.id,modelName(m.id)+(usable(m.id)?"":" · "+mb(remaining(m)))]))}
       ${usable(id)?icon("check",15):button("sceneDownload",L("安装…"),"","flat link",`data-id="${id}" ${storeState.transfer||state.paused?"disabled":""}`)}</div>`;
   });
@@ -240,10 +240,14 @@ function sceneDialog(){
     ${opt("scene",sceneID,Object.entries(modelScenes).map(([key,v])=>[key,v.title]))}
     <p>${s.description} ${L("使用后只更新所列桌面模型，保留精度和 API 选择。")}</p>
     ${choices.join("")}
-    <p>${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}。${unavailable?L("可能分阶段运行或需要更换小模型。"):""}${busy?L("请先结束当前任务。"):""}</p>
+    <p>${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}${sentenceEnd()}${[unavailable&&L("可能分阶段运行或需要更换小模型。"),busy&&L("请先结束当前任务。")].filter(Boolean).join(wordSpace())}</p>
     ${dialogEnd(button("applyScene",L("使用此配置"),"","primary",missing.length||busy||!ready?"disabled":""))}`);
   $("scene").onchange=e=>showScene(e.target.value);
-  for(const [k] of rows)$("scene-"+k).onchange=e=>{scenePicks[k]=e.target.value;sceneDialog();};
+  for(const [k] of rows){
+    const menu=$("scene-"+k);
+    menu.title=menu.selectedOptions[0]?.text||"";
+    menu.onchange=e=>{scenePicks[k]=e.target.value;sceneDialog();};
+  }
 }
 const directoryActions={
   scenes:()=>showScene(sceneID),

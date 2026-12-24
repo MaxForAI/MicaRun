@@ -21,7 +21,7 @@ function noteRow(n,hit){
   const detail=hit?hit.text:noteBadge(n)+(n.audio?" · "+L("可回听"):"");
   return `<button type="button" data-action="viewNote" data-key="${esc(n.key)}" ${hit?'data-index="'+hit.index+'"':""} class="noteRow">
     ${icon(({meeting:"asr",chat:"chat"})[n.kind]||"note",19)}<span class="noteText">
-    <strong>${esc(n.title)}</strong><small>${esc(detail)}</small></span>
+    <strong title="${esc(n.title)}">${esc(n.title)}</strong><small>${esc(detail)}</small></span>
     <small class="noteStamp">${esc(noteKind(n.kind))} · ${esc(sub)}</small>${icon("right",15)}</button>`;
 }
 function noteIndex(){
