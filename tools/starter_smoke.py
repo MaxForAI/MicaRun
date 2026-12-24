@@ -20,7 +20,10 @@ def run(python, root, home, rounds=3):
     b = Bridge(python, root, home)
     try:
         s = b.state()
-        assert s["installed"] == ["gemma3-270m-dwq"] and not s["workers"], s
+        # The OS can supply Apple Intelligence without adding weights to the app.
+        starter = "gemma3-270m-dwq"
+        local = [model for model in s["installed"] if model != "apple-foundation"]
+        assert local == [starter] and not s["workers"], s
         assert s["asrReserve"] == 0
         b.send("settings", idle=120)
         b.send("profile", force=True)
@@ -32,9 +35,9 @@ def run(python, root, home, rounds=3):
         for n in range(rounds):
             for lang,question in PROMPTS.items():
                 key = f"ask-{lang}-{n}"
-                ask(b, key, question, tokens=56, model="auto" if n else s["installed"][0])
+                ask(b, key, question, tokens=56, model="auto" if n else starter)
                 r = b.done(key)
-                assert r["model"] == s["installed"][0] and r["bits"] == 4, r
+                assert r["model"] == starter and r["bits"] == 4, r
                 answer = r["text"].strip()
                 chunks = "".join(i["text"] for i in b.events if i.get("id") == key and i["event"] == "delta")
                 print(key, r["visibleMs"], r["tps"], repr(answer), flush=True)

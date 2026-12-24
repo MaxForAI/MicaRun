@@ -76,8 +76,9 @@ def test(root, home, fixture=None):
         req("/v1/audio/speech", {"input":"test", "voice":"unknown"}, status=400)
         req("/v1/audio/speech", {"input":"test", "stream":True, "response_format":"wav"}, status=400)
         present = b.state()["installed"]
-        lightweight = "gemma3-270m-dwq" in present and len(present) == 1
-        selected = present[0] if lightweight else (
+        # Apple Foundation Models, when ready, is provided by macOS in either edition.
+        lightweight = [m for m in present if m != "apple-foundation"] == ["gemma3-270m-dwq"]
+        selected = "gemma3-270m-dwq" if lightweight else (
             "qwen3-4b-instruct" if "qwen3-4b-instruct" in present else "qwen3-06-4bit")
         assert {r["id"] for r in req()["data"]} == {"auto",*present,"macos-speech","apple-vision","apple-vision-v2"}
         spec = req("/v1/openapi.json")
