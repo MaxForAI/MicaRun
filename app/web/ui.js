@@ -46,12 +46,16 @@ localized(()=>{pickerNames={
 };});
 const pickerName=id=>id.startsWith("scene-")?slotNames[id.slice(6)]:pickerNames[id];
 const opt = (id,value,pairs) => `<select aria-label="${esc(pickerName(id)||id)}" id="${id}">${pairs.map(([v,s])=>`<option value="${esc(v)}" ${v==value?"selected":""}>${esc(s)}</option>`).join("")}</select>`;
+let libraryBusy=false;
+const engineError=()=>libraryBusy?L("另一个 MicaRun 正在使用此资料库。请在另一个窗口保存工作，退出该应用后重试。"):statusText(lastError);
+const libraryRetryButton=()=>libraryBusy?button("retryLibrary",L("重试"),"","control"):"";
 function shell(){
   const stop=state.paused || state.releasing;
   syncWindow();
   showRecovery();
   $("banner").className="banner"+(lastError?" error":"");
-  setText($("banner"),statusText(lastError) || (stop? (state.releasing?L("正在结束受管任务并核验进程状态…"):state.suspended?L("任务已暂停。继续后按需加载，下载请在模型库恢复。"):L("已暂停接单，推理进程已退出。恢复后会按需加载。")):""));
+  const notice=engineError() || (stop? (state.releasing?L("正在结束受管任务并核验进程状态…"):state.suspended?L("任务已暂停。继续后按需加载，下载请在模型库恢复。"):L("已暂停接单，推理进程已退出。恢复后会按需加载。")):"");
+  setMarkup($("banner"),esc(notice)+libraryRetryButton());
   if(route==="chat" && $("send")) syncComposer();
   if(route==="queue") updateQueue();
   if(route==="video") movieStats();
@@ -628,6 +632,12 @@ const actions={
   inferenceSheet,saveInference,showMetrics,
   observe:()=>post("observe"),disconnect:()=>post("disconnect"),
   new:newChat,send:sendChat,pause,
+  retryLibrary:()=>{
+    if(!libraryBusy)return;
+    libraryBusy=false;lastError="";
+    post("retryLibrary");
+    shell();refreshOpenScene();
+  },
   confirm:()=>{$("dialog").close();holding=false;cancelTurn();post("pause");},
   close:()=>$("dialog").close(),
   resume:()=>post("resume"),cancel:b=>post("cancel",{id:b.dataset.id}),
@@ -702,6 +712,7 @@ function receive(e){
   if(type==="modelPickerCancelled"){apiInstall=null;return;}
   if(type==="store"||type==="progress")return receiveStore(e);
   if(type==="ready"){
+    libraryBusy=false;lastError="";
     ready=true;version=e.version;models=e.models;profile.first=e.first;
     defaults=e.defaults;systemModels=e.systemModels;localChoices={...e.routes};
     initialVideoAudio();
@@ -709,9 +720,10 @@ function receive(e){
     post("profile",{language:profileLanguage()});
     // The scheduler can publish its first state before the registry arrives.
     refreshPage();
-    post("status");shell();return;
+    post("status");shell();refreshOpenScene();return;
   }
   if(type==="state"){
+    const hadCatalog=sceneAvailable();
     const modesChanged=!sameData(state.precisionLibrary,e.precisionLibrary) || state.adaptive!==e.adaptive;
     const policyChanged=state.preference!==e.preference||state.conserve!==e.conserve||state.keepTasks!==e.keepTasks||state.ssdCache!==e.ssdCache;
     const changed=state.paused!==e.paused || state.installed.length!==e.installed.length||state.installed.some(id=>!e.installed.includes(id));
@@ -719,6 +731,7 @@ function receive(e){
     const modelChanged=modesChanged||changes(state)!==changes(e);
     if(state.paused&&!e.paused)$("toast").classList.remove("show");
     state=e;
+    if(!hadCatalog&&sceneAvailable())refreshOpenScene();
     if(route==="chat"&&document.querySelector(".privacy")){
       const msg=chatPrivacy();
       const last=document.querySelector(".privacy").lastChild;
@@ -736,7 +749,10 @@ function receive(e){
              ((changed||modesChanged)&&["chat","asr","video","generate"].includes(route)))refreshPage();
     shell();return;
   }
-  if(type==="fatal"){lastError=e.message;ready=false;shell();return;}
+  if(type==="fatal"){
+    libraryBusy=!!e.libraryBusy;lastError=e.message;ready=false;
+    shell();refreshOpenScene();return;
+  }
   if(type==="error"&&e.scope==="notes"){notebook.waiting="";renderNoteReply();}
   if(type==="error"||type==="notice")return toast(statusText(e.message));
   if(type==="released")return toast((L("已暂停 ·")+" ")+e.exited+(" "+L("个推理进程已退出")));

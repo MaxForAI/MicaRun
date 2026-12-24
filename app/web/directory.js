@@ -222,32 +222,63 @@ function showScene(id){
   }
   sceneDialog();
 }
+function sceneAvailable(){
+  return ready&&Number.isFinite(state.cap);
+}
+function refreshOpenScene(){
+  if($("dialog").open&&$("sceneBody"))showScene(sceneID);
+}
 function sceneDialog(){
-  const s=modelScenes[sceneID], rows=Object.entries(scenePicks);
+  const s=modelScenes[sceneID],rows=Object.entries(scenePicks);
+  const body=sceneAvailable()?sceneControls(s,rows):
+    `<p>${s.description}</p><p>${rows.map(([k])=>names[k]||slotNames[k]).join(" → ")}</p>
+     <p role="status">${esc(engineError()||L("正在读取模型列表，加载完成后即可配置。"))}</p>
+     ${dialogEnd(libraryRetryButton(),L("关闭"))}`;
+  // Keep the native scenario picker mounted if the catalog arrives while it is open.
+  if($("dialog").open&&$("sceneBody")){
+    $("sceneBody").innerHTML=body;
+    $("scene").value=sceneID;
+  }else{
+    modal(`<h3>${L("按场景配置")}</h3>
+      ${opt("scene",sceneID,Object.entries(modelScenes).map(([key,v])=>[key,v.title]))}
+      <div id="sceneBody">${body}</div>`);
+    $("scene").onchange=e=>showScene(e.target.value);
+  }
+  for(const [k] of rows){
+    const menu=$("scene-"+k);
+    if(!menu)continue;
+    menu.disabled=menu.options.length===1&&!menu.value;
+    menu.title=menu.selectedOptions[0]?.text||"";
+    menu.onchange=e=>{scenePicks[k]=e.target.value;sceneDialog();};
+  }
+}
+function sceneModel(k,id){
+  const m=modelBy(id)||systemModel(id);
+  return m?.kind===kindOf(k)&&(!m.localOnly||usable(id))?m:null;
+}
+function sceneControls(s,rows){
   const required=[...new Set(Object.values(scenePicks))];
-  const missing=required.filter(id=>!usable(id)),total=missing.reduce((n,id)=>n+remaining(modelBy(id)),0);
+  const unknown=rows.some(([k,id])=>!sceneModel(k,id));
+  const missing=required.filter(id=>!usable(id)).map(modelBy).filter(Boolean);
+  const total=missing.reduce((n,m)=>n+remaining(m),0);
   const estimated=required.reduce((n,id)=>n+estimateFor(id),0);
   const unavailable=estimated>state.cap;
   const choices=rows.map(([k,id])=>{
     const items=[...systemModels,...models].filter(m=>m.kind===kindOf(k)&&(!m.localOnly||usable(m.id)));
     if(kindOf(k)==="chat")items.sort((a,b)=>Number(usable(b.id))-Number(usable(a.id))||bySize(a,b));
+    const options=items.map(m=>[m.id,modelName(m.id)+(usable(m.id)?"":" · "+mb(remaining(m)))]);
+    const known=sceneModel(k,id);
+    if(!known)options.unshift(["",items.length?L("另选模型"):L("暂无可用模型")]);
     return `<div class="sceneChoice"><span>${names[k]||slotNames[k]}</span>
-      ${opt("scene-"+k,id,items.map(m=>[m.id,modelName(m.id)+(usable(m.id)?"":" · "+mb(remaining(m)))]))}
-      ${usable(id)?icon("check",15):button("sceneDownload",L("安装…"),"","flat link",`data-id="${id}" ${storeState.transfer||state.paused?"disabled":""}`)}</div>`;
+      ${opt("scene-"+k,known?id:"",options)}
+      ${!known?"":usable(id)?icon("check",15):button("sceneDownload",L("安装…"),"","flat link",`data-id="${esc(id)}" ${storeState.transfer||state.paused?"disabled":""}`)}</div>`;
   });
   const busy=recording||requesting||rows.some(([k])=>k==="tts"&&running(speech.task)||k==="asr"&&running(recognition.task)||k==="generate"&&running(motion.task));
-  modal(`<h3>${L("按场景配置")}</h3>
-    ${opt("scene",sceneID,Object.entries(modelScenes).map(([key,v])=>[key,v.title]))}
-    <p>${s.description} ${L("使用后只更新所列桌面模型，保留精度和 API 选择。")}</p>
-    ${choices.join("")}
-    <p>${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}${sentenceEnd()}${[unavailable&&L("可能分阶段运行或需要更换小模型。"),busy&&L("请先结束当前任务。")].filter(Boolean).join(wordSpace())}</p>
-    ${dialogEnd(button("applyScene",L("使用此配置"),"","primary",missing.length||busy||!ready?"disabled":""))}`);
-  $("scene").onchange=e=>showScene(e.target.value);
-  for(const [k] of rows){
-    const menu=$("scene-"+k);
-    menu.title=menu.selectedOptions[0]?.text||"";
-    menu.onchange=e=>{scenePicks[k]=e.target.value;sceneDialog();};
-  }
+  const summary=unknown?L("此预设中的模型不在目录中。请选择其他模型或切换场景。"):
+    `${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}${sentenceEnd()}${[unavailable&&L("可能分阶段运行或需要更换小模型。"),busy&&L("请先结束当前任务。")].filter(Boolean).join(wordSpace())}`;
+  return `<p>${s.description} ${L("使用后只更新所列桌面模型，保留精度和 API 选择。")}</p>
+    ${choices.join("")}<p>${summary}</p>
+    ${dialogEnd(button("applyScene",L("使用此配置"),"","primary",unknown||missing.length||busy?"disabled":""))}`;
 }
 const directoryActions={
   scenes:()=>showScene(sceneID),
@@ -264,7 +295,7 @@ const directoryActions={
     renderLibraryResults();
   },
   applyScene:()=>{
-    if(Object.values(scenePicks).some(id=>!usable(id)))return sceneDialog();
+    if(!sceneAvailable()||Object.entries(scenePicks).some(([k,id])=>!sceneModel(k,id)||!usable(id)))return sceneDialog();
     if(scenePicks.tts&&current("tts")!==scenePicks.tts){stopReading();clearVoice();}
     Object.assign(localChoices,scenePicks);
     post("settings",{routes:scenePicks});

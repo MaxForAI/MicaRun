@@ -315,7 +315,9 @@ preview-ui-test:
 	@set -e; out=$$(mktemp -d "$$PWD/.build/locale.XXXXXXXX"); \
 	 echo "Screenshots: $$out"; \
 	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_LOCALE=1 ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
-	 grep -qx PASS "$$out/result.txt"
+	 grep -qx PASS "$$out/result.txt"; \
+	 MICARUN_UI_CHECK="$$out" MICARUN_TEST_RECOVERY=1 MICARUN_RECOVERY_PHASE=library ".build/desktop-check/preview/MicaRun Preview.app/Contents/MacOS/MicaRun"; \
+	 grep -qx PASS "$$out/library.txt"
 
 preview: deps test preview-app
 

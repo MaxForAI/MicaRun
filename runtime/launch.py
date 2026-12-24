@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from micarun import VERSION
 from micarun.api_server import API, DEFAULT_PORT
 from micarun.api_jobs import ApiJobs, Problem
-from micarun.host import config, create, library
+from micarun.host import config, create, library, LibraryBusy
 from micarun.peers import Hub
 from micarun.engines import RunError
 from micarun.store import Store
@@ -215,6 +215,11 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except LibraryBusy as exc:
+        # The desktop may retry this startup failure once the owner exits.
+        # The exit status is reliable even when the final pipe read arrives late.
+        emit({"event": "error", "code": "libraryBusy", "message": str(exc)})
+        sys.exit(os.EX_TEMPFAIL)
     except RunError as exc:
         emit({"event": "error", "message": str(exc)})
         sys.exit(2)

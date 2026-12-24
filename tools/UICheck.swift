@@ -6,7 +6,23 @@ import WebKit
 final class UICheck {
     let view: WKWebView
     let output: URL
-    init(view:WKWebView, output:URL) { self.view=view; self.output=output }
+    private(set) var libraryLock:Int32 = -1
+
+    init(view:WKWebView, output:URL) {
+        self.view=view
+        self.output=output
+        let env=ProcessInfo.processInfo.environment
+        if env["MICARUN_TEST_RECOVERY"]=="1", env["MICARUN_RECOVERY_PHASE"]=="library" {
+            let data=output.appendingPathComponent("QA-data",isDirectory:true)
+            try? FileManager.default.createDirectory(at:data,withIntermediateDirectories:true)
+            libraryLock=Darwin.open(data.path,O_RDONLY|O_DIRECTORY|O_CLOEXEC)
+            if libraryLock >= 0, flock(libraryLock,LOCK_EX|LOCK_NB) != 0 { releaseTestLibrary() }
+        }
+    }
+
+    func releaseTestLibrary() {
+        if libraryLock >= 0 { Darwin.close(libraryLock); libraryLock = -1 }
+    }
 
     func sleep(_ ms:Int = 250) async throws {
         try await Task.sleep(nanoseconds:UInt64(ms)*1_000_000)
@@ -572,6 +588,13 @@ final class UICheck {
         Task { @MainActor in
             do {
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories:true)
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_RECOVERY"]=="1",
+                   ProcessInfo.processInfo.environment["MICARUN_RECOVERY_PHASE"]=="library" {
+                    try await checkSceneRecovery()
+                    try "PASS\n".write(to:output.appendingPathComponent("library.txt"),atomically:true,encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_ENGINES"] == "1" {
                     try await checkEngines()

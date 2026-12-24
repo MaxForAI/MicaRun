@@ -1,6 +1,10 @@
 """Headless contracts. Tests use the same scheduler as the console."""
 import io
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -79,6 +83,21 @@ class CacheTests(unittest.TestCase):
                     self.fail("two owners")
             with library(data):
                 self.assertEqual(list(data.iterdir()),[])
+
+    def test_desktop_reports_library_busy_before_opening_user_files(self):
+        launch = Path(__file__).resolve().parents[1] / "runtime" / "launch.py"
+        with tempfile.TemporaryDirectory() as path:
+            data = Path(path) / "preview"
+            with library(data):
+                result = subprocess.run(
+                    [sys.executable, "-I", "-B", str(launch), "--data", str(data)],
+                    capture_output=True, text=True, input="", timeout=15)
+                self.assertEqual(result.returncode, os.EX_TEMPFAIL, result.stderr)
+                event = json.loads(result.stdout)
+                self.assertEqual((event["event"], event["code"]), ("error", "libraryBusy"))
+                self.assertEqual(list(data.iterdir()), [])
+            with library(data):
+                self.assertEqual(list(data.iterdir()), [])
 
     def test_frame_limits(self):
         for raw in (b'{"a":"\\uD800"}\n', b'[]\n', b'{bad}', b'{"a":NaN}\n',

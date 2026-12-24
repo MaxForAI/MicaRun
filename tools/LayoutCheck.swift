@@ -22,6 +22,79 @@ extension UICheck {
         try await sleep(160)
     }
 
+    // Keep these events in this process. Calling sendAction directly bypasses
+    // AppKit hit testing and cannot detect a covered or detached toolbar item.
+    func pressSceneButton(at fraction: CGFloat = 0.5) async throws {
+        @MainActor func bounds(_ node: NSView) -> NSRect? {
+            guard !node.isHidden else { return nil }
+            if node.toolTip==L("按场景配置模型") || (node as? NSButton)?.title==L("场景") {
+                return node.convert(node.bounds,to:nil)
+            }
+            for child in node.subviews {
+                if let rect=bounds(child) { return rect }
+            }
+            return nil
+        }
+        guard let window=view.window, let frame=window.contentView?.superview,
+              let rect=bounds(frame),rect.midY>window.contentLayoutRect.maxY,rect.width>0 else {
+            throw NSError(domain:"Layout",code:2,userInfo:[NSLocalizedDescriptionKey:"Scene control missing from toolbar"])
+        }
+        let point=NSPoint(x:rect.minX+rect.width*fraction,y:rect.midY)
+        let stamp=ProcessInfo.processInfo.systemUptime, number=window.windowNumber
+        func event(_ type:NSEvent.EventType) throws -> NSEvent {
+            guard let event=NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],
+                timestamp:stamp+(type == .leftMouseUp ? 0.05:0),windowNumber:number,
+                context:nil,eventNumber:1,clickCount:1,pressure:1) else { throw CocoaError(.coderInvalidValue) }
+            return event
+        }
+        let down=try event(.leftMouseDown)
+        NSApp.postEvent(try event(.leftMouseUp),atStart:true)
+        window.sendEvent(down)
+        try await expect("$('dialog').open && $('scene')?.options.length===5",tries:12)
+    }
+
+    // The QA host holds the actual directory lock before the engine launches.
+    // The child must fail cleanly and retry without replacing this web view.
+    func checkSceneRecovery() async throws {
+        defer { releaseTestLibrary() }
+        guard libraryLock >= 0 else { throw CocoaError(.fileLocking) }
+        try await expect("libraryBusy && !ready && document.querySelector('#banner [data-action=retryLibrary]')")
+        try await perform("setDraft('场景草稿');window.retryFailures=0;const receiveItem=mica.receive;mica.receive=e=>{if(e.libraryBusy)retryFailures++;return receiveItem(e)}")
+        for lang in AppLanguage.supported {
+            try await pickLanguage(lang)
+            try await visit("chat")
+            try await pressSceneButton()
+            try await expect("$('sceneBody').innerText.includes(engineError()) && !document.querySelector('[data-action=applyScene],[data-action=sceneDownload]')")
+            try await checkSurface("busy-"+lang)
+            try await perform("$('dialog').close()")
+        }
+        try await visit("models")
+        try await perform("document.querySelector('[data-action=scenes]').click()")
+        try await expect("$('dialog').open && $('scene') && !ready")
+        try await perform("""
+            window.scenePicker=$('scene')
+            scenePicker.value='code'
+            scenePicker.dispatchEvent(new Event('change'))
+            document.querySelector('#sceneBody [data-action=retryLibrary]').click()
+            """)
+        try await expect("retryFailures===1 && libraryBusy && !ready && $('scene')===scenePicker && $('scene').value==='code'")
+        releaseTestLibrary()
+        try await perform("document.querySelector('#sceneBody [data-action=retryLibrary]').click()")
+        try await expect("""
+            ready && !lastError && !libraryBusy && state.installed.includes(starter) &&
+            $('scene')===scenePicker && $('scene').value==='code' && !!$('scene-chat') &&
+            !document.querySelector('[data-action=retryLibrary]') && !storeState.transfer
+            """)
+        // A removed preset must not be silently replaced by the first option.
+        try await perform("scenePicks.chat='missing-preset';sceneDialog()")
+        try await expect("$('scene-chat').value==='' && document.querySelector('[data-action=applyScene]').disabled && !document.querySelector('[data-action=sceneDownload]')")
+        try await perform("const menu=$('scene-chat');menu.value=starter;menu.dispatchEvent(new Event('change'))")
+        try await expect("!document.querySelector('[data-action=applyScene]').disabled")
+        try await perform("$('dialog').close()")
+        try await visit("chat")
+        try await expect("$('input').value==='场景草稿' && !storeState.transfer && ready")
+    }
+
     private func requireLayout(_ ok:Bool,_ detail:String) throws {
         if !ok { throw NSError(domain:"Layout",code:1,userInfo:[NSLocalizedDescriptionKey:detail]) }
     }

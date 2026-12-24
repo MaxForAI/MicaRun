@@ -44,7 +44,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     private var window: NSWindow!
     private var web: WKWebView!
     let chrome = WindowChrome()
-    private let bridge = Bridge()
+    private var bridge = Bridge()
+    private var canRetryLibrary = false
+    private var pendingScenes = false
     private let connections = Connections()
     #if UI_CHECKS
     private let updates = AppUpdates(defaults:UserDefaults(suiteName:"app.micarun.uitest.updates")!, fetch:{
@@ -86,6 +88,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         media.push = { [weak self] msg in self?.bridge.send(msg) }
         bridge.receive = { [weak self] item in
             guard let self else { return }
+            // EX_TEMPFAIL below reports this once, even if the pipe drains after process exit.
+            if item["code"] as? String == "libraryBusy" { return }
             if item["event"] as? String == "restartChecked", let ticket = item["ticket"] as? String {
                 self.updates.restartChecked(ticket:ticket, allowed:item["allowed"] as? Bool == true)
                 return
@@ -119,10 +123,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             }
             self.deliver(safe)
         }
-        bridge.exited = { [weak self] _ in
-            self?.apiKey = nil
-            self?.media.stopPlaying()
-            self?.deliver(["event":"fatal","message":L("本地引擎意外退出。请重新打开 MicaRun。")])
+        bridge.exited = { [weak self] status in
+            guard let self, !self.closing else { return }
+            self.apiKey = nil
+            self.media.stopPlaying()
+            self.canRetryLibrary = status == EX_TEMPFAIL
+            self.deliver(["event":"fatal","libraryBusy":self.canRetryLibrary,
+                          "message":L("本地引擎意外退出。请重新打开 MicaRun。")])
         }
         let config = WKWebViewConfiguration()
         config.userContentController.addUserScript(WKUserScript(source:AppLanguage.initialScript,
@@ -137,7 +144,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         web.allowsMagnification = false
-        chrome.deliver = { [weak self] in self?.deliver($0) }
+        chrome.deliver = { [weak self] message in
+            guard let self else { return }
+            if !self.booted, message["action"] as? String == "scenes" {
+                self.pendingScenes = true
+                return
+            }
+            self.deliver(message)
+        }
         let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width:1240,height:860)
         let start = NSRect(x:0, y:0, width:min(1160, visible.width-36), height:min(770,visible.height-32))
         window = NSWindow(contentRect:start, styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],
@@ -173,11 +187,19 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         } else { decisionHandler(.cancel) }
     }
 
+    private func startEngine() {
+        do { try bridge.start(at:resources.appendingPathComponent("engine"), cache:cache) }
+        catch { deliver(["event":"fatal","message":L("内置运行时启动失败，请检查应用是否完整。")]) }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !booted else { bridge.send(["op":"status"]); updates.publish(); return }
         booted = true
-        do { try bridge.start(at:resources.appendingPathComponent("engine"), cache:cache) }
-        catch { deliver(["event":"fatal","message":L("内置运行时启动失败，请检查应用是否完整。")]); return }
+        startEngine()
+        if pendingScenes {
+            pendingScenes = false
+            deliver(["event":"command","action":"scenes"])
+        }
         pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.normal,.warning,.critical], queue: .main)
         pressure?.setEventHandler { [weak self] in
             guard let self, let flags = self.pressure?.data else { return }
@@ -224,6 +246,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "observe": connections.refresh()
         case "disconnect": connections.close()
         case "window": chrome.update(msg)
+        case "retryLibrary":
+            // Only a failed directory lease can be retried. Never replace a running engine.
+            guard canRetryLibrary, !closing else { return }
+            canRetryLibrary = false
+            let previous = bridge
+            bridge = Bridge()
+            bridge.receive = previous.receive
+            bridge.exited = previous.exited
+            previous.close()
+            startEngine()
         case "checkUpdate": updates.check()
         case "setAutomaticUpdates":
             if let value = msg["enabled"] as? Bool { updates.setAutomatic(value) }

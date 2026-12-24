@@ -512,8 +512,8 @@ extension UICheck {
                 do { try await checkSurface("\(scheme)-\(lang)-dictation") }
                 catch { failures.append(error.localizedDescription) }
                 try await perform("$('dialog').close()")
-                try await clickToolbar("scenes")
-                try await expect("$('dialog').open && !!$('scene')")
+                try await pressSceneButton(at:layout == .compact ? 0.25 : 0.72)
+                try await expect("!!$('scene-chat') && !!$('scene-tts') && !!$('scene-asr')")
                 do { try await checkSurface("\(scheme)-\(lang)-scenes") }
                 catch { failures.append(error.localizedDescription) }
                 let sceneFit=try await localeFit()

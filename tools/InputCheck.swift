@@ -212,6 +212,12 @@ extension UICheck {
         try await checkMenu("model",seconds:4.1,change:"mica.receive({...state,adaptive:!state.adaptive});handoff('听写','chat','听写内容',{thread:chat,dictate:true})")
         try await expect("!pendingSpeech.length && chat.draft==='听写' && editor.value==='听写'")
 
+        try await pressSceneButton()
+        try await checkMenu("scene",seconds:1.45)
+        try await checkMenu("scene-chat",seconds:1.45)
+        try await perform("document.querySelector('#dialog [data-action=close]').click()")
+        try await expect("!$('dialog').open && editor===$('input') && editor.value==='听写'")
+
         try await perform("go('models');$('modelQuery').focus();window.searchBox=$('modelQuery')")
         mark("tongyi")
         try await expect("composing===searchBox")
@@ -238,6 +244,6 @@ extension UICheck {
             window.manuscriptTop=manuscript.scrollTop;refreshPage()
             """)
         try await expect("$('script')===manuscript && $('script').value===speech.text && $('script').selectionStart===82 && $('script').selectionEnd===87 && $('script').selectionDirection==='backward' && $('script').scrollTop===manuscriptTop && document.activeElement===$('script')")
-        print("PASS native marked text, middle insertion, Return, dictation, drafts, search and 9 pop-ups")
+        print("PASS native marked text, middle insertion, Return, dictation, drafts, search and 11 pop-ups")
     }
 }

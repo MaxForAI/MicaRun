@@ -21,7 +21,7 @@ function syncWindow(){
     badge:updateBadge(),locked:$("dialog").open,
     chip:state.chip||"Apple Silicon",total:GiB(state.total),used:mb(used),count:n,live:!!(ready&&!stop),
     fill:Math.min(1,used/(state.cap||1)),
-    status:stop?L("已暂停"):!ready?L("连接中"):queued?L("排队中"):n?L("运行中"):state.warmVoice?L("语音已就绪"):state.warm?L("模型已就绪"):L("按需加载"),
+    status:lastError?L("未连接"):stop?L("已暂停"):!ready?L("连接中"):queued?L("排队中"):n?L("运行中"):state.warmVoice?L("语音已就绪"):state.warm?L("模型已就绪"):L("按需加载"),
     playback:turn||reading?"stopReading":route!=="tts"&&livePlaying(speech.task)?"stopLive":"",
     readingTitle:turn?L("停止本轮"):reading?L("停止朗读"):L("停止播放"),
     manage:!!(ready&&!state.releasing),memoryAction:stop?"resume":"pause",
