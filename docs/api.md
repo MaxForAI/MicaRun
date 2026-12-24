@@ -25,6 +25,10 @@ curl -sS "$BASE/chat/completions" -H "Authorization: Bearer $KEY" \
 
 对话和可恢复对话作业的 `request` 用 `context_window`、`kv_bits`。0 表示自动。窗口含输入和回答，手动范围为 256 至 32768。KV 可手动指定 8 或 16 位，独立于权重。8 位要求支持的布局。系统模型只接受自动 KV 且仅用于实时对话。MLX 和 GGUF 可从持久作业断点继续。指定不支持的配置会报错。
 
+从本地预览 1906 起，自动 KV 在受支持的普通文本对话中，可按内存预算或持续压力在同一窗口内从 16 位转为 8 位续写。已输出的 token 保持原样，后续文本可能变化。手动选定的 KV 位宽不会改变。工具、结构化输出、批处理和系统模型不走这条切换路径。切换成功后，本轮保持 8 位，下一轮重新评估。
+
+非流式的 `X-MicaRun-KV-Bits` 为最终位宽。SSE 响应开始时只能发送初始位宽，请启用 `stream_options.include_usage`，在末尾用量块读取 `micarun.kvBits`。切换后，`micarun.diagnostics` 会记录初始位宽 `kvBeforeBits`、切换点 `kvChangeToken`、原因 `kvChangeReason`（预算不足 `budget`、持续压力 `pressure` 或恢复时内存不足 `resume`），以及同窗口下调度预留减少的字节数 `kvReservationDelta`。该值与进程实测占用不同。收到下一段可见文字时，`kvResumeMs` 记录从决定切换到此时的毫秒数。MLX 逐层调整另有 `mlpBaseBits`、`mlpLowBits`、`mlpAdjustedLayers`、`mlpTotalLayers` 和 `mlpRestored`。
+
 普通对话可选 `overflow: "compact"`。只有超限时才摘录较早的完整轮次，尽量保留最近的对话，开头的系统指令和最后一个问题原样保留。此操作可能丢失信息。无法缩短时仍会拒绝。结构化或带工具的请求请由调用方整理。压缩情况见 `micarun.compactedTurns`、`originalPromptTokens` 和 `usage.prompt_tokens`。
 
 非流式响应和对话作业结果的 `micarun` 字段提供 `engine`、`context`、`kvBits` 和 `diagnostics`。SSE 需要 `"stream_options":{"include_usage":true}`，请读取结束前的用量块。响应头提供 `X-MicaRun-Engine`、`X-MicaRun-Context` 和 `X-MicaRun-KV-Bits`。系统模型的 0 表示精度由系统管理。首字和首段音频延迟包括排队。进程采样峰值不含系统服务内存。释放耗时可查 `GET /v1/runtime` 的 `lastReleaseMs`。

@@ -7,7 +7,7 @@ import threading
 import time
 
 from .machine import MIB, GIB
-from .memory_plan import choose_window, window_fields, input_bound
+from .memory_plan import choose_window, window_fields, input_bound, token_charge, window_charge
 from .selection import eligible, member, profile, select
 from .engines import RunError
 from .capabilities import speech_file
@@ -203,6 +203,13 @@ class Task:
     stable_since: float = 0
     charge: int = 0
     window: dict = field(default_factory=dict)
+    # Live KV can move down only once per answer. No original prompt is
+    # reconstructed from text: a replay uses the same window and token IDs.
+    kv_pending: str = ""
+    kv_change: dict = field(default_factory=dict)
+    kv_warning_since: float = 0
+    kv_started: float = 0
+    prompt_tokens: int = 0
     # Only a fresh, foreground desktop turn may drop its provisional autosave.
     provisional_autosave: bool = False
     started: float = 0
@@ -340,6 +347,9 @@ def profiles(job, model, pressure):
     if job.next_bits or job.reloads:
         return [job.next_bits or job.bits]
     cached = sorted((b for k,b in job.variants if k==key and (k,b) not in job.manual_copies),reverse=True)
+    if job.kv_pending and job.bits in (source,*cached):
+        # A KV rebuild alone must never silently change the weights.
+        return [job.bits]
     if pressure != "warning":
         return [source,*cached]
     if job.deep:
@@ -351,6 +361,44 @@ def profiles(job, model, pressure):
 
 def variant_cost(job, model, bits):
     return reservation(model, job.variants.get((model["id"], bits)))
+
+
+def can_rebuild_kv(job, row):
+    """Only token-replayable, non-structured Auto turns can change KV format."""
+    return bool(job.kind=="chat" and job.prefix and job.window.get("kvBits")==16
+                and job.window.get("context") and not job.args.get("kvBits")
+                and not (job.batch or job.probing or job.maintenance or job.preparing
+                         or job.args.get("embedding") or job.args.get("contract") or job.kv_change)
+                and row.get("engine","mlx") in ("mlx","llama.cpp") and row.get("kv8")
+                and token_charge(row,8)<token_charge(row,16))
+
+
+def kv_relief(job, row, pressure, budget_room, now):
+    """Identify a useful, bounded 16 -> 8 replay, without allocating a second KV."""
+    if (pressure=="critical" or job.kv_pending or job.next_bits or job.yield_requested.is_set() or job.cancel.is_set()
+            or not can_rebuild_kv(job,row) or job.cursor>=job.args.get("maxTokens",512)):
+        return ""
+    if pressure!="warning":
+        job.kv_warning_since=0
+    if budget_room>=0 and pressure!="warning":
+        return ""
+    # Compare *net* reservation relief, including the MLX attention workspace.
+    delta=job.window.get("kvReliefBytes",0)
+    if delta<=0:
+        return ""
+    if budget_room<0:
+        return "budget" if delta>=-budget_room else ""
+    # A transient warning or nearly complete answer rarely justifies replay.
+    # MLX grows KV lazily, so price the populated prefix, not the window limit.
+    populated=job.prompt_tokens+job.cursor
+    if row.get("engine")=="llama.cpp":
+        # The native worker rounds prompt + output limit up to a 256-token block.
+        populated=((job.prompt_tokens+job.args.get("maxTokens",512)+255)//256)*256
+    delta=min(delta,populated*(token_charge(row,16)-token_charge(row,8)))
+    if delta<64*MIB or job.args.get("maxTokens",512)-job.cursor<16:
+        return ""
+    job.kv_warning_since=job.kv_warning_since or now
+    return "pressure" if now-job.kv_warning_since>=2 else ""
 
 
 def lighter_copy(job, row, pressure, free, level, now):
@@ -374,8 +422,11 @@ def lighter_copy(job, row, pressure, free, level, now):
     # Ignore small savings and avoid promoting a 3-bit copy in balanced mode.
     options = sorted((b for k,b in job.variants if k == name and b < job.bits and (k,b) not in job.manual_copies
                       and (b >= 4 or job.deep)),reverse=not job.deep)
+    # Compare identical windows. A long context must not make a nearly
+    # identical weight copy look like a worthwhile cold restart.
+    context,kv=job.window.get("context"),job.window.get("kvBits")
     for bits in options:
-        if variant_cost(job,row,bits) + 64*MIB <= job.charge:
+        if window_charge(row,variant_cost(job,row,bits),context,kv) + 64*MIB <= job.charge:
             return bits
     return 0
 
@@ -556,10 +607,22 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
                 if not job.batch and not job.args.get("embedding") and (row.get("context") or row.get("engine")):
                     args=job.args
                     if job.prefix and job.window:
-                        args=dict(args,contextWindow=job.window["context"],kvBits=job.window["kvBits"])
+                        previous=job.window["kvBits"]
+                        context=job.window["context"]
+                        # Keep the exact excerpt and every committed ID. Refuse to
+                        # upcast a live 8-bit prefix, even after memory recovers.
+                        if (can_rebuild_kv(job,row) and
+                                (job.kv_pending or window_charge(row,cost,context,16)>room_for_chat)
+                                and window_charge(row,cost,context,8)<window_charge(row,cost,context,16)):
+                            previous=8
+                        args=dict(args,contextWindow=context,kvBits=previous)
                     window=choose_window(row,args,cost,room_for_chat,pressure,bound=requested)
                     if window.get("windowError"):
                         continue
+                    if window["kvBits"]==16 and window["kv8"] and not job.args.get("kvBits"):
+                        window["kvReliefBytes"]=max(0,window["bytes"]-window_charge(row,cost,window["context"],8))
+                    if job.prefix and job.window.get("kvBits")==16 and window["kvBits"]==8:
+                        window["kvReliefBytes"]=window_charge(row,cost,window["context"],16)-window["bytes"]
                     windows[key,bits,tier]=window
                     cost=window["bytes"]
                 cost += job.batch_reserve

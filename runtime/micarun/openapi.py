@@ -230,7 +230,13 @@ def schema(available, defaults, port, shared=False, *, embedding_auto=None, comp
                   usage=fields(prompt_tokens=integer, completion_tokens=integer, total_tokens=integer))
     chat["properties"]["micarun"]={"type":"object","properties":{
         "engine":string,"kvBits":integer,"context":integer,"compacted":boolean,
-        "compactedTurns":integer,"originalPromptTokens":integer,"diagnostics":{"type":"object"}}}
+        "compactedTurns":integer,"originalPromptTokens":integer,"diagnostics":{"type":"object","properties":{
+            "kvBits":integer,"kvBeforeBits":integer,"kvChangeToken":integer,
+            "kvChangeReason":{"type":"string","enum":["budget","pressure","resume"]},
+            "kvReservationDelta":{"type":"integer","description":"同一窗口下减少的调度预留字节数，非实测占用。"},
+            "kvResumeMs":{"type":"integer","description":"从调度器决定切换到下一个可见文本片段的毫秒数。"},
+            "mlpBaseBits":integer,"mlpLowBits":integer,"mlpAdjustedLayers":integer,
+            "mlpTotalLayers":integer,"mlpRestored":boolean}}}}
     responses = {"chat":chat, "asr":fields(model=string,text=string), "video":video}
     error = {"description":"请求或推理失败。",
              "content":{json_type:{"schema":fields(error=fields(message=string,type=string,code=string))}}}

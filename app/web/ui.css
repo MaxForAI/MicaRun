@@ -274,6 +274,10 @@ dialog .primary,dialog .control,dialog .destructive{min-height:30px;min-width:65
 .inferenceSheet .field select{width:140px;max-width:46%;flex-shrink:0}
 .inferenceSheet .field p{line-height:1.55;margin:4px 0 0}
 .inferenceSheet .modelFacts{font-variant-numeric:tabular-nums}
+.inferenceReport{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;max-height:calc(90vh - 48px)}
+.inferenceReport .metricsBody{min-width:0;overflow:auto;overscroll-behavior:contain;padding-inline-end:6px}
+.inferenceReport .metricsBody p:last-child{margin-bottom:0}
+.inferenceReport .metricsBody:focus-visible{outline-offset:2px}
 .inferenceSheet .modelFacts>div>span:first-child{color:var(--muted);text-align:left}
 .systemNote{display:block;margin:0 0 12px}
 .answerfoot small{min-width:0;overflow-wrap:anywhere}

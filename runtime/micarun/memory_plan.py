@@ -89,6 +89,35 @@ def kv_unit(row,bits):
     return fp16
 
 
+def _fixed_bytes(row, base):
+    """The original model reservation includes its registered FP16 KV window."""
+    unit=kv_unit(row,16)
+    registered=row.get("context") or 4096
+    original=(row.get("estimateMiB") or 0)*MIB
+    indirect=max(0,original-base)
+    weights=max(0,(row.get("bytes") or 0)-indirect)
+    fixed=max(base-registered*unit, weights+min(384*MIB, max(0,base-weights)//2))
+    if unit and row.get("engine","mlx")=="mlx":
+        fixed=max(fixed,weights+1280*MIB)
+    return fixed
+
+
+def token_charge(row, precision):
+    # Quantized MLX attention can materialize a [heads, 256, tokens] score
+    # matrix. This temporary workspace is not part of the KV arrays.
+    scratch=0
+    if precision==8 and row.get("engine","mlx")=="mlx":
+        scratch=4*256*row.get("queryHeads",0)
+    return kv_unit(row,precision)+scratch
+
+
+def window_charge(row, base, context, bits):
+    """Price a fixed context, including after a live weight transition."""
+    if not context or bits not in (8,16) or not row.get("kvBytesPerToken"):
+        return base
+    return max(base, _fixed_bytes(row,base)+token_charge(row,bits)*context)
+
+
 def choose_window(row, args, base, room, pressure, *, bound=None):
     """base already includes the old window. Charge only incremental cache once.
     For large baselines also enforce a weights + activation + KV lower bound.
@@ -107,25 +136,11 @@ def choose_window(row, args, base, room, pressure, *, bound=None):
                         "所选窗口超过系统模型支持的上下文长度。" if requested>ceiling else None))
     if bits==8 and not can8:
         return dict(engine=engine,windowError="此模型未验证 8 位 KV 缓存，请使用自动或 16 位。")
-    unit=kv_unit(row,16)
     # Never shrink the original reservation when changing KV precision.
     # The resolver already priced a chosen lower-bit copy in base.
-    original=(row.get("estimateMiB") or 0)*MIB
-    indirect=max(0,original-base)
-    weights=max(0,(row.get("bytes") or 0)-indirect)
-    fixed=max(base-registered*unit, weights+min(384*MIB, max(0,base-weights)//2))
-    # Include Python/Metal working memory in addition to the KV arrays.
-    # MLX quantized attention can materialize a [heads, 256, tokens] score
-    # matrix; the FP16 fused kernel need not. Keep scratch out of kvBytes.
-    if unit and engine=="mlx":
-        fixed=max(fixed,weights+1280*MIB)
-    def charge_per_token(precision):
-        scratch=0
-        if precision==8 and engine=="mlx":
-            scratch=4*256*row.get("queryHeads",0)
-        return kv_unit(row,precision)+scratch
+    fixed=_fixed_bytes(row,base)
     def fit(precision):
-        step=charge_per_token(precision)
+        step=token_charge(row,precision)
         if room<base:
             return 0
         if not step:
@@ -135,22 +150,20 @@ def choose_window(row, args, base, room, pressure, *, bound=None):
     target=bound if bound is not None else input_bound(args)
     if not bits:
         needs=min(ceiling,requested or target)
-        bits=8 if (can8 and charge_per_token(8)<charge_per_token(16) and
+        bits=8 if (can8 and token_charge(row,8)<token_charge(row,16) and
                    (pressure=="warning" or needs>fit(16))) else 16
     safe=fit(bits)
     wanted=requested or min(ceiling,max(registered,((target+1023)//1024)*1024))
     actual=min(wanted,safe)
-    step=charge_per_token(bits)
-    cost=max(base,fixed+step*actual) if step else base
     error=None
     if requested>ceiling:
         error=f"当前模型已验证的上下文上限为 {ceiling} 个 token。"
     elif requested>safe or actual<min(256,registered):
         # Show the real charge to the scheduler so it can wait for busy workers.
         actual=min(ceiling,wanted)
-        cost=max(base,fixed+step*actual) if step else base
+    cost=window_charge(row,base,actual,bits)
     return dict(engine=engine,trainedContext=trained,context=actual,maxContext=safe,
-                kvBits=bits,kv8=can8,bytes=cost,kvBytes=kv_unit(row,bits)*actual if step else None,
+                kvBits=bits,kv8=can8,bytes=cost,kvBytes=kv_unit(row,bits)*actual if kv_unit(row,bits) else None,
                 windowError=error)
 
 

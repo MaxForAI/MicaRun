@@ -225,7 +225,7 @@ class Chat:
                     raise Yielded
                 if not self.handoff_at:
                     packet = (json.dumps({"id":task.id,"target":task.sent_target,"handoff":True,
-                                          "allowance":task.cache_limit})+"\n").encode()
+                                          "allowance":task.cache_limit,"lowerKV":bool(task.kv_pending)})+"\n").encode()
                     if not select.select([], [self.p.stdin], [], 0)[1]:
                         raise Yielded
                     if self._write(packet)!=len(packet):
@@ -310,6 +310,8 @@ class Chat:
         window=task.window
         backend=window.get("engine",model.get("engine","mlx"))
         request.update(context=window.get("context",model["context"]),kvBits=window.get("kvBits",16))
+        if task.kv_change:
+            request["kvBoundary"]=task.kv_change["kvChangeToken"]
         if task.batch:
             request["batch"] = task.batch
         if (task.prefix_config.get("budget") and not task.resumed and not task.maintenance
@@ -367,6 +369,7 @@ class Chat:
                 return {}  # keep the user's original idle deadline
             if event["event"] == "prefill":
                 task.prefilling = True
+                task.prompt_tokens = event.get("promptTokens",0)
                 self.changed()
             elif event["event"] == "calibrating":
                 emit("stage", label=f'本机校准 · {event["index"]} / {event["total"]}')

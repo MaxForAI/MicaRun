@@ -48,6 +48,13 @@ enum ProtocolChecks {
             #"{"event":"done","engine":"llama.cpp","context":12288,"kvBits":8,"compacted":true,"diagnostics":{"outcome":"done","totalMs":215.2,"sampledPeakBytes":456,"longestStage":"prefill"}}"#.utf8))
         precondition(event.engine == "llama.cpp" && event.kvBits == 8 && event.compacted == true
                      && event.diagnostics?.sampledPeakBytes == 456 && event.diagnostics?.longestStage == "prefill")
+        let precision = try JSONDecoder().decode(RuntimeDiagnostics.self, from: Data(
+            #"{"outcome":"done","totalMs":1250,"kvBeforeBits":16,"kvBits":8,"kvChangeToken":28,"kvReservationDelta":1024,"kvChangeReason":"budget","kvResumeMs":32,"mlpAdjustedLayers":4,"mlpTotalLayers":28,"mlpBaseBits":4,"mlpLowBits":3,"mlpRestored":true}"#.utf8))
+        precondition(precision.kvBeforeBits == 16 && precision.kvBits == 8 && precision.kvChangeToken == 28
+                     && precision.kvReservationDelta == 1024 && precision.kvChangeReason == "budget"
+                     && precision.kvResumeMs == 32 && precision.mlpAdjustedLayers == 4
+                     && precision.mlpTotalLayers == 28 && precision.mlpBaseBits == 4
+                     && precision.mlpLowBits == 3 && precision.mlpRestored == true)
         let options = ChatOptions(firstTextTimeout: 1.5)
         precondition(options.firstTextTimeout == 1.5 && options.arguments([])["firstTextTimeout"] == nil)
     }

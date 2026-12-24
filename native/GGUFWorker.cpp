@@ -183,7 +183,7 @@ struct Decoder {
             ids.push_back(token);
         }
         const int tokenizeMs=ms(start);
-        send({{"event","prefill"}});
+        send({{"event","prefill"},{"promptTokens",prompt}});
         auto prefill=Clock::now();
         // Allocate only this turn's working set. Do not reserve 32K for a greeting.
         reset(min(window,((prompt+limit+255)/256)*256),kv);
@@ -200,9 +200,15 @@ struct Decoder {
             llama_batch_ext_set_output_logits(batch.get(),count-1,true);
             require(!llama_process(ctx,LLAMA_PROCESS_TYPE_DECODE,batch.get()));
         };
-        for(int i=0;i<prompt;i+=512){
+        // A precision switch must reconstruct the new KV layout. Treat the
+        // already committed part as a fixed prefix. Ordinary restarts retain
+        // the original single-token decode boundaries.
+        const int changed=req.value("kvBoundary",0);
+        require(changed>=0 && changed<=int(restored.size()) && (changed==0 || kv==8));
+        const int fixed=prompt+changed;
+        for(int i=0;i<fixed;i+=512){
             checkpoint(req,int(restored.size()));
-            evaluate(i,min(512,prompt-i));
+            evaluate(i,min(512,fixed-i));
         }
         unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(
             llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
@@ -212,7 +218,7 @@ struct Decoder {
             llama_sampler_chain_add(sampler.get(),llama_sampler_init_temp(temp));
             llama_sampler_chain_add(sampler.get(),llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         } else llama_sampler_chain_add(sampler.get(),llama_sampler_init_greedy());
-        for(int i=prompt;i<int(ids.size());++i){
+        for(int i=fixed;i<int(ids.size());++i){
             checkpoint(req,int(restored.size()));
             evaluate(i,1);
         }

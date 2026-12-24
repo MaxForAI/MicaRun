@@ -7,11 +7,37 @@ NUMERIC = ("verifyMs", "loadMs", "tokenizeMs", "prefillMs", "decodeMs", "diskRea
            "preparationMs", "beforeGenerateMs", "firstAudioMs", "firstTextMs", "retryAfterMs")
 
 
+def layer_metrics(transitions):
+    """Summarize actual MLP changes. Keep IDs, labels and paths out of diagnostics."""
+    peak=None
+    restored=False
+    for change in transitions:
+        if not isinstance(change,dict) or change.get("scope")!="mlp":
+            continue
+        layers=change.get("layers")
+        total,base,bits=(change.get(k) for k in ("layerCount","baseBits","bits"))
+        if (not isinstance(layers,list) or any(type(n)!=int for n in (total,base,bits))
+                or not 0<=len(layers)<=total<=65536 or not 1<=bits<=base<=32):
+            continue
+        if layers and bits<base:
+            if not peak or len(layers)>peak["mlpAdjustedLayers"]:
+                peak=dict(mlpBaseBits=base,mlpLowBits=bits,mlpAdjustedLayers=len(layers),mlpTotalLayers=total)
+            restored=False
+        elif peak and not layers and bits==base==peak["mlpBaseBits"] and total==peak["mlpTotalLayers"]:
+            restored=True
+    return dict(peak,mlpRestored=restored) if peak else {}
+
+
 def observe(task, event, data):
     metrics = task.metrics
     if event == "started":
         metrics["queueMs"] = data.get("waitMs", 0)
-    elif event == "delta" and data.get("text") and "firstTextMs" not in metrics:
+    elif event == "delta" and data.get("text"):
+        if task.kv_started and task.kv_change:
+            metrics["kvResumeMs"]=max(0,round((time.monotonic()-task.kv_started)*1000))
+            task.kv_started=0
+        if "firstTextMs" in metrics:
+            return
         metrics["firstTextMs"] = elapsed(task)
     elif event == "audio" and data.get("pcm") and "firstAudioMs" not in metrics:
         metrics["firstAudioMs"] = elapsed(task)
@@ -51,6 +77,9 @@ def observe(task, event, data):
         if task.window:
             fields.update({k:task.window[k] for k in ("engine","kvBits","context","kvBytes")
                            if task.window.get(k) is not None})
+            fields.update(task.kv_change)
+            if task.transitions and fields.get("engine")=="mlx":
+                fields.update(layer_metrics(task.transitions))
             fields["rateScope"]="endToEnd" if fields.get("engine")=="foundation" else "decode"
             if type(data.get("tps")) in (float,int) and 0<=data["tps"]<1e7:
                 fields["tokensPerSecond"]=round(data["tps"],2)

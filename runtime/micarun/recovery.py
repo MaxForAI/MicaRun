@@ -153,8 +153,8 @@ class Record:
             motion=dict(peaks=cp.peaks,times=cp.times,hashes={str(k):v for k,v in cp.hashes.items()})
         saved_args=job.args
         if job.kind=="chat" and job.prefix and job.window.get("context"):
-            # A resumed prefix must see the exact same excerpt and cache
-            # precision, even if the new process has more free memory.
+            # Legacy readers need the effective settings. Only new, explicitly
+            # marked Auto records may rebuild 16-bit KV at a lower precision.
             saved_args=dict(job.args,contextWindow=job.window["context"],kvBits=job.window["kvBits"])
         state=dict(schema=SCHEMA, id=job.id, kind=job.kind, args=saved_args,
                    background=job.background, time=int(time.time()), cursor=job.cursor,
@@ -164,6 +164,11 @@ class Record:
                    transitions=job.transitions, adaptive=job.adaptive,
                    finalBits=job.final_bits, fixedTail=job.fixed_tail, percent=job.percent,
                    artifacts=self.sealed)
+        if job.kind=="chat" and job.prefix and job.window.get("context"):
+            if not job.args.get("kvBits") and job.window["kvBits"]==16:
+                state["kvAuto"]=True
+            if job.kv_change:
+                state["kvChange"]=job.kv_change
         payload=encoded(state)
         if len(payload)>4*MIB:
             raise RunError(BAD)
@@ -223,6 +228,19 @@ class Record:
                     or any(type(n)!=int or n<0 or n>=2**31 for n in s["prefix"])
                     or not all(isinstance(x,str) for x in s["pieces"])):
                 raise RunError(BAD)
+            if "kvAuto" in s and (s["kvAuto"] is not True or not s["cursor"]
+                    or args.get("kvBits")!=16 or not args.get("contextWindow")):
+                raise RunError(BAD)
+            if "kvChange" in s:
+                change=s["kvChange"]
+                if (not isinstance(change,dict) or set(change)!=
+                        {"kvBeforeBits","kvChangeToken","kvChangeReason","kvReservationDelta"}
+                        or args.get("kvBits")!=8 or not args.get("contextWindow")
+                        or type(change["kvBeforeBits"])!=int or change["kvBeforeBits"]!=16
+                        or type(change["kvChangeToken"])!=int or not 0<change["kvChangeToken"]<=s["cursor"]
+                        or type(change["kvReservationDelta"])!=int or not 0<change["kvReservationDelta"]<2**48
+                        or change["kvChangeReason"] not in ("resume","pressure","budget")):
+                    raise RunError(BAD)
         if s["kind"]=="asr":
             progress=s["progress"]
             samples=progress.get("samples",0)
@@ -302,6 +320,14 @@ class Record:
         job.percent=s["percent"]
         job.pieces=s["pieces"]
         job.prefix=s["prefix"]
+        if job.kind=="chat" and job.prefix:
+            # Missing permission means a legacy or manually pinned checkpoint.
+            # A prior 8-bit prefix also stays pinned through all future resumes.
+            if job.args.get("contextWindow") and job.args.get("kvBits") in (8,16):
+                job.window=dict(context=job.args["contextWindow"],kvBits=job.args["kvBits"])
+            if s.get("kvAuto"):
+                job.args["kvBits"]=0
+            job.kv_change=s.get("kvChange",{})
         job.fingerprint=tuple(tuple(i) if isinstance(i,list) else i for i in s["fingerprint"])
         job.resumed=1
         job.record=self

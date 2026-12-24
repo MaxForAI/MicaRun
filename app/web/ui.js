@@ -215,7 +215,9 @@ function answer(t,i){
   if(t.status==="done" && t.precisionLevel)status+=modelBy(t.model)?.localOnly?(t.precisionLevel===2?(" "+L("· 极简档")):(" "+L("· 轻量档"))):(" "+L("· 混合精度"));
   if(t.status==="done" && t.reloads?.length)status+=(" "+L("· 已从")+" ")+t.reloads[0].beforeBits+(" "+L("位切换"));
   if(t.status==="done" && t.transitions?.length) status+=(" "+L("· 动态精度")+" ")+t.transitions.length+(" "+L("次"));
-  if(t.status==="done" && t.resumed) status+=(" "+L("· 已恢复")+" ")+t.resumed+(" "+L("次"));
+  const kvChange=t.status==="done" && t.diagnostics?.kvBeforeBits;
+  if(kvChange)status+=` · KV ${kvChange} → ${t.diagnostics.kvBits} bit`;
+  if(t.status==="done" && t.resumed && (!kvChange || t.resumed>1)) status+=(" "+L("· 已恢复")+" ")+t.resumed+(" "+L("次"));
   if(t.compacted)status+=" · "+L("已摘录 {0} 轮对话",t.compactedTurns);
   const aside=running(t)&&!t.utterance&&t.engine!=="foundation"&&!modelBy(t.model)?.system?(t.background?("<small>"+L("后台")+"</small>"):button("asideChat",L("转到后台"),"","flat link",'data-id="'+t.id+("\" title=\""+L("允许前台语音提问优先处理")+"\""))):"";
   const archive=ready&&t.status==="done"&&t.text?button("chatToNotes","","note","mini",`data-i="${i}" title="${L("将对话整理到资料库")}" aria-label="${L("将对话整理到资料库")}"`):"";

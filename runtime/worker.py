@@ -36,7 +36,7 @@ from micarun.prefix import PrefixCache, STEP, Turn
 
 requests = queue.Queue()
 # Writer and reader watch the same immutable tuple under CPython's GIL.
-instruction = ("", 0, False, 0)
+instruction = ("", 0, False, 0, False)
 checkpoint = Checkpoint()
 prefix_bank = PrefixCache()
 
@@ -50,11 +50,45 @@ def read_requests():
                 requests.put(msg)
                 continue
             instruction = (msg["id"], msg["target"], msg.get("handoff") is True,
-                           msg.get("allowance", 0))
+                           msg.get("allowance", 0), msg.get("lowerKV") is True)
             if "messages" in msg:
                 requests.put(msg)
     finally:
         requests.put(None)
+
+
+def compact_checkpoint(key, ids, level, layers, allowance):
+    """Convert a bounded, evaluated MLX prefix one layer at a time after decode stops.
+
+    No live reader can use the old context. A partial conversion is discarded
+    and the parent can still replay the committed IDs with the same window.
+    """
+    import mlx.core as mx
+    from mlx_lm.models.cache import KVCache
+    from micarun.handoff import MAX_BYTES
+    checkpoint.clear()
+    if not key or not layers or not allowance:
+        return 0
+    try:
+        # Accept only ordinary, packed half-precision layers. Check capacity
+        # (not just the logical offset) before allocating even the first copy.
+        if not all(type(layer) is KVCache and layer.offset==len(ids)
+                   and all(t.dtype in (mx.float16,mx.bfloat16) and t.shape[-1]%64==0
+                           for t in (layer.keys,layer.values)) for layer in layers):
+            return 0
+        size=sum(layer.nbytes for layer in layers)
+        if size*17>min(MAX_BYTES,allowance)*32:
+            return 0
+        for i in range(len(layers)):
+            packed=layers[i].to_quantized(group_size=64,bits=8)
+            mx.eval(packed.keys,packed.values)
+            layers[i]=packed
+        return checkpoint.save(key,ids,level,layers,allowance,bits=8)
+    except (AttributeError,TypeError,ValueError,RuntimeError,MemoryError):
+        checkpoint.clear()
+        return 0
+    finally:
+        mx.clear_cache()
 
 
 def complete(model, tokenizer, adapter, task, context):
@@ -75,10 +109,14 @@ def complete(model, tokenizer, adapter, task, context):
     prompt = turn.prompt
     kv8 = task.get("kvBits")==8
     if kv8:
-        # The checkpoint and prefix stores currently contain unquantized KV only.
+        # Compact KV is private to one invocation and never enters prefix storage.
         task.pop("cache",None)
-        checkpoint.clear()
+        if checkpoint.bits!=8 or checkpoint.owner!=task.get("resumeKey"):
+            checkpoint.clear()
         prefix_bank.saved=None
+        if task.get("prefix"):
+            # A warm handoff may have just freed a much larger 16-bit context.
+            mx.clear_cache()
     tokenize_ms = round((time.monotonic()-before_tokenizer)*1000, 2)
     limit = task["maxTokens"]
     if len(prompt) + limit > context:
@@ -100,11 +138,11 @@ def complete(model, tokenizer, adapter, task, context):
             _ = detok.last_segment
 
     def target():
-        rid, level, _, _ = instruction
+        rid, level, _, _, _ = instruction
         return level if adapter is not None and rid == task["id"] else 0
 
     def asked_to_yield():
-        rid, _, handoff, _ = instruction
+        rid, _, handoff, _, _ = instruction
         return handoff and rid == task["id"]
 
     def progress(count, total):
@@ -124,7 +162,7 @@ def complete(model, tokenizer, adapter, task, context):
     stopped = False
     handed_off = False
     if key and task.get("interruptible"):
-        emit("prefill")
+        emit("prefill", promptTokens=len(prompt))
     with wired_limit(model, [generation_stream]):
         while len(committed) < limit:
             level = target()
@@ -137,7 +175,7 @@ def complete(model, tokenizer, adapter, task, context):
             # The in-flight checkpoint is private to its invocation. Cross-turn
             # reuse starts only on new requests, at source precision.
             ids = prompt + committed
-            cache, offset = checkpoint.take(key, ids, level)
+            cache, offset = checkpoint.take(key, ids, level,bits=8 if kv8 else 16)
             if cache is None:
                 cache = make_prompt_cache(model)
                 if kv8 and not all(callable(getattr(layer,"to_quantized",None)) for layer in cache):
@@ -159,7 +197,10 @@ def complete(model, tokenizer, adapter, task, context):
             # change the continuation, even for an identical model and prompt.
             inputs, replay = ids[offset:], []
             if committed and not changes and task["temperature"] == 0:
-                inputs, replay = replay_plan(ids, len(prompt), offset)
+                # After a format change only the tokens *since* that boundary
+                # require step-by-step replay. Earlier IDs form a fixed prefix.
+                boundary=task.get("kvBoundary",0) if kv8 else 0
+                inputs, replay = replay_plan(ids, len(prompt)+boundary, offset)
             skip = len(replay)
             if replay:
                 forced = iter(replay)
@@ -218,7 +259,13 @@ def complete(model, tokenizer, adapter, task, context):
         # A foreground cancellation must not replace a paused background
         # request's checkpoint. Only an actual resumable job gets a budget.
         allowance = instruction[3]
-        saved = checkpoint.save(key, prompt + committed, level, cache, allowance) if allowance and not kv8 else 0
+        saved=0
+        if allowance and not kv8:
+            if instruction[4]:
+                prefix.capture=prefix_bank.saved=None
+                saved=compact_checkpoint(key,prompt+committed,level,cache,allowance)
+            else:
+                saved=checkpoint.save(key,prompt+committed,level,cache,allowance)
         emit("yielded", id=task["id"], cursor=len(committed), cachedTokens=saved)
         return
     if not turn.visible:
@@ -282,6 +329,8 @@ def main():
             if task["drop"] == checkpoint.owner:
                 checkpoint.clear()
             continue
+        if checkpoint.bits==8 and (task.get("resumeKey")!=checkpoint.owner or task.get("kvBits")!=8):
+            checkpoint.clear()
         if task.get("batch"):
             from micarun.batching import generate
             if adapter is not None and adapter.level:

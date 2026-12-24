@@ -50,6 +50,19 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(all(c.offset == 3 for c in layers))
         self.assertEqual((layers, 3), self.cache.take("A", self.tokens, 0))
 
+    def test_compact_kv_is_private_single_use_and_bound_to_its_layout(self):
+        layers=[Layer(2),Layer(2)]
+        self.assertEqual(2,self.cache.save("A",self.tokens,1,layers,128,bits=8))
+        self.assertEqual((None,0),self.cache.take("B",self.tokens,1,bits=8))
+        self.assertEqual((layers,2),self.cache.take("A",self.tokens,1,bits=8))
+        self.assertEqual((None,0),self.cache.take("A",self.tokens,1,bits=8))
+        for source,target in ((16,8),(8,16)):
+            self.assertEqual(2,self.cache.save("A",self.tokens,1,layers,128,bits=source))
+            self.assertEqual((None,0),self.cache.take("A",self.tokens,1,bits=target))
+            self.assertIsNone(self.cache.layers)
+        self.assertFalse(self.cache.save("A",self.tokens,1,layers,128,bits=4))
+        self.assertFalse(self.cache.save("A",self.tokens,1,layers,127,bits=8))
+
     def test_mismatch_is_never_replayed(self):
         for ids,level in ((self.tokens, 1), ([0, 55, 66, 77], 0), ([44, 55], 0)):
             self.cache.save("x", self.tokens, 0, [Layer(2)], 64)

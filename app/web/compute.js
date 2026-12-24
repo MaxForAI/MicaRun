@@ -44,7 +44,9 @@ function inferenceSheet(){
   modal(`<section class="inferenceSheet">
     <small>${esc(label)}</small><h3>${L("对话推理")}</h3>
     ${field(L("上下文窗口"),L("包含输入和回答。自动模式会为其他任务留出内存。"),opt("windowTokens",config.contextWindow||0,windows))}
-    ${field(L("KV 缓存精度"),model?.system?L("由 macOS 管理。"):L("与权重精度分开设置。8 位节省内存，可能影响速度和回答质量。"),
+    ${field(L("KV 缓存精度"),model?.system?L("由 macOS 管理。"):modes.length>2?
+      L("自动模式可在内存紧张时转为 8 位续写，可能短暂停顿或影响后续回答。手动选择会锁定精度。"):
+      L("当前模型未启用 8 位 KV 缓存。"),
       modes.length>1?opt("windowBits",config.kvBits||0,modes):`<span>${L("系统管理")}</span>`)}
     ${field(L("对话超限时"),L("摘录会缩短较早的对话，可能丢失细节。保留系统指令和最后一个问题。"),
       opt("windowOverflow",config.overflow||"reject",[["reject",L("提示我")],["compact",L("自动摘录")]]))}
@@ -74,11 +76,18 @@ function showMetrics(b){
   const ms=x=>`${Math.round(x)} ms`;
   const stages=Object.entries(parts).filter(([key])=>d[key+"Ms"]!=null).map(([key,label])=>
     row(label,ms(d[key+"Ms"]),key===d.longestStage)).join("");
-  modal(`<section class="inferenceSheet"><small>${esc(modelLabel(t.model,t.bits)||names[t.kind])}</small>
-    <h3>${L("推理详情")}</h3><div class="modelFacts">
+  modal(`<section class="inferenceSheet inferenceReport"><small>${esc(modelLabel(t.model,t.bits)||names[t.kind])}</small>
+    <h3 id="metricsTitle">${L("推理详情")}</h3><div class="metricsBody" tabindex="0" aria-labelledby="metricsTitle"><div class="modelFacts">
     ${d.engine?row(L("推理引擎"),engineName(d.engine)):""}
+    ${d.mlpAdjustedLayers?row(L("前馈层权重精度"),`${d.mlpBaseBits} → ${d.mlpLowBits}${d.mlpRestored?" → "+d.mlpBaseBits:""} bit`):""}
+    ${d.mlpAdjustedLayers?row(L("最多同时调整的层数"),`${d.mlpAdjustedLayers} / ${d.mlpTotalLayers}`):""}
     ${d.context?row(L("上下文窗口"),`${t.promptTokens??"—"} / ${d.context} tokens`):""}
-    ${d.kvBits?row(L("KV 缓存精度"),`${d.kvBits} bit`):""}
+    ${d.kvBits?row(L("KV 缓存精度"),d.kvBeforeBits?`${d.kvBeforeBits} → ${d.kvBits} bit`:`${d.kvBits} bit`):""}
+    ${d.kvChangeToken?row(L("切换时已生成"),`${d.kvChangeToken} tokens`):""}
+    ${d.kvChangeReason?row(L("切换原因"),d.kvChangeReason==="pressure"?L("系统内存紧张"):
+      d.kvChangeReason==="budget"?L("运行预算不足"):L("恢复时可用内存不足")):""}
+    ${d.kvReservationDelta?row(L("KV 预留减少（估算）"),memorySize(d.kvReservationDelta)):""}
+    ${d.kvResumeMs!=null?row(L("切换后首字等待"),ms(d.kvResumeMs)):""}
     ${stages}
     ${d.firstTextMs!=null?row(L("首字延迟"),ms(d.firstTextMs)):""}
     ${d.firstAudioMs!=null?row(L("首段音频"),ms(d.firstAudioMs)):""}
@@ -89,5 +98,5 @@ function showMetrics(b){
     ${d.allocatorPeakBytes?row(L("MLX 分配峰值"),mb(d.allocatorPeakBytes)):""}
     </div>${t.compacted?`<p>${L("已摘录 {0} 轮对话",t.compactedTurns)} · ${t.originalPromptTokens} → ${t.promptTokens} tokens</p>`:""}
     <p>${d.engine==="foundation"?L("采样不含 macOS 管理的系统模型内存。"):L("首字或首段延迟包含排队时间。各项耗时可能重叠。")}</p>
-    ${dialogEnd("",L("完成"))}</section>`);
+    </div>${dialogEnd("",L("完成"))}</section>`);
 }

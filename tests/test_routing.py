@@ -1,5 +1,6 @@
 """Regression coverage for UI/API model choice, per-worker cost and immutable tasks."""
 import json
+from contextlib import nullcontext
 import threading
 from types import SimpleNamespace
 import unittest
@@ -32,6 +33,27 @@ def upload(**fields):
 
 
 class Routing(unittest.TestCase):
+    def test_final_kv_is_reported_even_after_sse_headers_were_sent(self):
+        for stream in (False,True):
+            handler=object.__new__(Handler)
+            handler.chat_headers={b"kv-bits":16}
+            handler.task_id="switch"
+            handler.started=False
+            handler.begin=Mock()
+            handler.finish_stream=Mock()
+            handler.event=Mock()
+            handler.json=Mock()
+            metrics=dict(kvBeforeBits=16,kvBits=8,kvChangeReason="budget",kvChangeToken=5,kvResumeMs=22)
+            handler.events=lambda *args:nullcontext([
+                dict(event="started",model="test",bits=4,kvBits=16),
+                dict(event="stage",resumed=1,kvBits=8),
+                dict(event="done",text="ok",tokens=10,promptTokens=4,finish="stop",kvBits=8,
+                     diagnostics=metrics)])
+            handler.chat({},stream,True)
+            payload=(handler.event if stream else handler.json).call_args.args[0]
+            self.assertEqual(handler.chat_headers[b"kv-bits"],16 if stream else 8)
+            self.assertEqual(payload["micarun"],dict(kvBits=8,diagnostics=metrics))
+
     def test_independent_preferences(self):
         chosen = updated_routes(MODELS, {}, {"asr": TINY, "api:tts": FISH, "video": VISION_V2,
                                             "videoAsr":WHISPER, "tts":VOX})

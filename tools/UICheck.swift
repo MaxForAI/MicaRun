@@ -557,6 +557,30 @@ final class UICheck {
         try await expect("$('dialog').innerText.includes('llama.cpp') && $('dialog').innerText.includes('8 bit')")
         try await checkSurface("chat-metrics")
         try await perform("$('dialog').close()")
+        // Use the real reply's display path with a separate, temporary
+        // combined diagnostic fixture. No synthetic data is saved.
+        for lang in ["zh-Hans","en","ja","ko"] {
+            try await pickLanguage(lang)
+            try await visit("chat")
+            try await perform("""
+                const b=document.querySelector('.answerfoot [data-action=showMetrics]');
+                const t=jobBy(b.dataset.id)||chat.history.at(-1).task, d=t.diagnostics;
+                try {
+                    t.diagnostics={...d,engine:'mlx',kvBits:8,kvBeforeBits:16,kvChangeToken:36,
+                        kvChangeReason:'budget',kvReservationDelta:306184192,kvResumeMs:35,
+                        mlpBaseBits:4,mlpLowBits:3,mlpAdjustedLayers:4,mlpTotalLayers:28,mlpRestored:true};
+                    b.click();
+                } finally { t.diagnostics=d; }
+                """)
+            try await expect("['16 → 8 bit','4 → 3 → 4 bit','4 / 28','35 ms',L('运行预算不足')].every(s=>$('dialog').innerText.includes(s))")
+            try await expect("$('dialog').scrollTop===0 && document.querySelector('.metricsBody').scrollTop===0 && $('metricsTitle').getBoundingClientRect().top>$('dialog').getBoundingClientRect().top")
+            try await checkSurface("precision-"+lang)
+            try await perform("document.querySelector('.metricsBody').scrollTop=9999")
+            try await expect("$('dialog').scrollTop===0 && document.querySelector('.inferenceReport .dialogEnd').getBoundingClientRect().bottom<=$('dialog').getBoundingClientRect().bottom")
+            try await perform("$('dialog').close()")
+        }
+        try await pickLanguage("zh-Hans")
+        try await visit("chat")
         if try await js("return state.foundationStatus") == "ready" {
             try await choose("model","apple-foundation")
             try await perform("$('chatInference').click()")

@@ -14,9 +14,9 @@ from micarun.catalog import valid
 from micarun.context import Meter, limits
 from micarun.diagnostics import observe
 from micarun.history_compact import excerpts
-from micarun.memory_plan import catalog_facts, choose_window, facts, kv_unit, snapshot
+from micarun.memory_plan import catalog_facts, choose_window, facts, kv_unit, snapshot, window_charge
 from micarun.native_chat import APPLE, describe, discover, filename, foundation, parts
-from micarun.planner import BackgroundTurns
+from micarun.planner import BackgroundTurns, kv_relief, can_rebuild_kv
 from micarun.selection import eligible
 
 
@@ -254,6 +254,94 @@ class BackendRouting(unittest.TestCase):
         job=Task("x","chat",dict(PROMPT,model=ROW["id"]),prefix=[8],window=dict(kvBits=8,context=4096))
         d=self.decision(task=job)
         self.assertEqual((d.window["kvBits"],d.window["context"]),(8,4096))
+
+    def active(self,row,kv=0,context=8192):
+        job=Task("live","chat",dict(PROMPT,model=row["id"],kvBits=kv,contextWindow=context,maxTokens=128))
+        d=self.decision(row,task=job)
+        self.assertEqual(d.action,"run")
+        job.charge,job.window,job.bits=d.amount,d.window,d.bits
+        job.cursor,job.prefix,job.prompt_tokens=3,[12,15,6],5000
+        return job
+
+    def test_replay_changes_only_auto_kv_and_keeps_exact_window(self):
+        mlx=dict(MODELS["qwen3-06-4bit"])
+        catalog_facts([mlx])
+        for row,cap in [(ROW,1536*MIB),(mlx,2380*MIB)]:
+            for bits in [0,8,16]:
+                with self.subTest(engine=row["engine"],kv=bits):
+                    task=self.active(row,bits)
+                    task.resumed=1
+                    d=self.decision(row,task=task,cap=cap)
+                    if bits==16:
+                        self.assertEqual(d.action,"reject")
+                        continue
+                    self.assertEqual((d.action,d.window["context"],d.window["kvBits"]),("run",8192,8))
+                    self.assertEqual((d.model,d.bits),(row["id"],task.bits))
+                    self.assertLessEqual(d.amount,cap)
+                    if not bits:
+                        self.assertEqual(d.window["kvReliefBytes"],task.charge-d.amount)
+                    task.window=d.window
+                    self.assertEqual(self.decision(row,task=task).window["kvBits"],8)
+                    self.assertEqual(task.prefix,[12,15,6])
+            job=self.active(row)
+            job.args["overflow"]="compact"
+            self.assertEqual(self.decision(row,task=job).window["kvBits"],16)
+            self.assertEqual(self.decision(row,task=job,cap=1024*MIB).action,"reject")
+
+    def test_relief_requires_persistent_pressure_and_measurable_savings(self):
+        task=self.active(ROW)
+        self.assertFalse(kv_relief(task,ROW,"warning",GIB,1))
+        self.assertFalse(kv_relief(task,ROW,"normal",GIB,2))
+        self.assertFalse(kv_relief(task,ROW,"warning",GIB,3))
+        self.assertFalse(kv_relief(task,ROW,"warning",GIB,4.99))
+        self.assertEqual(kv_relief(task,ROW,"warning",GIB,5),"pressure")
+        task.kv_pending="pressure"
+        self.assertFalse(kv_relief(task,ROW,"warning",GIB,6))
+        d=self.decision(ROW,task=task)
+        self.assertEqual(d.window["kvBits"],8)
+        task.kv_pending=""
+        task.window=d.window
+        self.assertFalse(kv_relief(task,ROW,"warning",GIB,10))
+        task=self.active(ROW)
+        self.assertEqual(kv_relief(task,ROW,"normal",-32*MIB,11),"budget")
+        self.assertFalse(kv_relief(task,ROW,"normal",-GIB,11))
+
+    def test_no_live_rebuild_for_fixed_unsupported_or_nonreplayable(self):
+        self.assertFalse(kv_relief(self.active(ROW),ROW,"critical",-MIB,5))
+        for option in ("contract","embedding","fixed","batch","probing","preparing","cancel","no-prefix"):
+            task=self.active(ROW,16 if option=="fixed" else 0)
+            if option in ("contract","embedding"):
+                task.args[option]=True
+            elif option=="cancel":
+                task.cancel.set()
+            elif option=="no-prefix":
+                task.prefix=[]
+            elif option!="fixed":
+                setattr(task,option,True)
+            self.assertFalse(kv_relief(task,ROW,"normal",-MIB,5),option)
+        task=self.active(ROW)
+        for row in (dict(ROW,kv8=False),dict(ROW,engine="foundation"),
+                    dict(ROW,engine="mlx",queryHeads=128)):
+            self.assertFalse(can_rebuild_kv(task,row))
+
+    def test_short_mlx_prefix_does_not_trigger_warning_replay(self):
+        row=dict(MODELS["qwen3-06-4bit"])
+        catalog_facts([row])
+        task=self.active(row)
+        task.prompt_tokens=60
+        for t in (1,5,9):
+            self.assertFalse(kv_relief(task,row,"warning",GIB,t))
+        task.prompt_tokens=5000
+        self.assertFalse(kv_relief(task,row,"warning",GIB,10))
+        self.assertEqual(kv_relief(task,row,"warning",GIB,12),"pressure")
+
+    def test_planned_and_live_charge_agree_for_both_kv_layouts(self):
+        row=dict(ROW,engine="mlx",queryHeads=16)
+        for base in (1200*MIB,1900*MIB,3000*MIB):
+            for bits in (8,16):
+                for n in (512,8192,32768):
+                    d=choose_window(row,dict(kvBits=bits,contextWindow=n),base,8*GIB,"normal")
+                    self.assertEqual(d["bytes"],window_charge(row,base,n,bits))
 
     def test_three_backlogs_rotate_after_a_foreground_turn(self):
         turns=BackgroundTurns()

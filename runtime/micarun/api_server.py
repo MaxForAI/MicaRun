@@ -612,6 +612,10 @@ class Handler(BaseRequestHandler):
                     if not stream or include_usage:
                         base["micarun"] = {k:ev[k] for k in ("engine","kvBits","context","compacted",
                             "compactedTurns","originalPromptTokens","estimatedTokens","rateScope","diagnostics") if k in ev}
+                    # SSE has already sent the admission headers. Its final
+                    # usage chunk and non-streaming headers use actual precision.
+                    if not stream and "kvBits" in ev:
+                        self.chat_headers[b"kv-bits"]=ev["kvBits"]
                     usage = dict(prompt_tokens=ev["promptTokens"], completion_tokens=ev["tokens"],
                                  total_tokens=ev["promptTokens"]+ev["tokens"])
                     reason = "length" if ev["finish"] == "length" else "stop"

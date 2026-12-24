@@ -26,20 +26,21 @@ class Checkpoint:
 
     def clear(self):
         self.owner = self.layers = self.ids = self.level = None
+        self.bits = None
         self.expires = 0
 
     def expire(self):
         if self.owner and time.monotonic() >= self.expires:
             self.clear()
 
-    def save(self, key, ids, level, layers, allowance):
+    def save(self, key, ids, level, layers, allowance, *, bits=16):
         """Keep one prompt ID for the next sample, removing MLX's lookahead.
 
         Recurrent layers, inconsistent offsets, wrapped sliding windows and
         oversized allocations fall back to deterministic prompt reconstruction.
         """
         self.clear()
-        if not key or not layers or allowance <= 0 or len(ids) < 2:
+        if not key or not layers or allowance <= 0 or len(ids) < 2 or bits not in (8,16):
             return 0
         try:
             sizes = [layer.nbytes for layer in layers]
@@ -56,16 +57,16 @@ class Checkpoint:
         except (AttributeError, ValueError, TypeError, NotImplementedError, RuntimeError):
             return 0
         self.owner, self.ids, self.level = key, tuple(ids[:offset]), level
-        self.layers = layers
+        self.layers, self.bits = layers, bits
         self.expires = time.monotonic() + LIFETIME
         return offset
 
-    def take(self, key, ids, level):
+    def take(self, key, ids, level, *, bits=16):
         self.expire()
         if not self.owner or key != self.owner:
             return None, 0
         saved, n = self.layers, len(self.ids)
-        valid = (self.level == level and n < len(ids) and self.ids == tuple(ids[:n])
+        valid = (self.level == level and self.bits == bits and n < len(ids) and self.ids == tuple(ids[:n])
                  and all(c.offset == n for c in saved))
         self.clear()
         return (saved, n) if valid else (None, 0)

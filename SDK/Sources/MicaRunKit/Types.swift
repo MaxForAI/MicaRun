@@ -205,6 +205,14 @@ public struct RuntimeDiagnostics: Codable, Sendable {
     public let retryReason: String?
     public let engine, rateScope, longestStage: String?
     public let kvBits, context, kvBytes, reservedBytes: Int?
+    /// A same-window KV replay. The delta is reserved memory, not observed RAM.
+    public let kvBeforeBits, kvChangeToken, kvReservationDelta: Int?
+    public let kvChangeReason: String?
+    /// Time from the scheduler decision to the next visible fragment, when available.
+    public let kvResumeMs: Int?
+    /// Largest number of MLP layers reduced at one time, and whether they were restored.
+    public let mlpBaseBits, mlpLowBits, mlpAdjustedLayers, mlpTotalLayers: Int?
+    public let mlpRestored: Bool?
     /// Sampled worker footprint excludes out-of-process Apple system services.
     public let sampledPeakBytes, allocatorPeakBytes: Int?
     public let tokensPerSecond: Double?

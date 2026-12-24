@@ -18,7 +18,9 @@ from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
 from .diagnostics import observe
-from .planner import BackgroundTurns, IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge, lighter_copy, plan, validate
+from .memory_plan import window_charge
+from .planner import (BackgroundTurns, IDLE, ID_PATTERN, PRESETS, Task, budget, chat_charge,
+                      kv_relief, lighter_copy, plan, validate)
 
 
 class Controller:
@@ -680,7 +682,15 @@ class Controller:
                         if job.kind == "chat":
                             # The reservation may already include a warm tier.
                             # Recompute from the base instead of counting it twice.
-                            job.charge = chat_charge(self.engines.models, job.args["model"], change["level"])
+                            name = job.args["model"]
+                            row = self.engines.models[name]
+                            base = chat_charge(self.engines.models,name,change["level"])
+                            context,bits = job.window.get("context"),job.window.get("kvBits")
+                            cost = window_charge(row,base,context,bits)
+                            job.charge = cost + job.batch_reserve
+                            job.window["bytes"] = cost
+                            if "kvReliefBytes" in job.window:
+                                job.window["kvReliefBytes"] = max(0,cost-window_charge(row,base,context,8))
                         else:
                             job.charge = max(0, job.charge - change["before"] + change["after"])
                     self.condition.notify_all()
@@ -787,6 +797,7 @@ class Controller:
                 job.requeued = time.monotonic()
                 job.yield_requested.clear()
                 job.stage = (f"保留 {job.cursor} 个 token，切换至 {job.next_bits} 位" if job.next_bits
+                             else "保留已生成内容，正在调整 KV 缓存" if job.kv_pending
                              else f"已保存 {job.cursor} 个 token，等待内存" if job.kind=="chat"
                              else f"已完成 {job.cursor} 帧，等待资源" if job.kind=="video"
                              else f"已让出内存，等待{label(job.cursor)}" if job.kind=="generate"
@@ -795,7 +806,7 @@ class Controller:
                 if self.suspended:
                     job.stage = ("已暂停，已在本机保存进度" if job.record and not job.record.warned
                                  else "已暂停，进度保留在本次会话" if job.cursor else "已暂停，恢复时重试")
-                elif job.kept_worker:
+                elif job.kept_worker and not job.kv_pending:
                     job.stage = f"为前台任务让行，保留 {job.cursor} 个 token"
                 event_type="handoff" if job.kept_worker else "yield"
                 self.history.append(dict(kind=job.kind, event=event_type, cursor=job.cursor,
@@ -981,7 +992,15 @@ class Controller:
         if idle and getattr(engine, "saved_key", "") and not any(
                 job.resume_key == engine.saved_key for job in self.queue):
             engine.drop_checkpoint()
-        if idle and (self.paused or self.suspended or not engine.pid or pressure in ("warning", "critical")
+        # A same-worker KV rebuild releases the old context at the handoff.
+        # Do not pin the worker during pressure if it cannot continue right away.
+        reuse_kv_worker = bool(idle and pressure=="warning" and not self.busy and len(self.queue)==1
+                               and self.queue[0].kv_pending and self.queue[0].kept_worker
+                               and not self.queue[0].background and available is not None
+                               and available>=1400*MIB and self.queue[0].args["model"]==engine.model
+                               and self._plan(self.queue[0],available,pressure,footprints,now).action=="run")
+        if idle and (self.paused or self.suspended or not engine.pid
+                     or pressure=="critical" or (pressure=="warning" and not reuse_kv_worker)
                      or now-engine.last >= self.idle):
             if not self.paused:
                 self.reason = ("内存压力回收" if pressure in ("warning", "critical") else
@@ -1052,7 +1071,24 @@ class Controller:
                 if pressure == "warning" and cap_room < max(512*MIB, job.swap_bytes):
                     free = min(free, cap_room) if free is not None else cap_room
                 current = (getattr(engine, "precision", None) or {}).get("level", 0)
-                target = lighter_copy(job,self.engines.models[job.args["model"]],pressure,free,current,now)
+                row = self.engines.models[job.args["model"]]
+                relief = kv_relief(job,row,pressure,cap_room,now)
+                if relief:
+                    # Keep weights only when the measured footprint fits.
+                    # A private compact checkpoint is part of the new 8-bit
+                    # reservation. Never keep an uncompressed copy alongside it.
+                    job.kv_pending = relief
+                    job.kv_started = now
+                    job.cache_limit = 0
+                    job.interrupted = bool(self.idle and engine.pid and available is not None
+                                           and available>=1400*MIB and footprints.get("chat")
+                                           and footprints["chat"]+other<=self.cap)
+                    if job.interrupted and row.get("engine","mlx")=="mlx" and not self.queue:
+                        job.cache_limit=min(MAX_BYTES,(job.window.get("kvBytes") or 0)*17//32)
+                    job.yield_requested.set()
+                    job.stage = "保留已生成内容，正在调整 KV 缓存"
+                    continue
+                target = lighter_copy(job,row,pressure,free,current,now)
                 if target:
                     job.next_bits = target
                     job.stage = f"正在退出并切换至 {target} 位"
@@ -1109,7 +1145,7 @@ class Controller:
                     task.wait_code = "stabilizing"
                     task.stage = "等待系统内存稳定"
                     continue
-            if task.resumed and (pressure == "critical" or (pressure == "warning" and not task.next_bits)
+            if task.resumed and (pressure == "critical" or (pressure == "warning" and not (task.next_bits or task.kv_pending))
                                  or any(j.yield_requested.is_set() for j in self.busy.values())):
                 task.wait_code = "memoryPressure" if pressure in ("critical","warning") else "handoff"
                 if speech is not None:
@@ -1198,6 +1234,7 @@ class Controller:
                 self.history.append(dict(kind=task.kind, event="reload", **change))
             task.next_bits = 0
             task.pressure_since = 0
+            changed_kv = False
             if task.kind == "chat":
                 task.args["model"] = decision.model
                 row=self.engines.models[decision.model]
@@ -1206,6 +1243,18 @@ class Controller:
                     # pseudo-token IDs as though they can be replayed later.
                     task.discard()
                 task.provisional_autosave=False
+                changed_kv = bool(task.prefix and task.window.get("kvBits")==16
+                                  and decision.window.get("kvBits")==8)
+                if changed_kv:
+                    task.kv_started = task.kv_started or now
+                    task.kv_change = dict(kvBeforeBits=16,kvChangeToken=task.cursor,
+                                          kvChangeReason=task.kv_pending or "resume",
+                                          kvReservationDelta=decision.window["kvReliefBytes"])
+                    self.history.append(dict(kind="chat",event="kvPrecision",model=decision.model,
+                                             kvBits=8,**task.kv_change))
+                task.kv_pending = ""
+                task.kv_warning_since = 0
+                task.prompt_tokens = 0
                 task.window=dict(decision.window)
                 if task.window.get("kvBits")==8 or row.get("engine","mlx")!="mlx":
                     # Prefix snapshots are only compatible with the original MLX KV layout.
@@ -1245,10 +1294,11 @@ class Controller:
                 task.advancing = False
             elif task.resumed:
                 self.history.append(dict(kind=task.kind, event="resume", cursor=task.cursor))
-                resume = (f"已切换到 {task.bits} 位，正在恢复上下文"
+                resume = ("KV 缓存已降至 8 位，正在恢复上下文" if changed_kv else
+                          f"已切换到 {task.bits} 位，正在恢复上下文"
                           if changed_copy else "资源已恢复，正在继续")
                 self._send(task,"stage",label=resume,resumed=task.resumed,
-                           cursor=task.cursor,bits=task.bits)
+                           cursor=task.cursor,bits=task.bits,**({"kvBits":8} if changed_kv else {}))
             else:
                 self._send(task, "started", choice=decision.reason, model=decision.model, bits=task.bits,
                            **({k:task.window[k] for k in ("engine","context","kvBits") if k in task.window}),

@@ -361,6 +361,14 @@ class Scheduling(unittest.TestCase):
         task.precision_modes[NINE]="auto"
         task.variants={(NINE,6):row["bytes"]-32*MIB}
         self.assertFalse(urgent())
+        # A large KV window cannot be counted as savings on a weight swap.
+        from micarun.memory_plan import window_charge
+        long_row=dict(row,context=4096,kvBytesPerToken=128*1024,queryHeads=32)
+        task.window=dict(context=32768,kvBits=16)
+        task.charge=window_charge(long_row,row["estimateMiB"]*MIB,32768,16)
+        self.assertFalse(lighter_copy(task,long_row,"warning",500*MIB,0,1))
+        task.window={}
+        task.charge=row["estimateMiB"]*MIB
         task.variants={(NINE,4):5_100_000_000}
         self.assertEqual(urgent(),4)
         task.cursor=0

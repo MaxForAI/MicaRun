@@ -78,6 +78,55 @@ class Restart(unittest.TestCase):
         self.assertEqual(resume.args["overflow"],"compact")
         resume.discard()
 
+    def test_kv_auto_and_change_survive_repeated_restores(self):
+        job=self.create("chat",model="qwen3-06-4bit",kvBits=0,**PROMPT)
+        job.window=dict(context=8192,kvBits=16)
+        job.cursor,job.prefix,job.bits=2,[7,9],4
+        job.record.save(job)
+        saved=job.record.read()
+        self.assertEqual(saved["args"]["kvBits"],16)
+        self.assertTrue(saved["kvAuto"])
+        restored=self.restore()
+        self.assertEqual(restored.args["kvBits"],0)
+        self.assertEqual(restored.window,dict(context=8192,kvBits=16))
+        restored.window.update(kvBits=8)
+        restored.kv_change=dict(kvBeforeBits=16,kvChangeToken=2,
+                                kvChangeReason="resume",kvReservationDelta=10000)
+        restored.record.save(restored)
+        again=self.restore()
+        self.assertEqual(again.args["kvBits"],8)
+        self.assertNotIn("kvAuto",again.record.read())
+        self.assertEqual(again.kv_change,restored.kv_change)
+        again.record.save(again)
+        self.assertEqual(again.record.read()["kvChange"],restored.kv_change)
+        self.assertEqual(again.prefix,[7,9])
+        again.discard()
+
+    def test_legacy_and_fixed_kv_checkpoints_are_never_opted_into_changes(self):
+        job=self.create("chat",model="qwen3-06-4bit",kvBits=16,**PROMPT)
+        job.window=dict(context=8192,kvBits=16)
+        job.cursor,job.prefix,job.bits=1,[7],4
+        job.record.save(job)
+        self.assertNotIn("kvAuto",job.record.read())
+        restored=self.restore()
+        self.assertEqual(restored.args["kvBits"],16)
+        self.assertEqual(restored.window["kvBits"],16)
+        restored.discard()
+
+    def test_invalid_or_content_bearing_kv_records_are_rejected(self):
+        job=self.create("chat",model="qwen3-06-4bit",kvBits=8,**PROMPT)
+        job.window=dict(context=8192,kvBits=8)
+        job.cursor,job.prefix,job.bits=1,[7],4
+        job.record.save(job)
+        state=job.record.read()
+        with self.assertRaises(RunError):
+            job.record.validate(dict(state,kvAuto=True),self.control)
+        good=dict(kvBeforeBits=16,kvChangeToken=1,kvChangeReason="pressure",kvReservationDelta=2048)
+        for patch in (dict(kvChangeToken=2),dict(kvChangeReason="raw input"),
+                      dict(unwanted="not a metric"),dict(kvReservationDelta=True)):
+            with self.assertRaises(RunError):
+                job.record.validate(dict(state,kvChange={**good,**patch}),self.control)
+
     def test_private_no_startup_prompt_and_no_replay(self):
         task=self.create("chat",model=DEFAULT_MODEL,**PROMPT)
         task.cursor=2
