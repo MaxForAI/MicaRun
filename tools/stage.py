@@ -180,13 +180,14 @@ def export_kit(registry, profile="full", cli=False):
                     if file.is_symlink() or src not in file.resolve().parents:
                         raise RuntimeError("Unexpected Swift source link")
                     copy(file, kit / folder / file.relative_to(src))
-        copy(ROOT / "docs/runtime-kit.md", kit / "README.md")
+        overview = (ROOT / "docs/runtime-kit.md").read_text().replace("](api.md)", "](docs/api.md)")
+        (kit / "README.md").write_text(overview)
         # Keep desktop-only reference material out of the SDK. Point the
         # historical catalog and repository test harness to their public tag.
         guide = (ROOT / "docs/api.md").read_text()
         for source in ("v0.13-models.md", "../tools/sdk_smoke.py"):
             repo_path = (ROOT/"docs"/source).resolve().relative_to(ROOT)
-            guide = guide.replace(f"]({source})",f"](https://github.com/MicaHub/MicaRun/blob/v0.17.0/{repo_path})")
+            guide = guide.replace(f"]({source})",f"](https://github.com/MicaHub/MicaRun/blob/v{VERSION}/{repo_path})")
         copy(ROOT / "docs/images/api-jobs-14.png", kit / "docs/images/api-jobs-14.png")
         (kit / "docs/api.md").write_text(guide)
         copy(ROOT / "docs/runtime-kit.md", kit / "docs/runtime-kit.md")

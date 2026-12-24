@@ -1,24 +1,36 @@
-# MicaRunKit 0.19.0 · Apple Silicon 本地开发包（本地预览）
+# MicaRunKit 0.19.0 · Apple Silicon 本地开发包
 
 让 Mac 应用自己启动推理服务，按需加载、调度和卸载本地模型。应用管理窗口、麦克风、播放和用户资料。MicaRunKit 负责模型、任务、内存和音频数据。用户打开应用即可离线输入第一句话，无需启动 MicaRun 桌面控制台，也无需另装 Python、oMLX 或 HTTP 服务。
 
-上一公开版文档　[English](https://github.com/MicaHub/MicaRun/blob/v0.18.0/docs/integration.md) · [简体中文](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.zh-CN.md) · [日本語](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ja.md) · [한국어](https://github.com/MicaHub/MicaRun/blob/v0.18.0/README.ko.md)
+接入指南　[English](https://github.com/MicaHub/MicaRun/blob/v0.19.0/docs/integration.md) · [简体中文](https://github.com/MicaHub/MicaRun/blob/v0.19.0/README.zh-CN.md) · [日本語](https://github.com/MicaHub/MicaRun/blob/v0.19.0/README.ja.md) · [한국어](https://github.com/MicaHub/MicaRun/blob/v0.19.0/README.ko.md)
 
 开发包根目录的 `version.txt` 是发布版本，`build.txt` 是构建号。排查问题时请同时记录这两个值。
 
 ## 多应用共享与配额
 
-本分支在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。这些功能已经纳入 0.19 本地预览。
+调度器在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。
 
-在 1907 中，宿主可以分别指定访客和本机 HTTP 的排队、内存额度。已有代码省略新参数时，每个分组最多新增 16 个等待任务，内存受全局预算约束。支持 `clientLimits` 的运行包可用以下接口。
+宿主可以分别指定访客和本机 HTTP 的排队、内存额度。已有代码省略新参数时，每个分组最多新增 16 个等待任务，内存受全局预算约束。支持 `clientLimits` 的运行包可用以下接口。
 
 ```swift
-let token = try await host.invite(name: "Editor", scopes: [.chat], seconds: 300,
-                                  maxQueued: 2, memoryMiB: 3072)
-let editor = try MicaRuntime(invitation: token)
-let usage = try await editor.status().usage
-let endpoint = try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryMiB: 3072)
+import MicaRunKit
+
+@MainActor
+func connectEditor(to host: MicaRuntime) async throws -> MicaRuntime {
+    let token = try await host.invite(name: "Editor", scopes: [.chat], seconds: 300,
+                                      maxQueued: 2, memoryMiB: 3072)
+    let editor = try MicaRuntime(invitation: token)
+    _ = try await editor.ready()
+    return editor
+}
+
+@MainActor
+func startLimitedAPI(on host: MicaRuntime) async throws -> LocalEndpoint {
+    try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryMiB: 3072)
+}
 ```
+
+用 `try await editor.status().usage` 查看当前额度。使用完毕后调用 `editor.close()`，接口由宿主调用 `try await host.stopLocalAPI()` 关闭。
 
 `maxQueued` 为 1 到 16，`memoryMiB` 为 64 到 1,048,576。排队名额约束新提交的任务。已经接收的作业可以重新入队。内存额度用于准入和规划，按同一应用正在使用的各个推理通道合计，每个通道取调度预留与最近一次进程采样的较大值。进程运行时仍可能出现额外开销。HTTP 分组依据调用方提供的作业密钥，未传密钥的即时请求共用一组。
 
@@ -32,11 +44,12 @@ let endpoint = try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryM
 
 在 macOS 14 或更高版本的 Apple Silicon Mac 上，进入导出的开发包目录。`micactl` 自动定位旁边的 `engine`。默认使用专用资料库，显式提供连接凭据时可以接入正在运行的宿主。
 
-当前 0.19.0 预览包使用本机临时签名，未公开发布。公开的 v0.18.0 安装包不含本节新增的引擎。源码构建需要安装含 Foundation Models SDK 的 Apple 开发工具和 CMake，运行导出的包不需要这些构建工具。
+从 GitHub Releases 下载官方 ZIP 与同名校验文件，先核对 SHA-256，再解压。首次打开命令行程序时，macOS 可能需要联网验证公证信息。运行开发包无需另装构建工具。从源码构建需要含 Foundation Models 接口的 Apple SDK 和 CMake 3.22 或更新版本。
 
 ```sh
 ./micactl version
 ./micactl status
+./micactl plan chat
 ./micactl ask "早上好"
 ./micactl recommend chat --language zh --purpose writing
 ./micactl check
@@ -46,7 +59,7 @@ let endpoint = try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryM
 
 | 运行包 | 可用能力 | 需要另行选择的模型 |
 | --- | --- | --- |
-| MicaRunKit-Text | 本地文本、调度、共享、模型管理、持久文本作业 | 更多对话模型 |
+| MicaRunKit-Text | MLX、GGUF、可用的 Apple 系统模型、调度、共享、模型管理、持久文本作业 | 更多对话模型 |
 | MicaRunKit-Speech | 文字包全套能力、macOS 系统语音、Whisper 转写 | 转写权重 |
 | MicaRunKit | 语音包全部能力、神经语音、Apple Vision 视频分析、可选字幕、视频生成 | Whisper、Kokoro、Fish、VoxCPM2、FastMetal 等权重 |
 
@@ -57,7 +70,7 @@ let endpoint = try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryM
 用 Swift 5.9 或更新的 Apple 开发工具编译随包示例。构建和运行都可以离开 MicaRun 源码目录。
 
 ```sh
-swift run --package-path Examples/QuickStart -c release QuickStart "$PWD/engine" "给我一个问候"
+swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild -c release QuickStart "$PWD/engine" "给我一个问候"
 ```
 
 在 SwiftPM 应用中添加 `.package(name: "MicaRunKit", path: "../MicaRunKit/SDK")`，应用 target 依赖 `.product(name: "MicaRunKit", package: "MicaRunKit")`。按实际相对位置调整路径。将 `engine`、`ThirdParty`、`version.txt` 和 `build.txt` 放进应用的 `Contents/Resources`，保留文件权限和目录层级。`micactl`、示例与 SDK 源码只在开发时需要。分发前由宿主签名嵌套可执行文件，完成应用公证和升级测试。开发包不自动更新，升级时请使用同一版本的 SDK 和引擎。
@@ -128,7 +141,7 @@ func askLocal(_ runtime: MicaRuntime, file: URL, approved: Bool) async throws {
 - `model: "auto"` 只考虑已安装且符合条件的版本。外部导入和系统模型默认仅手动使用。启动应用可在用户确认后调用 `try await runtime.evaluate(id, enroll: true, approved: true)`。本地每种语言检查 5 项，至少通过 2 项的语言才参与该语言的自动选择。各引擎之间不换算权重，指定模型或精度的请求不能自动改投其他模型。
 - `catalog()` 返回的 `memoryPlan` 区分下载字节、当前余量、预留字节、窗口与 KV。建议值会考虑其他工作进程、待分配内存和语音预留。`estimateTask(.chat, model: id)` 可查看未安装目录项，`modelReady == false` 仍可有容量预估。只有 `estimate(_:options:)` 会检查具体对话的分词。没有已验证布局的模型保留登记上限，估算值不保证加载成功。
 - `kvBits` 取 `.auto`、`.fp16` 或 `.q8`，与权重精度分开。KV 8 位使用 MLX 分组量化或 llama.cpp Q8_0。只有支持的布局才可选。8 位可能降低长窗口峰值，也可能增加处理时间或影响回答。窗口为 0 时按预算规划，手动为 256 至 32768，且不能超过引擎和模型的上限。8 位和非 MLX 请求跳过 MLX 前缀缓存及 SSD 快照。
-- 1906 的 `.auto` 允许普通 MLX 和 GGUF 对话在预算不足或持续内存压力下，从 16 位转到 8 位后继续输出。保持同一窗口和已生成的 token，切换过程可能短暂停顿，之后的生成可能改变。本轮最多降一次，下一轮重新评估。固定 KV、工具调用、结构化输出、批处理和系统模型均跳过此机制。使用完成事件的 `kvBits` 和 `diagnostics` 查看实际位宽、切换点、续写等待和逐层权重变化，详见[指标释义](api.md)。
+- KV 设置为 `.auto` 时，普通 MLX 和 GGUF 对话可在预算不足或持续内存压力下，从 16 位转到 8 位后继续输出。保持同一窗口和已生成的 token，切换过程可能短暂停顿，之后的生成可能改变。本轮最多降一次，下一轮重新评估。固定 KV、工具调用、结构化输出、批处理和系统模型均跳过此机制。使用完成事件的 `kvBits` 和 `diagnostics` 查看实际位宽、切换点、续写等待和逐层权重变化，详见[指标释义](api.md)。
 - 1907 对长输入增加调度前计数。可用 `estimate(_:options:exact:)` 核对模板长度和上下文，实际执行会重新核对可用余量。任务诊断中的 `countedInput`、`countMs`、`countWarm` 分别记录调度前的输入 token、计数耗时和是否复用空闲 MLX 或 GGUF 进程。计数缓存仅保存分组摘要和长度，最多 32 条，有效期 90 秒。
 - `overflow` 默认为 `.reject`。`.compact` 在超限时按原角色摘录早期完整问答，保留开头的系统指令和最后一个问题。摘录有损，局部细节可能丢失。三次尝试仍超限则返回错误。不会改写原对话，不压缩工具、结构化输出或单条过长输入。完成包携带 `compactedTurns` 和 `originalPromptTokens`。
 - `apple-foundation` 只用于实时对话。其 KV 精度、权重和部分内存由系统管理，无法从中断点继续。批处理、向量、结构化输出和工具契约目前需要兼容的 MLX 模型。GGUF 是固定权重，只提供文本生成和可恢复的普通文本作业。应用使用 `supports("chatWindow")` 判断扩展是否可用。

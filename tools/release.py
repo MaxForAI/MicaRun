@@ -111,8 +111,11 @@ def components(app):
             with item.open("rb") as stream:
                 if stream.read(4) in MAGIC:
                     files.append(item)
-    require(main in files and len(files) == 42 and
-            {"voice-worker", "libonnxruntime.1.24.2.dylib", "onnxruntime_pybind11_state.so"} <= {p.name for p in files},
+    workers = {"gguf-worker", "foundation-worker", "voice-worker", "video-worker",
+               "movie-writer", "whisper-cli", "whisper-quantize"}
+    require(main in files and len(files) == 44 and
+            {engine / "bin" / name for name in workers} <= set(files) and
+            {"libonnxruntime.1.24.2.dylib", "onnxruntime_pybind11_state.so"} <= {p.name for p in files},
             "Native component inventory changed. Review it before signing.")
     for item in files:
         if item != main:
