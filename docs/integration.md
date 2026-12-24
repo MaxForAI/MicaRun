@@ -4,6 +4,37 @@
 
 **Choose who runs the model.** If someone already uses the desktop app, connect to its local API to reuse its library. If you ship your own Mac app, include a MicaRunKit engine and start a private host. A host can let other clients use its loaded model without giving them control of the library.
 
+![A private or shared host schedules requests from Swift, the CLI and HTTP across the available engines.](images/runtime-host.svg)
+
+## Choose a text engine
+
+Start with `./micactl status` in any kit. The bundled 4-bit `gemma3-270m-dwq` model can answer a first question offline. The shipping profiles all include MLX, the llama.cpp worker and a bridge to the on-device Apple model. No separate model server is required.
+
+| Input | How to select it | Limits |
+| --- | --- | --- |
+| MLX | Import a trusted model directory with its tokenizer and chat template. Select the ID returned by the import. | Weight conversion and per-layer changes depend on the architecture, layout and local calibration. Keep the source weights. |
+| GGUF | Import a supported chat model. For split weights, keep every shard in the same directory and choose one shard. | Text only. The runtime reads the existing quantization. Projectors, adapters and standalone vocabularies cannot run by themselves. |
+| Apple Foundation Models | Use `apple-foundation` when it appears on macOS 26 or later with Apple Intelligence ready. | The OS manages weights and KV precision. Live chat only. The model cannot resume a saved reply. |
+
+For a GGUF file you trust, replace the example path below. Importing copies the weights into the host's library. Allow for that space on disk and check the model's terms before distribution. Run these commands as the owner, with any host using the same data directory stopped.
+
+```sh
+model=$(./micactl import "/path/to/model.gguf" --approve) &&
+./micactl plan chat --model "$model" --context auto --kv-bits auto &&
+./micactl ask "Name a planet." --model "$model" --context auto --kv-bits auto
+```
+
+Use the returned ID in Swift or include it as `model` in a chat request. `GET /v1/models` lists the IDs available on the connected host. CLI and desktop libraries are separate. Import into the host you intend to use. The HTTP interface does not accept a local path for import.
+
+### Context and precision
+
+- **Weight precision** controls the stored model. Only compatible MLX models can produce local lower-bit copies. During generation, Auto can temporarily adjust selected layers on a calibrated model. This leaves the original files intact.
+- **KV precision** controls the key/value cache for this conversation. In ordinary chat on supported MLX and GGUF layouts, `--kv-bits auto` may drop from 16 to 8 once per reply when memory is tight and the current window will still fit. The runtime preserves the text already emitted. A switch may pause output or change later tokens. A new reply gets a new decision. Use `--kv-bits 16` or `--kv-bits 8` to pin the format. The runtime can decline an unsupported or oversized request.
+- **Context** includes the prompt and reserved output. Auto can count long inputs using the model template before admission. A manual window ranges from 256 to the smaller of 32,768 and the engine limit. Oversized input is rejected by default. Opting into `--overflow compact` can omit details from earlier turns. It keeps the original conversation intact.
+- **Quality** depends on the model and language. In the desktop model library, run the optional matched precision check on a local model. Auto can avoid a setting for the affected language when a previously passing check fails. A manual choice remains available. [Worked example](benchmarks.md#precision-and-quality)
+
+Inspect `micarun.diagnostics` in the [HTTP response](api.md) to distinguish time spent counting tokens, waiting, loading and generating. A scheduling reservation is an estimate. An actual process peak can be higher. For the full capability matrix and model test fixtures, see the [v0.19 report](v0.19.0.md#能力与边界).
+
 ## Local HTTP
 
 Open **Local API** in the desktop app, turn on the API and copy the session key. The listener is off by default and binds to `127.0.0.1`. Use the port shown by the app. In zsh or Bash, run `read -rs MICARUN_API_KEY` on its own, paste the key and press Return. Input stays hidden.
@@ -132,10 +163,11 @@ A standalone `micactl ask` starts a new host each time. To reuse a warm worker, 
 ./micactl serve --connection "$HOME/.micarun-local.json"
 ```
 
-**Terminal 2** connects to that host.
+Wait for `Ready`. **Terminal 2** uses two separate CLI processes to connect to the same host.
 
 ```sh
-./micactl --connect "$HOME/.micarun-local.json" ask "Say hello."
+./micactl --connect "$HOME/.micarun-local.json" ask "Name a planet."
+./micactl --connect "$HOME/.micarun-local.json" ask "Name a moon."
 ./micactl --connect "$HOME/.micarun-local.json" status
 ```
 
@@ -146,20 +178,23 @@ For native clients, the owner can issue a short-lived invitation scoped to chat.
 ```swift
 @MainActor
 func connectReader(to owner: MicaRuntime) async throws -> MicaRuntime {
-    let grant = try await owner.invite(name: "Reader", scopes: [.chat], seconds: 60)
+    let grant = try await owner.invite(name: "Reader", scopes: [.chat], seconds: 60,
+                                        maxQueued: 2, memoryMiB: 3072)
     return try MicaRuntime(invitation: grant)
 }
 ```
 
 Call `close()` on the guest when finished. Only the host manages the library and releases idle workers. Invitations issued through `POST /v1/runtime/invitations` are single-use and valid for up to 300 seconds. Rotating the API key revokes those invitations and their connections. Direct SDK invitations have an independent lifetime.
 
+This example limits new queued work to two jobs and caps the guest’s concurrent memory reservations at 3,072 MiB. The host still checks the overall budget. Use `try await guest.status().usage` for the guest's own counts. Long-waiting work can receive a short turn on the next free worker. This fairness policy does not override severe memory pressure. [Limits for invited clients and HTTP](runtime-kit.md)
+
 ## Verify a download
 
-Get the ZIP and matching `.zip.sha256` from the [v0.18.0 release](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0). For the Text kit, put the two files in an empty writable directory and run the following commands.
+Get the ZIP and matching `.zip.sha256` from the [v0.19.0 release](https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0). For the Text kit, put the two files in an empty writable directory and run the following commands.
 
 ```sh
-shasum -a 256 -c MicaRunKit-Text-0.18.0-arm64.zip.sha256
-ditto -x -k MicaRunKit-Text-0.18.0-arm64.zip .
+shasum -a 256 -c MicaRunKit-Text-0.19.0-arm64.zip.sha256
+ditto -x -k MicaRunKit-Text-0.19.0-arm64.zip .
 cd MicaRunKit-Text
 shasum -a 256 --quiet -c MANIFEST.sha256
 ./micactl version
@@ -169,10 +204,12 @@ The official ZIPs contain Developer ID signed native components. macOS may need 
 
 ## Build and test
 
-Use an Apple silicon Mac running macOS 14 or later, Xcode Command Line Tools, Swift 5.9+, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). These tools are for **building**. End users can run the bundled engine offline.
+The published packages target Apple silicon and macOS 14 or later. To build from source, use a Mac with recent Apple developer tools and a macOS SDK that includes Foundation Models (macOS 26 SDK or newer). Install CMake 3.22+ for llama.cpp, Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). Set `CMAKE` to the full path of the executable if it is outside `PATH`. The prebuilt CLI and app include their runtime dependencies. The standalone Swift sample needs Swift 5.9 or later.
 
 ```sh
 xcode-select -p
+xcrun --sdk macosx --show-sdk-version
+"${CMAKE:-cmake}" --version
 swift --version
 git --version
 python3 --version
@@ -182,7 +219,7 @@ uv --version
 If `uv` is already installed but the shell cannot find it, open a new terminal or add the directory containing the executable to `PATH`. For example, if `$HOME/.local/bin/uv` exists, run `export PATH="$HOME/.local/bin:$PATH"`.
 
 ```sh
-git clone --branch v0.18.0 --depth 1 https://github.com/MicaHub/MicaRun.git
+git clone --branch v0.19.0 --depth 1 https://github.com/MicaHub/MicaRun.git
 cd MicaRun
 make deps
 make test sdk-test
@@ -200,4 +237,4 @@ swift run --package-path Examples/QuickStart --scratch-path ../../.build/quickst
   -c release QuickStart "$PWD/engine" "Hello"
 ```
 
-The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) is distributed separately.
+The scratch path keeps Swift build products outside the exported kit so you can run `make kit-verify` again from the repository root. The CLI uses its own data directory by default. Pass `--data "/absolute/path"` before the command to use an isolated directory. The sample app uses temporary storage. You may omit `micactl`, SDK sources and examples from your shipping app. Review [third-party licenses](../licenses/README.md), sign the embedded executables and notarize your app before distribution. The [desktop release](https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0) is distributed separately.

@@ -1,0 +1,174 @@
+{
+  "chip": "Apple M3 Pro",
+  "ramBytes": 38654705664,
+  "memory": {
+    "private": {
+      "emptyHostBytes": 25936280,
+      "workerSamples": [
+        1357842784,
+        1359333728,
+        1359448416
+      ],
+      "hostSamples": [
+        56001328,
+        56034096,
+        56050480
+      ],
+      "workers": 2,
+      "caps": [
+        25769803776,
+        25769803776
+      ],
+      "afterReleaseHostBytes": 28115352,
+      "afterReleaseWorkers": 0,
+      "workerMedian": 1359333728,
+      "hostMedian": 56034096
+    },
+    "shared": {
+      "emptyHostBytes": 25969048,
+      "workerSamples": [
+        680674480,
+        681493680,
+        681510064
+      ],
+      "hostSamples": [
+        28312008,
+        28361160,
+        28361160
+      ],
+      "workers": 1,
+      "caps": [
+        25769803776
+      ],
+      "afterReleaseHostBytes": 28361160,
+      "afterReleaseWorkers": 0,
+      "workerMedian": 681493680,
+      "hostMedian": 28361160
+    }
+  },
+  "limits": [
+    {
+      "capMiB": 512,
+      "decision": "reject",
+      "ready": null,
+      "workersAfterRelease": 0
+    },
+    {
+      "capMiB": 1100,
+      "decision": "run",
+      "ready": "gemma3-270m-dwq",
+      "workersAfterRelease": 0
+    }
+  ],
+  "steady": [
+    {
+      "version": "0.19.0",
+      "lang": "zh",
+      "trial": 1,
+      "firstMs": 15,
+      "totalMs": 296,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 453.37,
+      "match": true
+    },
+    {
+      "version": "0.19.0",
+      "lang": "en",
+      "trial": 1,
+      "firstMs": 15,
+      "totalMs": 298,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 449.35,
+      "match": true
+    },
+    {
+      "version": "0.19.0",
+      "lang": "zh",
+      "trial": 2,
+      "firstMs": 15,
+      "totalMs": 296,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 452.01,
+      "match": true
+    },
+    {
+      "version": "0.19.0",
+      "lang": "en",
+      "trial": 2,
+      "firstMs": 15,
+      "totalMs": 296,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 451.8,
+      "match": true
+    },
+    {
+      "version": "0.19.0",
+      "lang": "zh",
+      "trial": 3,
+      "firstMs": 15,
+      "totalMs": 297,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 450.4,
+      "match": true
+    },
+    {
+      "version": "0.19.0",
+      "lang": "en",
+      "trial": 3,
+      "firstMs": 15,
+      "totalMs": 295,
+      "model": "gemma3-270m-dwq",
+      "bits": 4,
+      "tokens": 128,
+      "tps": 454.16,
+      "match": true
+    }
+  ],
+  "artifact": "MicaRunKit-Text-0.19.0-arm64.zip",
+  "sha256": "64a743bf53f98ab350f6c5e11ed08efb5e233cd10a5c7cdfa1c8614e81fbb71a",
+  "version": "0.19.0",
+  "build": "1907",
+  "macOS": "27.3",
+  "soak": {
+    "version": "0.19.0",
+    "model": "gemma3-270m-dwq",
+    "cycles": 200,
+    "elapsedSeconds": 1200,
+    "foregroundMedianMs": {
+      "zh": 23.53,
+      "en": 23.95
+    },
+    "clientRequests": 800,
+    "guestCancellations": 40,
+    "resumes": 201,
+    "rotations": 20,
+    "workerBytes": {
+      "first": 700466400,
+      "last": 689571040,
+      "maximum": 707511520,
+      "firstTenMedian": 700458208,
+      "lastTenMedian": 706659552
+    },
+    "hostBytes": {
+      "first": 30589408,
+      "last": 27132648,
+      "maximum": 31343192,
+      "firstTenMedian": 30843384,
+      "lastTenMedian": 27026128
+    },
+    "idleObservedSeconds": 28.91,
+    "workersAfterIdle": 0,
+    "guestSessionsDrained": true,
+    "libraryReleased": true
+  }
+}

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="app/web/mark.svg" width="64" height="64" alt="">
+  <img src="app/web/mark.svg" width="60" height="60" alt="">
 </p>
 
 <h1 align="center">MicaRun</h1>
 
 <p align="center">
-  <strong>Apple シリコン向けのローカル AI ランタイム（オープンソース）</strong><br>
-  テキスト、音声、動画の処理を Mac アプリに組み込み、Swift、CLI、ローカル HTTP API から呼び出せます。
+  <strong>一度読み込んだ AI モデルを、複数の Mac アプリで共有。</strong><br>
+  MicaRun は Apple シリコン向けのオープンソースのローカル AI ランタイムです。Swift、CLI、ローカル API からテキスト、音声、動画を扱えます。
 </p>
 
 <p align="center">
@@ -14,51 +14,87 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Mac 版を入手</strong></a> ·
-  <a href="#クイックスタート">使い方</a> ·
-  <a href="#開発キット">開発キット</a> ·
-  <a href="#ベンチマーク">ベンチマーク</a> ·
-  <a href="#他のランタイムとの比較">比較</a>
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip"><strong>テキストキットを入手</strong></a> ·
+  <a href="#クイックスタート">クイックスタート</a> ·
+  <a href="docs/integration.md#embed-in-swift">Swift SDK</a> ·
+  <a href="#ローカル-api">ローカル API</a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg">Mac アプリを入手</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0">v0.19.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="licenses/README.md">モデルの利用条件</a>
 </p>
 
-**2 つのアプリで、メモリに読み込んだ 1 つのモデルを共有できます。** たとえば、文章作成アプリが下書きを生成している途中で音声アシスタントに話しかけると、MicaRun は下書きを一時停止して質問に答え、その後で続きを生成します。一定時間使われなかったモデルはメモリから解放されます。
+執筆アプリがバックグラウンドで下書きを生成している間に、別のアプリから質問が届きます。**MicaRun は下書きを一時停止し、同じモデルで質問に答えてから下書きを再開できます。** 共有には招待が必要です。使われなくなったモデルは自動で解放されます。
 
-**MicaRunKit** はデスクトップアプリを起動せずに使えます。初期状態ではアプリごとに独立して動作し、ホストが招待したクライアントだけがモデル、待ち行列、メモリ予算を共有します。**デスクトップ版**にはモデル管理、文書検索、会議メモの機能もあります。
+![下書きと質問応答が 1 つのワーカーを交互に使用。質問への回答が終わると下書きを再開し、アイドル時にモデルを解放します。](docs/images/handoff-19.ja.svg)
 
-**[v0.18.0 の新機能](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · 用途別の開発キットをダウンロードできるようになりました。実行前に必要なリソースを確認でき、保存したテキスト、音声、動画のジョブはアプリの再起動後にも再開できます。
+署名済みの v0.19 テキストキットを M3 Pro で測定しました。[2 つのクライアントで Gemma を共有](docs/benchmarks.md#sharing-one-copy)するとワーカーの合計メモリが **49.9% 減少**しました（1,296.4 → 649.9 MiB）。別の [20 分間のテスト](docs/benchmarks.md#signed-text-kit)では **全 200 回で下書きを再開**できました。
+
+[MLX · GGUF · Apple Foundation Models](#モデルと精度) · [開発キット](#開発キット) · [ベンチマーク](#ベンチマーク) · [他のランタイムとの比較](#他のランタイムとの比較)
 
 ## クイックスタート
 
-[デスクトップ版](#デスクトップ版を使う) · [コマンドライン](#gui-を使わずに実行する) · [ローカル API](#ローカル-api-を呼び出す) · [Swift への組み込み](docs/integration.md#embed-in-swift)
-
-### デスクトップ版を使う
-
-1. [署名・公証済みの DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg) を開き、MicaRun を「アプリケーション」にドラッグして起動します。v0.17 以前から更新する場合は、作業内容を保存して MicaRun を終了し、アプリを手動で置き換えてください。
-2. 「こんにちは」と入力してみてください。同梱モデルは **Gemma 3 270M IT（4 ビット）** のみです。最初の会話には、アカウントの作成、Python のインストール、モデルの追加ダウンロードは不要です。
-3. 「モデルライブラリ」で別のモデルを追加できます。文章作成には、メモリに余裕があれば Qwen3 4B Instruct をお試しください。
-
-### GUI を使わずに実行する
-
-[MicaRunKit-Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) と [SHA-256 チェックサム](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) をダウンロードします。ZIP を展開し、`micactl` が入ったフォルダにターミナルで移動して、次のコマンドを実行します。初回起動時は、macOS が公証情報を確認するためにインターネット接続を求める場合があります。
+[テキストキットの ZIP](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip) と [SHA-256 ファイル](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip.sha256) を同じ新規フォルダに保存し、そこでターミナルを開きます。上から順に実行し、検証に失敗した場合は中止してください。**Gemma 3 270M IT（4 ビット）** が付属し、オフラインで会話できます。macOS の初回セキュリティ確認にはネット接続が必要な場合があります。
 
 ```sh
+shasum -a 256 -c MicaRunKit-Text-0.19.0-arm64.zip.sha256
+ditto -x -k MicaRunKit-Text-0.19.0-arm64.zip .
+cd MicaRunKit-Text
 shasum -a 256 --quiet -c MANIFEST.sha256
-./micactl status
-./micactl plan chat --persistent
+./micactl plan chat
 ./micactl ask "日本語で短く挨拶してください。"
 ```
 
-新規のデータフォルダでは `status` に `0 workers` と表示されます。`plan` は重みを読み込まずにモデルとメモリの状態を確認します。`ask` を実行すると、初めて Gemma が読み込まれます。複数のリクエストで同じプロセスを使うには、[`serve` と `--connect`](docs/integration.md#share-one-model) を組み合わせるか、`./micactl ask --jsonl` に独立した質問を 1 行ずつ渡します。
+`plan` は重みを読み込まず、現在のメモリ予算を確認します。`ask` は専用のホストを起動し、1 回の応答で終了します。デスクトップアプリの起動や Python のインストールは不要です。
 
-### ローカル API を呼び出す
+### 2 つのクライアントでモデルを共有する
 
-デスクトップ版は OpenAI 互換 API の一部をサポートしています。「ローカルAPI」で「APIをオンにする」を選び、「キーをコピー」をクリックします。zsh または Bash で `read -rs MICARUN_API_KEY` を単独で実行し、キーを貼り付けて Return キーを押します。ポートが `11439` と異なる場合は、アプリに表示された番号に置き換えてください。
+展開した `MicaRunKit-Text` でターミナルを 2 つ開きます。**ターミナル 1** でホストを起動し、`Ready` を待ちます。接続ファイルには認証情報が含まれるため、自分だけが使うディレクトリで新しいパスを指定してください。
+
+```sh
+./micactl serve --connection "$HOME/.micarun-demo.json"
+```
+
+**ターミナル 2** から別々の CLI プロセスで質問し、ホストの状態を確認します。
+
+```sh
+host="$HOME/.micarun-demo.json"
+./micactl --connect "$host" ask "惑星の名前を一つ教えて。"
+./micactl --connect "$host" ask "衛星の名前を一つ教えて。"
+./micactl --connect "$host" status
+```
+
+新規ライブラリでは `warm gemma3-270m-dwq` とワーカー数 1 を確認できます。ターミナル 1 で `release` と入力して待機中のモデルを解放し、`stop` でホストを終了して接続ファイルを削除します。ここではモデルの再利用を確認します。[割り込みテスト](docs/benchmarks.md#signed-text-kit)では複数のリクエストが重なります。
+
+## 開発キット
+
+| ダウンロード | キットの機能 | 必要に応じて追加 |
+| --- | --- | --- |
+| [**Text**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip) · 248 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip.sha256) | ストリーミングチャット、モデルの読み込み、共有スケジューラ、ジョブの保存 | MLX モデル、対応する GGUF ファイル |
+| [**Speech**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Speech-0.19.0-arm64.zip) · 249 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Speech-0.19.0-arm64.zip.sha256) | Text の全機能、macOS の読み上げ、Whisper による文字起こし | 文字起こし用の Whisper の重み |
+| [**Full**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-0.19.0-arm64.zip) · 270 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-0.19.0-arm64.zip.sha256) | Speech の全機能、ニューラル音声、Apple Vision による動画解析、字幕、動画生成 | Fish、VoxCPM2、Whisper、動画モデルの重み |
+
+すべてのキットにエンジン、Swift SDK、`micactl`、Gemma、[サンプル](Examples/QuickStart/Sources/QuickStart/Example.swift)が含まれます。Swift 5.9 以降があれば、展開したキット内で次のコマンドを実行できます。
+
+```sh
+swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
+  -c release QuickStart "$PWD/engine" "日本語で短く挨拶してください。"
+```
+
+[Swift への組み込み](docs/integration.md#embed-in-swift) · [別のアプリを招待](docs/integration.md#share-one-model) · [ジョブの保存と再開](docs/integration.md#saved-jobs) · [ソースからビルド](docs/integration.md#build-and-test)
+
+## デスクトップアプリ
+
+[署名・Apple 公証済みの DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg.sha256)。MicaRun を「アプリケーション」にドラッグして開きます。モデルライブラリではモデルの読み込み、精度の比較、ダウンロード前のメモリ見積もりができます。文書検索と会議支援ツールもあります。
+
+**アップデート**　v0.18 はアプリ内で更新できます。v0.17 以前では作業を保存して終了し、ライブラリを残したまま新しい DMG から手動でインストールしてください。v0.11 または v0.12 の[付属モデルをオフラインで移行](docs/updates.md)するには、先に旧アプリか DMG を保存しておきます。
+
+## ローカル API
+
+デスクトップアプリの「ローカル API」で API を有効にし、キーをコピーします。zsh または Bash で `read -rs MICARUN_API_KEY` だけを実行し、キーを貼り付けて Return を押します。アプリに表示されたポートを指定してください。
 
 ```sh
 curl -fsS http://127.0.0.1:11439/v1/chat/completions \
@@ -67,93 +103,68 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
   -d '{"model":"gemma3-270m-dwq","messages":[{"role":"user","content":"日本語で短く挨拶してください。"}],"max_tokens":48}'
 ```
 
-回答は `choices[0].message.content` に入ります。API は初期状態ではオフで、この Mac からの接続だけを受け付けます。有効にするたびに新しいキーが発行されます。
+回答は `choices[0].message.content` に入ります。この Mac だけで使える API は初期状態でオフです。有効にするたびに新しいキーが発行されます。[OpenAI 互換の範囲](docs/integration.md#local-http) · [音声と動画](docs/integration.md#speech-and-video)
 
-[ストリーミング](docs/integration.md#local-http) · [音声と動画](docs/integration.md#speech-and-video) · [ジョブの保存と再開](docs/integration.md#saved-jobs)（英語）
+## モデルと精度
 
-## 開発キット
-
-各 ZIP にはエンジン、Swift SDK、`micactl`、Gemma、[Swift のサンプル](Examples/QuickStart/Sources/QuickStart/Example.swift) が含まれます。用途に合うキットを 1 つ選んでください。
-
-| ダウンロード | 使える機能 | 必要に応じて追加 |
+| テキストエンジン | 利用できるモデル | 精度と再開 |
 | --- | --- | --- |
-| [Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | ストリーミング対話、モデル選択、ローカル量子化、スケジューリング、ジョブ保存 | 他の MLX テキストモデル |
-| [Speech](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text の全機能、macOS の読み上げ、Whisper による文字起こし | Whisper の重み |
-| [Full](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech の全機能、ニューラル音声合成、Apple Vision による動画解析、字幕、動画生成 | Fish、VoxCPM2、Whisper、FastMetal、FastWan などの重み |
+| **MLX** | 付属の Gemma と互換性のある MLX ディレクトリ | 保存したテキストジョブを再開できます。対応モデルはローカル量子化や校正後の層別調整が可能です。 |
+| **GGUF** · llama.cpp | 対応する単一または分割 GGUF ファイル | ファイル内の重み精度を維持し、KV の精度選択と保存済みジョブの再開に対応します。GGUF の再量子化には非対応です。 |
+| **Apple Foundation Models** | Apple Intelligence が利用可能な macOS 26 以降のシステムモデル | リアルタイムの会話のみ。精度は macOS が管理します。 |
 
-Swift 5.9 以降を使い、展開したキットのルートで次のコマンドを実行します。ビルド結果はキットの外に保存されます。
+**v0.19 の新機能**　メモリに余裕がなくても同じコンテキストが 8 ビットで収まる場合、Auto は対応する MLX または GGUF の応答中に KV キャッシュを 16 ビットから 8 ビットに一度だけ切り替えられます。短い停止が生じ、その後の出力が変わることがあります。重みの精度は別設定です。手動で固定した KV 精度は変わりません。[仕組み](docs/integration.md#choose-a-text-engine)
 
-```sh
-swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
-  -c release QuickStart "$PWD/engine" "こんにちは"
-```
+<details>
+<summary>合計がどちらも 6/24 でも、韓国語で KV16 を維持した理由</summary>
 
-[アプリへの組み込み](docs/integration.md#embed-in-swift) · [ソースからビルド](docs/integration.md#build-and-test) · [リリース一覧](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)
+Qwen3 0.6B のローカルテストで、KV8 は日本語の正解が 1 問増え、韓国語の書き換え問題が 1 問不正解になりました。結果を受けて Auto は韓国語で KV8 を避けました。手動では引き続き選べます。[測定データ](docs/measurements/precision-1907.json)
 
-## 仕組み
+<img src="docs/images/quality-19.ja.png" width="570" alt="4 言語別の精度比較で、韓国語の書き換えの低下を検出した画面。">
 
-![Swift アプリ、CLI、HTTP クライアントから同じホストに接続し、メモリとタスクを管理する構成](docs/images/runtime-host.ja.svg)
-
-精度は固定するか、**Auto** でインストール済みの候補から選べます。対応モデルではメモリが逼迫すると一部の層の精度を下げられます。ローカル量子化では元の重みを残し、別のコピーを作成します。メモリ予算はスケジューラが実行可否を判断するための目安で、macOS 全体の使用量はこれを超えることがあります。
-
-Full キットでは `./micactl plan video --persistent` で動画解析ジョブの実行可否を確認できます。字幕も必要なら `--audio` を付けます。リソースの状態はジョブを送信する時点で再確認されます。
+</details>
 
 ## ベンチマーク
 
-測定には **Apple M3 Pro、ユニファイドメモリ 36 GiB** の Mac を 1 台使用しました。[測定方法と全データ](docs/benchmarks.md)（英語）
+Apple M3 Pro · 36 GiB · macOS 27.3。数値はすべて MicaRun の実測値です。[測定方法とデータ](docs/benchmarks.md)
 
-### 生成を中断した直後の待ち時間
+| テスト | 結果 | 測定条件 |
+| --- | --- | --- |
+| [署名済み Text](docs/benchmarks.md#signed-text-kit) · 1907 | **800 リクエスト**、下書きを全 200 回再開。アイドル後のワーカー数は 0 | Gemma 3 270M IT で 20 分間、1 周につき 4 リクエスト |
+| [GGUF の割り込み](docs/benchmarks.md#gguf-handoff) · v0.19 開発中 | 英語 **500 → 62 ms**、中国語 **521 → 63 ms** | Qwen3 0.6B の重みを再読み込みした場合と保持した場合の初回テキストまでの時間。各言語 3 回の中央値。 |
+| [32K ウィンドウ](docs/benchmarks.md#memory-and-prefill) · v0.19 開発中 | MLX **4.62 → 3.51 GiB**、GGUF **3.72 → 2.08 GiB** | KV16 から KV8 に変更。ワーカーの観測ピークの 3 回の中央値。どちらも入力処理にかかる時間は増えました。 |
+| [応答中の予算削減](docs/benchmarks.md#live-kv-switch) · 1905 → 1906 | 完了数 **0/12 → 12/12** | 8 ビットのキャッシュだけが収まるように予算を下げた条件で測定。 |
 
-最初のクライアントが生成を止めた直後に、別のクライアントから短い質問を送信しました。HTTP 切断とデスクトップ版での停止を合わせた 24 回のうち、v0.17.0 では全 24 回でモデルの再読み込みが発生しました。v0.18.0 の初期テスト版とビルド 1802 の再試験では、どちらも 0 回でした。
-
-| ビルド 1802・英語 | HTTP 切断後 | デスクトップ版での停止後 |
-| --- | ---: | ---: |
-| Gemma 3 270M IT | 46.88 ms | 27.73 ms |
-| Qwen3 4B Instruct | 174.63 ms | 140.60 ms |
-
-各値は 2 番目のクライアントが最初のテキストを受け取るまでの時間です。条件別に 3 回測定し、中央値を示しています。[英語と中国語の測定結果](docs/benchmarks.md#interruption-and-recovery) · [ビルド 1802 の生データ](docs/measurements/runtime-18-1802.json)
-
-### 同じプロンプトの冒頭を再利用した場合
-
-![Qwen3 4B の先頭 512 トークンを再利用した場合としなかった場合の初回応答時間](docs/images/prefix-latency.ja.svg)
-
-v0.17 の Qwen3 4B Instruct（4 ビット）では、モデル常駐時に英語の入力の先頭 512 トークンを再利用すると、待ち時間の中央値が **1,697.7 ms から 938.3 ms** に短縮されました。SSD キャッシュがヒットしても、モデルをアンロードした後は重みを読み直します。Gemma 270M の英語テストでは 1,468.6 ms から 1,501.7 ms に増えました。[全条件の比較](docs/benchmarks.md#prefix-reuse)
-
-| 項目 | 結果 |
-| --- | --- |
-| [モデル共有・v0.16](docs/benchmarks.md#sharing-a-worker) | 2 クライアントのワーカーの合計メモリが 1,295 MiB から 644.6 MiB に減少 |
-| [20 分間の連続試験・v0.17](docs/benchmarks.md#mixed-traffic) | 800 件のリクエストと 200 回のバックグラウンド処理の再開を確認。アイドル後のワーカーは 0 |
-| [音声応答・v0.17](docs/benchmarks.md#speech-and-foreground-work) | 英語で最初のテキストが 129 ms、最初の PCM データが 237 ms |
-| [モデル比較・v0.14](docs/benchmarks.md#choosing-a-model) | 英語の生成速度は Qwen3 4B が 42.28 tok/s、8B が 24.53 tok/s。4 言語の短い課題ではどちらも 20 問中 16 問に合格 |
+[モデル選び](docs/benchmarks.md#choosing-a-model) · [SSD でのプレフィックス再利用](docs/benchmarks.md#prefix-reuse) · [音声の遅延](docs/benchmarks.md#speech-and-foreground-work) · [再現手順](docs/benchmarks.md#reproduce-the-results)
 
 ## 他のランタイムとの比較
 
-**2 つのアプリで 1 つのモデルを共有。** MicaRun はチャットに応答する間だけ下書きの生成を一時停止します。[M3 Pro での 20 分間のテスト](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)では、**200 回すべて**で下書きの生成が自動的に再開されました。
-
-✅ 公式にサポート · ❌ 公式資料に記載なし · [比較基準と出典](docs/runtime-comparison.md)
+✅ 確認済み　◐ 別のバックエンドが必要　❌ 条件外　— 未確認　[基準と各プロジェクトの資料](docs/runtime-comparison.md)
 
 | 機能 | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **対話中は下書きを中断** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **再起動後に生成を再開** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **層ごとの動的精度調整** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Swift 対応ライブラリ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
-| 対話モデルを同梱 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| 動画生成 | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 音声認識と音声合成 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| 再読込後の KV 再利用 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| 待機時の自動解放 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **下書きを中断して質問に応答** | ✅ | — | — | — | — | — | — |
+| **再起動後に回答の続きを生成** | ✅ | — | — | — | — | ✅ | ❌ |
+| **生成中に層別の重み精度を調整** | ✅ | — | — | — | — | — | — |
+| Swift で組み込み | ✅ | — | — | — | ✅ | — | — |
+| 会話用の重みを同梱 | ✅ | ❌ | ❌ | ❌ | ❌ | — | — |
+| 動画生成 | ✅ | — | — | — | — | ✅ | ✅ |
+| 音声認識と合成 | ✅ | ✅ | — | ✅ | ✅ | ✅ | ✅ |
+| 解放後に KV を再利用 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| アイドル時の自動解放 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| GGUF の言語モデル | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF テキスト | ✅ | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 
-再起動後は保存済みのジョブを途中から再開できます。MicaRun はメモリが不足すると、対応モデルの一部の層で重みの精度を下げ、余裕ができると元の精度に戻します。機能によっては追加のモデルや特定のバックエンドが必要です。
+最初の 3 項目はそれぞれ生成中の下書き、保存済みのジョブ、校正済みの MLX 層が対象です。機能によっては追加の重みや特定の環境が必要です。ここでは機能を比較し、他製品の速度は測定していません。
 
 ## プライバシーと配布
 
-- 推論は Mac 上で行われます。モデルのダウンロードと更新の確認にはネットワークを使用します。ローカル API が未インストールのモデルを自動でダウンロードすることはありません。
-- SSD のプレフィックスキャッシュは初期状態ではオフです。機密情報を含む可能性があり、個別には暗号化されません。上限は 24 件、合計 512 MiB、有効期間は 24 時間です。書き込みを停止しても既存データは削除または期限切れまで残ります。
-- ソースコードには [Apache 2.0](LICENSE) が適用されます。同梱の Gemma の重みには別途 [利用規約](https://gemma.ai/resources/terms/) と [利用制限](https://gemma.ai/resources/prohibited-use/) があります。再配布前に [サードパーティーのライセンス](licenses/README.md) をご確認ください。
+- 推論はこの Mac 上で行います。モデルのダウンロードと更新の確認はネットワークを使います。API 経由で未導入のモデルが自動取得されることはありません。
+- SSD プレフィックスキャッシュは初期状態でオフです。機密情報が含まれる場合があり、個別には暗号化されません。書き込み停止後も削除または期限切れまでファイルが残ります。[管理方法](docs/benchmarks.md#prefix-reuse)
+- ソースは [Apache 2.0](LICENSE) です。再配布の前に [Gemma の規約](https://gemma.ai/resources/terms/)、[利用制限](https://gemma.ai/resources/prohibited-use/)、[第三者のライセンス](licenses/README.md)を確認してください。
 
 ## ドキュメント
 
-[開発者ガイド（英語）](docs/integration.md) · [測定結果（英語）](docs/benchmarks.md) · [HTTP API（中国語）](docs/api.md) · [更新と移行（中国語）](docs/updates.md) · [リリース](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0) · [コントリビュート](CONTRIBUTING.md)
+[統合ガイド](docs/integration.md) · [測定結果](docs/benchmarks.md) · [リリースノート](https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0) · [開発への参加](CONTRIBUTING.md)
+
+中国語の資料 · [Swift と CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [ビルド 1907](docs/v0.19.0.md) · [変更履歴](README.zh-CN.md#设计与版本)

@@ -1,11 +1,14 @@
 # MicaRun benchmarks
 
-[Home](../README.md) · [Run the tests](#reproduce-the-results) · [Build 1802 data](measurements/runtime-18-1802.json) · [v0.17 data](measurements/runtime-17.json) · [中文测试说明](v0.18.0-1802.md)
+[Home](../README.md) · [Run the tests](#reproduce-the-results) · [Signed kit data](measurements/kit-1907.json) · [Build 1802 data](measurements/runtime-18-1802.json) · [v0.17 data](measurements/runtime-17.json) · [中文测试说明](v0.19.0.md)
 
-These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. The v0.18 and v0.17 runs used macOS 27.3. Each section identifies the build, model and workload. Older tests show how particular design choices behaved on that hardware. EN and ZH refer to English and Chinese. The [runtime comparison](../README.md#compare-runtimes) covers features only.
+These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. The v0.19, v0.18 and v0.17 runs used macOS 27.3. Each section identifies the build, model and workload. Older tests show how particular design choices behaved on that hardware. EN and ZH refer to English and Chinese. The [runtime comparison](../README.md#compare-runtimes) covers features only.
 
 | Question | Measurement |
 | --- | --- |
+| Can two apps share one loaded model? | [Signed v0.19 kit](#signed-text-kit) and [worker footprints](#sharing-one-copy) |
+| How long does a foreground question wait? | [GGUF handoff](#gguf-handoff) |
+| What does lower KV precision change? | [Memory and prefill](#memory-and-prefill), [live switching](#live-kv-switch) and [quality](#precision-and-quality) |
 | What happens when a user stops generation? | [Interruption and recovery](#interruption-and-recovery) |
 | Can a saved job crowd out a chat? | [Queue capacity and file export](#saved-jobs-and-live-requests) |
 | Can one app disrupt another? | [Context errors](#context-errors) and [sharing a worker](#sharing-a-worker) |
@@ -15,6 +18,86 @@ These are measurements from an **Apple M3 Pro with 36 GiB of unified memory**. T
 | Which model fits this Mac? | [Five models, four languages](#choosing-a-model) |
 
 **Reading the numbers.** First text measures the time from submitting a request to receiving the first text chunk. Lower is better. Generation speed is measured in tokens per second. Worker memory excludes the host, the UI and unrelated apps. MiB and GiB use powers of 1,024. GB uses powers of 1,000.
+
+## Signed Text kit
+
+**v0.19.0 · build 1907 · Gemma 3 270M IT · MLX 4-bit**. We extracted the signed Text ZIP, checked the SHA-256 file and verified its file manifest. We used disposable libraries on one M3 Pro. The Mac also handled local build and documentation work during the run. Treat latency as an observation on this machine. [Signed kit data](measurements/kit-1907.json) · [Test script](../tools/kit_soak.py)
+
+| 20-minute mixed workload | Observed result |
+| --- | ---: |
+| Rounds completed with a resumed draft | **200 / 200** |
+| Client requests, four per round | 800 |
+| Individual resume events | 201 |
+| Extra guest cancellations, one every five rounds | 40 |
+| API key rotations, old key rejected each time | 20 |
+| Median foreground first text, English / Chinese | 23.95 ms / 23.53 ms |
+| Sampled worker footprint, first ten vs last ten medians | 668.0 MiB → 673.9 MiB |
+| Workers after the idle check | **0** |
+
+Each round began with a background draft from an invited client. After the first text chunk, the owner, HTTP client and Swift CLI sent short requests. The test required at least one resume per draft, checked that streamed text matched each completed reply and confirmed that guest sessions drained. One draft can yield more than once. The extra cancellations are counted separately from the four requests per round. English and Chinese rounds alternated at a target interval of six seconds. The test observed zero workers 28.91 seconds after it began the idle check and confirmed the library was released. It did not enable SSD caching.
+
+### Sharing one copy
+
+The two clients used the same model, prompt and 24 GiB scheduling budget per host. They alternated requests after warm-up. Each figure is the median of three observations. Private hosts use two processes for inference. A guest with chat permission reuses the owner's worker. [Reproduction code](../tools/kit_bench.py#L43-L85)
+
+| v0.19.0 signed Text kit | Combined worker footprint | Combined host footprint | Workers after release |
+| --- | ---: | ---: | ---: |
+| Two private hosts | 1,296.4 MiB | 53.4 MiB | 0 |
+| One shared host | **649.9 MiB** | 27.0 MiB | 0 |
+
+Across this sample, sharing reduced the sum of worker footprints by **49.9%**. Shared pages, file caches and GPU allocations affect system memory differently. The [v0.16 measurement](#sharing-a-worker) used an earlier build.
+
+### Warm generation and admission
+
+The same Text kit generated 128 tokens per request after a warm-up for each language. The six replies matched the corresponding language's first reply within this test. The rate covers decoding after prefill. The bundled 270M model is intended for first use and diagnostics. Larger writing models have different speeds and memory needs.
+
+| Language | Decode rate in three runs, tok/s | Median tok/s | Median first text |
+| --- | --- | ---: | ---: |
+| Chinese | 453.37 / 452.01 / 450.40 | 452.01 | 15 ms |
+| English | 449.35 / 451.80 / 454.16 | 451.80 | 15 ms |
+
+A separate scheduler test rejected this model under a 512 MiB cap before starting a worker. Under a 1,100 MiB cap the model answered and released the worker. These are scheduling limits on the same 36 GiB Mac. They do not specify the RAM needed to run macOS.
+
+## GGUF handoff
+
+**v0.19 development · build 1901** · Qwen3 0.6B Q4_K_M · 4K window · 8-bit KV · greedy decoding. Two clients used the same model. The first implementation exited the worker when another client interrupted the draft. The revised implementation kept read-only weights, discarded the request context and rebuilt the draft from committed tokens. We measured how long the foreground client waited for its first text chunk.
+
+| Language | Reload worker, three trials in ms | Keep worker, three trials in ms | Medians |
+| --- | --- | --- | --- |
+| English | 556 / 500 / 494 | 58 / 62 / 80 | **500 → 62 ms** |
+| Chinese | 521 / 547 / 462 | 57 / 68 / 63 | **521 → 63 ms** |
+
+In all six revised trials the foreground client reused the worker and the resumed draft matched its uninterrupted 224-token reference. This measures handoff for the same model. Cold starts and model changes can still require loading weights. [Handoff trials](measurements/runtime-19-local.json) · [Full protocol](v0.19.0.md#同一模型让行)
+
+## Memory and prefill
+
+**v0.19 development · build 1901** · Qwen3 0.6B, MLX 4-bit and GGUF Q4_K_M. We compared KV formats within each conversion. Each cell is the median of three trials. The 8K window used 8,006 input tokens and the 32K window used 32,582. Sampled physical worker footprint is a lower bound on a process peak.
+
+| Engine and window | KV16 peak | KV8 peak | Drop | Prefill, KV16 → KV8 |
+| --- | ---: | ---: | ---: | ---: |
+| MLX 8K | 2.07 GiB | 2.02 GiB | 2.5% | 4.83 → 6.20 s |
+| MLX 32K | 4.62 GiB | 3.51 GiB | 24.0% | 47.67 → 74.39 s |
+| GGUF 8K | 1.07 GiB | 0.66 GiB | 38.1% | 5.11 → 4.45 s |
+| GGUF 32K | 3.72 GiB | 2.08 GiB | 44.0% | 63.93 → 67.58 s |
+
+At 32K both engines used less memory and took longer to process the prompt. Weights and templates differ across the conversions. [Per-run records](measurements/runtime-19-local.json)
+
+## Live KV switch
+
+In a controlled test we lowered the scheduler budget after at least 12 tokens. The limit let an 8-bit KV cache fit the same 8,192-token window while the 16-bit cache exceeded it. For Qwen3 0.6B on MLX and GGUF we ran three English and three Chinese prompts per engine. Build 1905 stopped with `budget_exhausted` in all 12 cases. With Auto on, build 1906 switched KV once and completed **12/12**. The Mac still had 36 GiB. These outcomes apply to this specific budget change.
+
+| Engine | Median pause until next text, EN | ZH |
+| --- | ---: | ---: |
+| MLX 4-bit | 27 ms | 28 ms |
+| GGUF Q4_K_M | 44 ms | 43 ms |
+
+[Controlled runs](measurements/precision-1906.json) · [Longer prompts, fixed-precision controls and limits](precision-1906.md)
+
+## Precision and quality
+
+Build 1907 uses the model's tokenizer and chat template to count long inputs before assigning a window when possible. At a 3 GiB scheduling budget, median first text on an MLX Qwen3 0.6B lookup task improved from 4,950 to 3,944 ms in English and 6,123 to 4,782 ms in Chinese versus build 1906. Sampled peaks rose by 126.6 and 161.5 MiB respectively, and decode rates fell. **Neither build retrieved the requested value exactly** in these MLX trials. This measures planning and timing only.
+
+In a separate user-initiated quality check the same 4-bit model passed 6 of 24 short checks with either KV format. A Japanese improvement hid a Korean rewrite regression in the total score. Auto kept 16-bit KV for Korean when tested with that report. A specific 3-bit copy converted from the 4-bit weights passed 0/24 with either format. Each language had just six checks. [Per-language results and caveats](precision-1907.md) · [Records](measurements/precision-1907.json)
 
 ## Interruption and recovery
 
@@ -77,6 +160,8 @@ The gain comes from keeping the worker alive after rejecting an oversized reques
 [Trials under `contextComparison`](measurements/runtime-17.json) · [Test harness](../tools/kit_context_check.py)
 
 ## Prefix reuse
+
+In v0.19 SSD prefix caching is opt-in for compatible MLX KV16 requests. Cache files can include sensitive data and have no separate encryption. The [storage limits](../runtime/micarun/prefix_store.py#L18-L24) are 24 entries, 96 MiB per entry, 512 MiB total and a 24-hour lifetime. Disabling new writes leaves existing entries until cleared or expired. In the desktop settings, clear the local cache to remove them. This cache stores prompt state. It does not offload model weights to SSD.
 
 **v0.17.0** · 4-bit weights · greedy decoding · at most 16 output tokens
 
@@ -200,7 +285,17 @@ The tasks checked extraction, arithmetic, recall across turns, code output and c
 
 ## Reproduce the results
 
-For **v0.18.0**, [build the developer kits](integration.md#build-and-test) first, then run these commands from the repository root.
+For **v0.19.0**, use the matching [source](https://github.com/MicaHub/MicaRun/tree/v0.19.0) and [verified Text kit](integration.md#verify-a-download). Start from the repository root, with the extracted kit beside the repository directory. Run these tests separately. The second command also runs budget and decoding tests. The two-host comparison is in the `memory` section of its JSON output.
+
+```sh
+kit="../MicaRunKit-Text"
+mkdir -p .build/logs
+python3 -B tools/kit_soak.py --engine "$kit/engine" --cli "$kit/micactl" \
+  --seconds 1200 --period 6 --output .build/logs/soak-1907.json
+python3 -B tools/kit_bench.py --engine "$kit/engine" --output .build/logs/bench-1907.json
+```
+
+For **v0.18.0**, [check out the original source](https://github.com/MicaHub/MicaRun/tree/v0.18.0) and build that version's developer kits first. Then run these commands from that checkout.
 
 ```sh
 make kit-termination-test kit-queue-test kit-quota-test

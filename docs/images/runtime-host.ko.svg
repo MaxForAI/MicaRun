@@ -48,7 +48,7 @@
     <rect x="654" y="110" width="218" height="72" rx="11" class="card"/>
     <rect x="654" y="196" width="218" height="72" rx="11" class="card"/>
     <text x="763" y="55" class="label">텍스트</text>
-    <text x="763" y="77" class="sub">MLX · 모든 키트</text>
+    <text x="763" y="77" class="sub">MLX · GGUF · Apple</text>
     <text x="763" y="141" class="label">음성</text>
     <text x="763" y="163" class="sub">음성 인식 및 합성</text>
     <text x="763" y="227" class="label">동영상</text>

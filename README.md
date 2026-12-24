@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="app/web/mark.svg" width="64" height="64" alt="">
+  <img src="app/web/mark.svg" width="60" height="60" alt="">
 </p>
 
 <h1 align="center">MicaRun</h1>
 
 <p align="center">
-  <strong>An open-source local AI runtime for Apple silicon.</strong><br>
-  Embed text, speech and video in a Mac app. Use Swift, the CLI or a local HTTP API.
+  <strong>Share one loaded AI model across Mac apps.</strong><br>
+  An open-source local AI runtime for Apple silicon. Embed text, speech and video with Swift, the CLI or a local API.
 </p>
 
 <p align="center">
@@ -14,51 +14,87 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip"><strong>Get the Text kit</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#developer-kits">Developer kits</a> ·
-  <a href="#benchmarks">Benchmarks</a> ·
-  <a href="#compare-runtimes">Compare runtimes</a>
+  <a href="docs/integration.md#embed-in-swift">Swift SDK</a> ·
+  <a href="#local-api">Local API</a> ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg">Download the Mac app</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0">v0.18.0</a> · macOS 14+ · Apple silicon ·
+  <a href="https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0">v0.19.0</a> · macOS 14+ · Apple silicon ·
   <a href="LICENSE">Apache 2.0</a> ·
-  <a href="https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg.sha256">SHA-256</a>
+  <a href="licenses/README.md">Model terms</a>
 </p>
 
-**Two apps can use one copy of a model.** When a voice assistant needs a quick reply, MicaRun can pause a writing app’s background draft, answer the question and resume the draft. Idle workers unload automatically.
+A writing app is drafting in the background. A second app needs a quick reply. **MicaRun can pause the draft, answer the question using the same model, then resume the draft.** Apps share by invitation. Idle workers unload automatically.
 
-**MicaRunKit** runs without the desktop console. Hosts are private by default. Invited clients share a model, a queue and a memory budget. The **desktop app** adds a model library, document search and meeting tools.
+![Two invited apps take turns on one worker. The draft pauses while a question is answered, resumes and finishes, then the model unloads after idle time.](docs/images/handoff-19.svg)
 
-**New in [v0.18.0](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)** · Download a ready-to-run developer kit, check whether a task fits before submitting it, and resume saved text, speech or video jobs after a restart. [Integration guide](docs/integration.md)
+On an M3 Pro, [sharing Gemma across two clients](docs/benchmarks.md#sharing-one-copy) cut combined worker memory by **49.9%** (1,296.4 → 649.9 MiB). In a separate [20-minute test](docs/benchmarks.md#signed-text-kit), drafts resumed in **200/200 rounds**. Both tests used the signed v0.19 Text kit.
+
+[MLX · GGUF · Apple Foundation Models](#models-and-precision) · [Developer kits](#developer-kits) · [Benchmarks](#benchmarks) · [Compare runtimes](#compare-runtimes)
 
 ## Quickstart
 
-[Desktop](#try-the-desktop-app) · [Command line](#run-without-the-gui) · [Local API](#call-the-local-api) · [Swift](docs/integration.md#embed-in-swift)
-
-### Try the desktop app
-
-1. [Download the signed and notarized DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRun-0.18.0-full-arm64.dmg), then drag MicaRun to Applications and open it. If you’re upgrading from v0.17 or earlier, save your work and quit the old app before replacing it. Older builds cannot follow the update redirect after the move to MicaHub.
-2. Send a greeting. **Gemma 3 270M IT, 4-bit** is the only bundled model. No account, Python setup or extra model download is required.
-3. Open **Model Library** to add models. For everyday writing, try Qwen3 4B Instruct if it fits your Mac’s memory budget.
-
-### Run without the GUI
-
-Download [MicaRunKit-Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) and its [checksum](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256). Extract the ZIP, open Terminal in the folder containing `micactl` and run the following commands. macOS may need a network connection to verify the command-line tools on first launch.
+Download the [Text kit ZIP](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip) and its [SHA-256 file](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip.sha256) into a new folder and open Terminal there. Run the commands in order. Stop if either check fails. The kit includes **Gemma 3 270M IT, 4-bit** for a first offline reply. macOS may need a connection for its first security check.
 
 ```sh
+shasum -a 256 -c MicaRunKit-Text-0.19.0-arm64.zip.sha256
+ditto -x -k MicaRunKit-Text-0.19.0-arm64.zip .
+cd MicaRunKit-Text
 shasum -a 256 --quiet -c MANIFEST.sha256
-./micactl status
-./micactl plan chat --persistent
+./micactl plan chat
 ./micactl ask "Say hello in one sentence."
 ```
 
-A new library starts with `0 workers`. The plan checks the model and budget without loading weights. The first question loads Gemma. To reuse a worker across calls, use [`serve` and `--connect`](docs/integration.md#share-one-model) or pipe independent prompts into `./micactl ask --jsonl`.
+`plan` checks the current memory budget without loading weights. `ask` starts a private host for one reply. You can run both without opening MicaRun or installing Python.
 
-### Call the local API
+### Connect two clients to one host
 
-The desktop app supports a subset of OpenAI-compatible endpoints. In **Local API**, choose **Turn on API** and **Copy key**. In zsh or Bash, run `read -rs MICARUN_API_KEY` on its own, paste the key and press Return. Use the port shown in the app if it differs from `11439`.
+Open two terminals in `MicaRunKit-Text`. **Terminal 1** starts the host. Use a new file in a private directory. It contains credentials. Wait for `Ready`.
+
+```sh
+./micactl serve --connection "$HOME/.micarun-demo.json"
+```
+
+**Terminal 2** sends two requests from separate CLI processes and checks the host.
+
+```sh
+host="$HOME/.micarun-demo.json"
+./micactl --connect "$host" ask "Name a planet."
+./micactl --connect "$host" ask "Name a moon."
+./micactl --connect "$host" status
+```
+
+On a fresh library, look for `warm gemma3-270m-dwq` and a single worker. In Terminal 1, type `release` to unload idle models, then `stop` to close the host and remove the connection file. This demo shows reuse. [The handoff test](docs/benchmarks.md#signed-text-kit) runs overlapping requests.
+
+## Developer kits
+
+| Download | Built in | Optional downloads |
+| --- | --- | --- |
+| [**Text**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip) · 248 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Text-0.19.0-arm64.zip.sha256) | Streaming chat, model import, shared scheduling and saved jobs | MLX models or compatible GGUF files |
+| [**Speech**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Speech-0.19.0-arm64.zip) · 249 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-Speech-0.19.0-arm64.zip.sha256) | Text plus macOS voices and Whisper transcription | Whisper weights for transcription |
+| [**Full**](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-0.19.0-arm64.zip) · 270 MB · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRunKit-0.19.0-arm64.zip.sha256) | Speech plus neural voices, Apple Vision video analysis, subtitles and video generation | Fish, VoxCPM2, Whisper and video weights as needed |
+
+Each kit includes the engine, Swift SDK, `micactl`, Gemma and [a sample app](Examples/QuickStart/Sources/QuickStart/Example.swift). With Swift 5.9+, run this from an extracted kit.
+
+```sh
+swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
+  -c release QuickStart "$PWD/engine" "Say hello in one sentence."
+```
+
+[Embed in Swift](docs/integration.md#embed-in-swift) · [Invite a client](docs/integration.md#share-one-model) · [Save and resume jobs](docs/integration.md#saved-jobs) · [Build from source](docs/integration.md#build-and-test)
+
+## Desktop app
+
+[Download the signed and notarized DMG](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.19.0/MicaRun-0.19.0-full-arm64.dmg.sha256). Drag MicaRun to Applications. Open **Model Library** to import models, compare precision or see what fits before downloading. The desktop app also includes document search and meeting tools.
+
+**Upgrading** · v0.18 supports in-app updates. On v0.17 or earlier, save your work, quit and install the new DMG manually. Keep your library. On v0.11 or v0.12, save the old app or DMG first to [import its bundled models offline](docs/updates.md).
+
+## Local API
+
+In the desktop app, open **Local API**, turn it on and copy the key. In zsh or Bash, run `read -rs MICARUN_API_KEY` by itself, paste the key and press Return. Use the port shown in the app.
 
 ```sh
 curl -fsS http://127.0.0.1:11439/v1/chat/completions \
@@ -67,101 +103,68 @@ curl -fsS http://127.0.0.1:11439/v1/chat/completions \
   -d '{"model":"gemma3-270m-dwq","messages":[{"role":"user","content":"Say hello in one sentence."}],"max_tokens":48}'
 ```
 
-Read `choices[0].message.content` in the response. The API listens only on this Mac. It is off by default and issues a fresh key each time you enable it.
+Read `choices[0].message.content`. The API is local to this Mac, off by default and uses a fresh key when enabled. See [OpenAI-compatible endpoints](docs/integration.md#local-http) and [speech and video](docs/integration.md#speech-and-video).
 
-[Stream text](docs/integration.md#local-http) · [Generate speech or process video](docs/integration.md#speech-and-video) · [Save and resume jobs](docs/integration.md#saved-jobs)
+## Models and precision
 
-## Developer kits
-
-Each ZIP includes a matching engine, Swift SDK, `micactl`, Gemma and a [runnable Swift example](Examples/QuickStart/Sources/QuickStart/Example.swift). Choose one kit.
-
-| Download | Included | Add as needed |
+| Text engine | What you can run | Precision and recovery |
 | --- | --- | --- |
-| [Text](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Text-0.18.0-arm64.zip.sha256) | Streaming chat, model selection, local quantization, shared scheduling and saved jobs | Other MLX text models |
-| [Speech](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-Speech-0.18.0-arm64.zip.sha256) | Text features, macOS system voices and Whisper transcription | Whisper models |
-| [Full](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip) · [SHA-256](https://github.com/MicaHub/MicaRun/releases/download/v0.18.0/MicaRunKit-0.18.0-arm64.zip.sha256) | Speech features, neural voices, Apple Vision video analysis, subtitles and video generation | Fish, VoxCPM2, Whisper, FastMetal or FastWan weights |
+| **MLX** | Bundled Gemma and compatible MLX directories | Local quantization and calibrated layer adjustments on supported models. Saved text jobs can resume. |
+| **GGUF** · llama.cpp | Supported single or split GGUF files | Uses the file’s weights. Supports KV controls and saved text jobs. No GGUF requantization. |
+| **Apple Foundation Models** | System model on macOS 26+ when Apple Intelligence is ready | Live chat only. macOS manages precision. |
 
-To run the Swift sample with Swift 5.9+ in an extracted kit, use a separate build directory.
+**New in v0.19** · Auto can switch a compatible MLX or GGUF chat from 16-bit to 8-bit KV cache once mid-reply if the same context still fits. This can pause output and change later tokens. Weight precision is separate. Fixed KV settings stay fixed. [How it works](docs/integration.md#choose-a-text-engine)
 
-```sh
-swift run --package-path Examples/QuickStart --scratch-path ../MicaRunExampleBuild \
-  -c release QuickStart "$PWD/engine" "Hello"
-```
+<details>
+<summary>See Auto catch a quality regression in one language</summary>
 
-[Embed the runtime](docs/integration.md#embed-in-swift) · [Build from source](docs/integration.md#build-and-test) · [Release files](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0)
+A local Qwen3 0.6B check scored 6/24 with both cache formats. KV8 gained one Japanese answer and lost one Korean rewrite. Auto avoided KV8 for Korean after this test. Manual selection remained available. [Test data](docs/measurements/precision-1907.json)
 
-## How it works
+<img src="docs/images/quality-19.png" width="570" alt="The model library compares four languages and flags the Korean rewrite that regressed under KV8.">
 
-![A Swift app, micactl and a local HTTP client can share a MicaRun host. The scheduler checks memory, queues work and manages model workers.](docs/images/runtime-host.svg)
-
-Choose a fixed precision or let **Auto** pick from installed variants. On compatible models, Auto can lower precision on selected layers under memory pressure. Local quantization keeps the original weights. The scheduler checks estimated model costs against a shared budget. Total macOS memory use can be higher.
-
-In the full kit, `./micactl plan video --persistent` checks whether a saved video analysis job can run. Add `--audio` to include subtitles. A plan describes conditions now. The scheduler checks resources again on submission.
+</details>
 
 ## Benchmarks
 
-All measurements below come from one **Apple M3 Pro with 36 GiB** of unified memory. [Methods, controls and data](docs/benchmarks.md)
+Apple M3 Pro · 36 GiB · macOS 27.3. [Methods and raw results](docs/benchmarks.md). All figures measure MicaRun.
 
-### What happens when a client stops generating?
-
-A second client asked a short question immediately after the first client stopped. Across HTTP disconnects and desktop stops, v0.17.0 reloaded the worker in **24 of 24** trials. The first v0.18.0 test build reloaded it in **0 of 24**. Build 1802 repeated the test with no reloads.
-
-| Build 1802 · English | HTTP disconnect | Desktop stop |
-| --- | ---: | ---: |
-| Gemma 3 270M IT | 46.88 ms | 27.73 ms |
-| Qwen3 4B Instruct | 174.63 ms | 140.60 ms |
-
-Each cell is the median wait for the second client’s first text chunk over three trials. These runs measure recovery after interruption. [English and Chinese samples](docs/benchmarks.md#interruption-and-recovery) · [Build 1802 data](docs/measurements/runtime-18-1802.json)
-
-### How much does a cached prefix save?
-
-The v0.17 test used Qwen3 4B Instruct at 4-bit.
-
-![Qwen3 4B first-text latency with and without reuse of 512 prefix tokens. All four measurements are lower with caching. See the data table in the benchmark report.](docs/images/prefix-latency.svg)
-
-On warm English requests, reusing 512 tokens cut Qwen3 4B’s median wait from **1,697.7 to 938.3 ms**. After unloading, an SSD hit still requires loading the weights. It helped Qwen3 4B in both languages. For Gemma 270M in English, the median rose from 1,468.6 to 1,501.7 ms. [All cache measurements](docs/benchmarks.md#prefix-reuse)
-
-### Memory, speech and model choice
-
-| Other measurements | Result | Evidence |
+| Test | Result | What it measures |
 | --- | --- | --- |
-| Two clients, one model · v0.16 | Combined worker memory fell from 1,295 to 644.6 MiB when sharing | [Memory test](docs/benchmarks.md#sharing-a-worker) |
-| Mixed traffic for 20 minutes · v0.17 | 800 requests, 200 background resumes, zero workers left after idle eviction | [Soak test](docs/benchmarks.md#mixed-traffic) |
-| Foreground text and system speech · v0.17 | English first text in 129 ms, first PCM audio in 237 ms | [Interactive test](docs/benchmarks.md#speech-and-foreground-work) |
-| Qwen3 4B vs 8B · v0.14 | 42.28 vs 24.53 tok/s in English, with both passing 16 of 20 short checks across four languages | [Model test](docs/benchmarks.md#choosing-a-model) |
+| [Signed Text kit](docs/benchmarks.md#signed-text-kit) · 1907 | **800 requests**, 200 drafts resumed, 0 workers after idle eviction | 20 minutes with Gemma 3 270M IT and four client requests per round |
+| [GGUF handoff](docs/benchmarks.md#gguf-handoff) · v0.19 development | **500 → 62 ms** EN · **521 → 63 ms** ZH | Median time to first text over three runs per language with Qwen3 0.6B. Reloading weights vs keeping them loaded. |
+| [32K window](docs/benchmarks.md#memory-and-prefill) · v0.19 development | MLX **4.62 → 3.51 GiB** · GGUF **3.72 → 2.08 GiB** | Median sampled worker peak over three runs at KV16 and KV8. Prefill took longer at KV8. |
+| [Mid-reply budget cut](docs/benchmarks.md#live-kv-switch) · 1905 → 1906 | **0/12 → 12/12** replies completed | Controlled test where only the 8-bit cache fit. This measures recovery under a specific limit. |
 
-[Full benchmark tables and reproduction steps](docs/benchmarks.md) · [Five models across four languages](docs/benchmarks.md#choosing-a-model) · [Raw v0.17 results](docs/measurements/runtime-17.json)
+[Model selection](docs/benchmarks.md#choosing-a-model) · [SSD prefix reuse](docs/benchmarks.md#prefix-reuse) · [Speech latency](docs/benchmarks.md#speech-and-foreground-work) · [Reproduce the tests](docs/benchmarks.md#reproduce-the-results)
 
 ## Compare runtimes
 
-**Two apps can share one model.** When one app needs a quick reply, MicaRun pauses the other app’s draft. In a [20-minute test on an M3 Pro](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0), the draft **resumed automatically in all 200 rounds**.
-
-✅ Documented · ❌ Not documented · [Criteria and sources](docs/runtime-comparison.md)
+✅ Documented · ◐ Separate backend · ❌ Outside the stated scope · — Unconfirmed. [Criteria and project sources](docs/runtime-comparison.md)
 
 | Feature | **[MicaRun](docs/integration.md)** | Ollama | LM Studio | oMLX | llama.cpp | LocalAI | Lemonade |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Pause drafts for chat** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Resume after restart** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **Adaptive precision** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Swift library for Mac | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
-| Chat model included | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Video generation | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Speech input & output | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Reuse KV after reload | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| **Pause a draft for chat** | ✅ | — | — | — | — | — | — |
+| **Resume partial text after restart** | ✅ | — | — | — | — | ✅ | ❌ |
+| **Adjust layer weights live** | ✅ | — | — | — | — | — | — |
+| Embed with Swift | ✅ | — | — | — | ✅ | — | — |
+| Chat weights included | ✅ | ❌ | ❌ | ❌ | ❌ | — | — |
+| Generate video | ✅ | — | — | — | — | ✅ | ✅ |
+| Speech in and out | ✅ | ✅ | — | ✅ | ✅ | ✅ | ✅ |
+| Reuse KV after unload | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Unload idle models | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Chat Completions API | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| GGUF text models | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| GGUF text | ✅ | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 
-MicaRun resumes saved jobs from checkpoints. On compatible models, it can lower and restore weight precision on selected layers as memory pressure changes. Some features require extra models or backends.
+The first three rows concern a live draft, a saved job and individual model layers. MicaRun can adjust weights on calibrated MLX layers. Feature availability depends on the backend, model and platform.
 
 ## Privacy and distribution
 
-- Inference runs locally. Fetching models and checking for updates use the network. The local API never downloads a missing model on request.
-- SSD prefix caching is opt-in. Cached data can contain sensitive information and has no separate encryption. The cache holds up to 24 entries and 512 MiB in total. Entries expire after 24 hours. Turning off writes leaves existing entries until you clear them or they expire.
-- The [Apache 2.0 license](LICENSE) covers MicaRun source code. The bundled Gemma weights have [separate terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited-use/). Review the [third-party notices](licenses/README.md) before distributing a kit.
+- Inference runs locally. Model downloads and update checks use the network. API requests never download missing models.
+- SSD prefix caching is opt-in. Entries may contain sensitive data and have no separate encryption. Turning off writes leaves existing entries until cleared or expired. [Limits and controls](docs/benchmarks.md#prefix-reuse)
+- [Apache 2.0](LICENSE) covers the source. Review the [Gemma terms](https://gemma.ai/resources/terms/), [use restrictions](https://gemma.ai/resources/prohibited-use/) and [third-party notices](licenses/README.md) before distributing.
 
 ## Documentation
 
-[Integration guide](docs/integration.md) · [Benchmark report](docs/benchmarks.md) · [Release downloads](https://github.com/MicaHub/MicaRun/releases) · [Contributing](CONTRIBUTING.md)
+[Integration guide](docs/integration.md) · [Benchmarks](docs/benchmarks.md) · [Release notes](https://github.com/MicaHub/MicaRun/releases/tag/v0.19.0) · [Contributing](CONTRIBUTING.md)
 
-Detailed references in Chinese · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Upgrades and model migration](docs/updates.md) · [Build 1802 test report](docs/v0.18.0-1802.md) · [Version history](README.zh-CN.md#设计与版本)
+Chinese references · [Swift and CLI](docs/runtime-kit.md) · [HTTP API](docs/api.md) · [Build 1907](docs/v0.19.0.md) · [Version history](README.zh-CN.md#设计与版本)

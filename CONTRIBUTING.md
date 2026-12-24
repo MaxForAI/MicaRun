@@ -1,6 +1,6 @@
 # 参与 MicaRun 开发
 
-从 [README](README.md) 的构建命令开始。若只改调度策略，可以在装有 Python 3.11+ 的开发环境运行 `make test`，无需下载模型。原生和集成测试需要 Apple Silicon Mac。请使用合成样本或明确有权使用的本地文件。
+从[构建与测试](docs/integration.md#build-and-test)开始。若只改调度策略，可以在装有 Python 3.11+ 的开发环境运行 `make test`，无需下载模型。原生和集成测试需要 Apple Silicon Mac。请使用合成样本或明确有权使用的本地文件。
 
 ## 代码入口
 
@@ -10,7 +10,7 @@
 | 对话、工作台和页面交互 | `app/web/` | 桌面和最小窗口、明暗外观、切换页面、停止与重试 |
 | 内存、调度、回收 | `runtime/micarun/machine.py`、`planner.py`、`controller.py` | `make test smoke recovery offline-test` |
 | 模型目录与安装 | `resources/catalog.json`、`catalog.py`、`store.py` | 校验失败、取消、原子发布、重启、手动锁定 |
-| 推理引擎 | `runtime/worker.py`、`runtime/micarun/engines.py`、`native/VideoWorker.swift` | 中英文离线冒烟、格式错误、超时、断开和进程回收 |
+| 推理引擎 | `runtime/worker.py`、`runtime/micarun/engines.py`、`runtime/micarun/native_chat.py`、`native/FoundationWorker.swift`、`native/VideoWorker.swift` | 中英文离线冒烟、格式错误、超时、断开和进程回收 |
 | 多模型路由与本机接口 | `runtime/micarun/routing.py`、`api_inputs.py`、`api_server.py`、`openapi.py` | `make api-test routing-test`，验证独立默认值、单次覆盖、未安装、接口发现和鉴权。`uv run tools/sdk_smoke.py` 可额外检查 Python 客户端与 OpenAPI 3.1 |
 | 语音合成与内存控制 | `runtime/speech.py`、`runtime/micarun/speech.py`、`voice_load.py`、`voice_decode.py`、`fish_decode.py` | `make speech-test` 与 `make speech-stream-test`。用 `PACK` 指定已校验的本地模型目录，检查中断恢复、采样连续性、断连和空闲释放 |
 | 流式播放与计时 | `app/LiveSpeech.swift`、`app/Media.swift`、`tools/speech_latency.py` | `make playback-test` 静音检查播完与取消。参照[语音实测](docs/v0.10.0.md)分开记录首包、播放器首个有效信号与合成结束 |

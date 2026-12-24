@@ -2,20 +2,22 @@
 
 [English](../README.md#compare-runtimes) · [简体中文](../README.zh-CN.md#项目对比) · [日本語](../README.ja.md#他のランタイムとの比較) · [한국어](../README.ko.md#런타임-비교)
 
-Reviewed 23 December 2026 (UTC) for **MicaRun v0.18.0**. The grid compares project documentation and public implementations. Some projects document features ahead of a release. The [benchmarks](benchmarks.md) measure MicaRun on one Mac.
+The matrix compares **MicaRun v0.19.0** with public documentation and code reviewed on 23 December 2026 (UTC). Links to other projects are snapshots where available. A source tree may contain features ahead of the latest binary. The [benchmark report](benchmarks.md) measures MicaRun on one Mac.
 
 - ✅ The project describes or implements the workflow. A supported backend, a particular model or an opt-in setting may be required.
-- ❌ We found no matching workflow in the sources below. A custom client or a community extension may still provide it.
+- ◐ The documented path requires a separate engine, as with oMLX and Splash for GGUF.
+- ❌ The documented workflow falls outside the criterion, for example when a restarted step generates the reply from the beginning.
+- — The sources below do not establish this workflow. A newer release, custom client or extension may support it.
 
-The Mac library and bundled model rows refer to macOS distribution. Other rows count a documented configuration on any supported platform. Check backend availability before choosing a runtime for a particular device.
+The Swift and bundled-weight rows refer to the standard macOS distribution. Other rows include documented setups on any supported platform. For MicaRun, speech and video refer to the desktop app or the corresponding kit. Check OS, hardware and model requirements before choosing a runtime.
 
 ## What counts
 
 | Feature | What a developer can do |
 | :--- | :--- |
-| Pause drafts for chat | Submit a live question while a background answer is already streaming. The runtime pauses the draft, answers the question and automatically resumes the draft. Queue ordering, parallel decoding and eviction on a full cache are separate behaviors. |
-| Resume after restart | Continue interrupted text generation from saved progress after the runtime restarts. Keeping only completed turns or reusing a prompt cache is insufficient. |
-| Adaptive precision | Let memory pressure trigger a temporary reduction in weight precision on selected layers during generation. The runtime can restore precision when memory recovers. Offline conversion and KV compression are separate features. |
+| Pause a draft for chat | Submit a live question while a background answer is already streaming. The runtime pauses the draft, answers the question and automatically resumes the draft. Queue ordering, parallel decoding and eviction on a full cache are separate behaviors. |
+| Resume partial text after restart | Continue interrupted text generation from saved progress after the runtime restarts. Keeping only completed turns or reusing a prompt cache is insufficient. |
+| Adjust layer weights live | Let memory pressure trigger a temporary reduction in weight precision on selected layers during generation. The runtime can restore precision when memory recovers. Offline conversion and KV compression are separate features. |
 | Swift library for Mac | Bundle the engine using a project-supplied Swift package or an Apple framework with a documented Swift integration. Community clients and calls over HTTP alone are outside this row. |
 | Chat model included | Get usable local chat weights with the standard Mac download, without a separate model fetch or a custom repack. |
 | Video generation | Generate new video frames from a prompt. Video input, analysis and subtitles alone are insufficient. |
@@ -29,11 +31,11 @@ The Mac library and bundled model rows refer to macOS distribution. Other rows c
 
 ### MicaRun
 
-In the [v0.18.0 release test](https://github.com/MicaHub/MicaRun/releases/tag/v0.18.0), an invited client started generating text with Gemma 3 270M IT. After the first chunk, the host asked a short question. The [test script](../tools/kit_soak.py#L26-L56) checked that the draft resumed and its streamed text matched the finished answer. All 200 rounds passed on one M3 Pro with 36 GiB. The [two-client memory test](benchmarks.md#sharing-a-worker) used an earlier build.
+On the [signed v0.19 Text kit](benchmarks.md#signed-text-kit), an invited client started a draft using Gemma 3 270M IT. After its first chunk, the host asked a short question while HTTP and CLI requests arrived. The [test](../tools/kit_soak.py#L26-L56) checked every draft resumed and its streamed text matched the completed answer. See [worker memory](benchmarks.md#sharing-a-worker) and [GGUF handoff](benchmarks.md#gguf-handoff) for separate tests.
 
-- The [Swift kit](integration.md#embed-in-swift) can [share a loaded model](integration.md#share-one-model) with another app by invitation. The app and all three kits include Gemma. [Text imports](../runtime/micarun/imported.py) use MLX weights.
-- [Saved jobs](integration.md#saved-jobs) can resume from committed tokens. Reopen the same data directory and keep the job key. Ordinary HTTP streams end with the session.
-- The [memory policy](../runtime/micarun/elastic.py#L18-L54) adjusts eligible layers on calibrated models in Auto mode. A fixed precision disables this. [Calibration measurements](v0.14.0.md#逐层校准和精度保护) illustrate the quality trade-off.
+- The [Swift kit](integration.md#embed-in-swift) can [share a loaded model](integration.md#share-one-model) by invitation. The app and all three kits include Gemma. They support [MLX directories](../runtime/micarun/imported.py), [GGUF files and the optional macOS model](../runtime/micarun/native_chat.py). The [llama.cpp worker](../tools/llama_build.py) ships in each kit. See [engine requirements](integration.md#choose-a-text-engine).
+- [Saved text jobs](integration.md#saved-jobs) on MLX or GGUF can resume from committed tokens. Reopen the same data directory and keep the job key. Apple Foundation Models and ordinary HTTP streams support live sessions only.
+- The [memory policy](../runtime/micarun/elastic.py) adjusts eligible MLX layers on calibrated models in Auto mode. Fixed weight precision disables this behavior. [KV switching](benchmarks.md#live-kv-switch) is a separate capability on compatible MLX and GGUF chat models.
 - [SSD prefix reuse](benchmarks.md#prefix-reuse) is opt-in. The [full kit](integration.md#speech-and-video) supports speech and video generation with the required weights. [Idle eviction](benchmarks.md#mixed-traffic) releases workers.
 
 ### Ollama
