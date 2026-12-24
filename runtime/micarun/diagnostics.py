@@ -75,7 +75,7 @@ def observe(task, event, data):
         if task.charge>0:
             fields["reservedBytes"]=task.charge
         if task.window:
-            fields.update({k:task.window[k] for k in ("engine","kvBits","context","kvBytes")
+            fields.update({k:task.window[k] for k in ("engine","kvBits","context","kvBytes","countedInput","qualityGuard")
                            if task.window.get(k) is not None})
             fields.update(task.kv_change)
             if task.transitions and fields.get("engine")=="mlx":

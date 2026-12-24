@@ -37,9 +37,20 @@ import Foundation
             guard let info = observer.info, info.capabilities == ["observe"],
                   let state = observer.state, let owner = state.clients?.first else { return nil }
             let model = info.models.first(where: { $0.id == state.warm })?.title ?? state.warm
+            let clients: [Message] = (state.clients ?? []).compactMap { usage in
+                // Omit passive observers and older peers that lack admission counters.
+                guard let queuedLimit = usage.maxQueued,
+                      usage.active > 0 || usage.queued > 0 || (usage.turns ?? 0) > 0 ||
+                      usage.memoryLimitBytes != nil || queuedLimit < 16 else { return nil }
+                var item: Message = ["name": usage.name, "active": usage.active,
+                    "queued": usage.queued, "maxQueued": queuedLimit, "reserved": usage.reserved,
+                    "done": usage.done ?? 0, "outputTokens": usage.outputTokens ?? 0]
+                if let limit = usage.memoryLimitBytes { item["limit"] = limit }
+                return item
+            }
             return ["name": owner.name, "model": model, "bits": state.bits,
                     "footprint": state.footprint ?? 0, "active": state.active ?? 0,
-                    "workers": state.workers, "version": info.version]
+                    "workers": state.workers, "version": info.version, "clients": clients]
         }
         deliver?(["event": "externalState", "items": items.sorted {
             (($0["name"] as? String) ?? "") < (($1["name"] as? String) ?? "")

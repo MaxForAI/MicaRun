@@ -10,6 +10,20 @@
 
 本分支在同一类后台任务之间轮换应用。原生 SDK 按客户端名分组，持久 HTTP 作业按作业密钥分组。运行中的任务不会仅为轮换而中断，已有的实时请求优先级、内存预算和让行机制继续有效。这些功能已经纳入 0.19 本地预览。
 
+在 1907 中，宿主可以分别指定访客和本机 HTTP 的排队、内存额度。已有代码省略新参数时，每个分组最多新增 16 个等待任务，内存受全局预算约束。支持 `clientLimits` 的运行包可用以下接口。
+
+```swift
+let token = try await host.invite(name: "Editor", scopes: [.chat], seconds: 300,
+                                  maxQueued: 2, memoryMiB: 3072)
+let editor = try MicaRuntime(invitation: token)
+let usage = try await editor.status().usage
+let endpoint = try await host.startLocalAPI(jobsPerKey: 8, maxQueued: 2, memoryMiB: 3072)
+```
+
+`maxQueued` 为 1 到 16，`memoryMiB` 为 64 到 1,048,576。排队名额约束新提交的任务。已经接收的作业可以重新入队。内存额度用于准入和规划，按同一应用正在使用的各个推理通道合计，每个通道取调度预留与最近一次进程采样的较大值。进程运行时仍可能出现额外开销。HTTP 分组依据调用方提供的作业密钥，未传密钥的即时请求共用一组。
+
+访客的 `status().usage` 提供自己的任务、等待时间、内存与输出计数。宿主和获得观察权限的会话还可查看 `clients`。统计只在当前授权会话内有效。后台任务等待至少 30 秒后，下一次有空闲通道时可以获得一次优先调度，前 1 秒暂缓普通对话抢占。两次优先调度至少相隔 8 秒。实时语音、内存压力、通道占用和现有额度仍然有效。
+
 启动方可以调用 `try await host.startLocalAPI(port: 0, jobsPerKey: 8)`，或执行 `./micactl serve --connection service.json --jobs-per-key 8`。每把密钥限制在 1 到 32 条之间，所有密钥仍共用 32 条保存名额。默认沿用共享总额。需要调整上限时，先停止接口并重新启动。原作业和断点仍可读取、继续、取消或删除。旧运行时不支持这项功能，显式指定限额时新版 SDK 会报告不支持。
 
 已保存作业密钥的应用可用 `./micactl --connect service.json --job-key client.key plan chat --persistent` 检查配额。只有 `keyJobLimitChecked` 为真，才检查了此密钥的上限。`keyJobLimit` 表示本密钥已满，`jobLimit` 表示宿主已满，`queueFull` 表示暂时无法排队。请固定使用原来的作业密钥。
@@ -115,6 +129,7 @@ func askLocal(_ runtime: MicaRuntime, file: URL, approved: Bool) async throws {
 - `catalog()` 返回的 `memoryPlan` 区分下载字节、当前余量、预留字节、窗口与 KV。建议值会考虑其他工作进程、待分配内存和语音预留。`estimateTask(.chat, model: id)` 可查看未安装目录项，`modelReady == false` 仍可有容量预估。只有 `estimate(_:options:)` 会检查具体对话的分词。没有已验证布局的模型保留登记上限，估算值不保证加载成功。
 - `kvBits` 取 `.auto`、`.fp16` 或 `.q8`，与权重精度分开。KV 8 位使用 MLX 分组量化或 llama.cpp Q8_0。只有支持的布局才可选。8 位可能降低长窗口峰值，也可能增加处理时间或影响回答。窗口为 0 时按预算规划，手动为 256 至 32768，且不能超过引擎和模型的上限。8 位和非 MLX 请求跳过 MLX 前缀缓存及 SSD 快照。
 - 1906 的 `.auto` 允许普通 MLX 和 GGUF 对话在预算不足或持续内存压力下，从 16 位转到 8 位后继续输出。保持同一窗口和已生成的 token，切换过程可能短暂停顿，之后的生成可能改变。本轮最多降一次，下一轮重新评估。固定 KV、工具调用、结构化输出、批处理和系统模型均跳过此机制。使用完成事件的 `kvBits` 和 `diagnostics` 查看实际位宽、切换点、续写等待和逐层权重变化，详见[指标释义](api.md)。
+- 1907 对长输入增加调度前计数。可用 `estimate(_:options:exact:)` 核对模板长度和上下文，实际执行会重新核对可用余量。任务诊断中的 `countedInput`、`countMs`、`countWarm` 分别记录调度前的输入 token、计数耗时和是否复用空闲 MLX 或 GGUF 进程。计数缓存仅保存分组摘要和长度，最多 32 条，有效期 90 秒。
 - `overflow` 默认为 `.reject`。`.compact` 在超限时按原角色摘录早期完整问答，保留开头的系统指令和最后一个问题。摘录有损，局部细节可能丢失。三次尝试仍超限则返回错误。不会改写原对话，不压缩工具、结构化输出或单条过长输入。完成包携带 `compactedTurns` 和 `originalPromptTokens`。
 - `apple-foundation` 只用于实时对话。其 KV 精度、权重和部分内存由系统管理，无法从中断点继续。批处理、向量、结构化输出和工具契约目前需要兼容的 MLX 模型。GGUF 是固定权重，只提供文本生成和可恢复的普通文本作业。应用使用 `supports("chatWindow")` 判断扩展是否可用。
 
@@ -163,6 +178,14 @@ func makeCopy(_ runtime: MicaRuntime, model: String, approvedByUser: Bool) async
 只有启动应用可创建和移除副本。任务由同一调度器执行，可以取消或暂时让行。生成副本不改原始权重或所选偏好。通过 `ChatOptions(model: model, precision: .bits(4))` 指定单次精度。支持本地副本的转写模型也接受 `precision`。用 `selectPrecision(_:for:approved:)` 保存选择，传 `.saved` 显式跟随。用 `removePrecision(_:bits:approved:)` 移除由此资料库生成的副本。低位再量化有精度损失，标为 `manualOnly` 的副本不会自动替代源权重。
 
 命令行用 `micactl --model ID precision` 查询。确认目标后用 `micactl --model ID --precision 4 quantize --approve` 生成，`select-precision` 设为偏好，`remove-copy` 清理。通过 `--connect` 接入的客户端没有管理权限。转写时先在客户端将文件转成 16 kHz 单声道 PCM，最长 5 分钟，宿主无需读取调用方的文件路径。
+
+在支持 `comparePrecision` 的运行包里，宿主可用 `try await runtime.evaluate(model, bits: bits, compare: true, approved: true)` 启动用户确认过的本机检查。读取流中的 `assessmentProgress` 和最终的 `assessment.comparison`。每个配置使用相同的 24 题和 2048 个 token 的窗口。结果中的 `regular` 表示指定精度的 KV16，`compact` 表示其 KV8，`source` 表示副本对应的原始权重。只有可用的组合会返回。Auto 分语言比较逐题结果。测试不下载其他模型。
+
+## 本机存储
+
+有管理权限的宿主可通过 `storageStatus()` 查阅分类用量、模型预算和暂停下载候选。用 `setStorageBudget(limitMiB:approved:)` 设置预算，0 表示不限。预算覆盖模型、精度副本和下载暂存，包含进行中任务的剩余预留，应用内置的模型不计入。已有的模型和任务不会随预算变更被删除。
+
+清理前向用户展示候选文件所属模型和字节数。收到明确确认后，将勾选的模型 ID 和这次清单的 `ticket` 传给 `discardDownloads(_:ticket:approved:)`。清单有效期为 180 秒，重新获取会替换上一次凭据。文件有变化、正在传输或凭据失效时应重新预览。接口不接受任意文件路径。
 
 ## 推荐、复用与下载
 

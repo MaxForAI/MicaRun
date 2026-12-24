@@ -7,6 +7,7 @@ import traceback
 import uuid
 
 from .catalog import Cancelled, valid
+from .fairness import Accounts, identity as account_id
 from .elastic import policy, RESTORE_DELAY
 from .handoff import MAX_BYTES
 from .capabilities import supports_layers
@@ -14,7 +15,7 @@ from .calibration import identity
 from .engines import Advance, IntegrityError, QueueFull, RequestRejected, RunError, Yielded
 from .motion_spec import label, final_precision
 from .routing import FISH, SYSTEM, updated_routes
-from .precision import ON_DEMAND, WHISPER, VIDEO, reservations
+from .precision import ON_DEMAND, WHISPER, VIDEO, estimate, reservations
 from .machine import MIB
 from .prefix_store import Disk, MAX_ENTRY
 from .diagnostics import observe
@@ -38,7 +39,9 @@ class Controller:
         self.wait_seconds = wait_seconds
         self.condition = threading.Condition()
         self.queue = []
+        self.counting = None
         self.turns = BackgroundTurns()
+        self.accounts = Accounts()
         self.busy = {}
         self.recent = deque(maxlen=1024)
         self.paused = self.stopping = self.releasing = False
@@ -54,6 +57,7 @@ class Controller:
         self.timings = None
         self.quality = None
         self.recovery = None
+        self.storage = None
         self.notebook = None
         self.keep_tasks = True
         self.ssd_cache = False
@@ -178,7 +182,7 @@ class Controller:
                     keepTasks=self.keep_tasks, ssdCache=self.ssd_cache, adjustPinned=self.adjust_pinned, routes=dict(self.routes),
                     changes=list(self.history), precision=getattr(chat, "precision", None),
                     idleFor=round(time.monotonic()-chat.last) if chat.model and "chat" not in self.busy else 0,
-                    tasks=[task.view() for task in [*self.busy.values(), *self.queue]])
+                    tasks=[task.view() for task in [*self.busy.values(), *self.queue] if not (task.maintenance and task.counting)])
 
     def snapshot(self):
         with self.condition:
@@ -189,6 +193,7 @@ class Controller:
             if event in ("done","failed","cancelled","stage") and job.started:
                 self._sample(job)
             observe(job, event, detail)
+            self.accounts.finish(job, event, detail)
         item = dict(event=event, id=job.id, kind=job.kind, **detail)
         (job.sink or self.emit)(item)
 
@@ -245,6 +250,8 @@ class Controller:
             if not self.bank or model not in self.installed:
                 raise RunError("请先安装源权重。")
             self.bank.validate_new(model, bits)
+            if self.storage:
+                self.storage.admit(estimate(self.engines.models[model],bits))
             if self._preparing(model):
                 raise RunError("这个模型正在量化。")
             job.bits = bits
@@ -315,9 +322,13 @@ class Controller:
             raise RunError("指定精度需要选择已安装的模型和本地精度副本。")
         job.precision_modes[name] = str(precision)
 
-    def forecast(self, kind, args, *, precision="auto", http=False, persistent=False):
+    def forecast(self, kind, args, *, precision="auto", http=False, persistent=False, counts=None, client="", account=None):
         # Never evict, warm, calibrate, or mutate an existing task during a quote.
         job = Task("forecast", kind, validate(kind, args), background=persistent, sink=lambda _: None)
+        if counts:
+            job.prompt_counts.update(counts)
+        job.client=client
+        job.account=account or account_id(client)
         if http and kind=="chat":
             job.args["precision"]=precision
         return self._quote(job, precision, http=http)
@@ -370,6 +381,11 @@ class Controller:
 
     def _quote(self, job, precision, *, http=False):
         with self.condition:
+            if self.quality and job.kind=="chat":
+                if job.args["model"] in self.engines.models:
+                    self.quality.refresh(job.args["model"])
+                else:
+                    self.quality.check_current()
             self._configure(job)
             if not http:
                 self._client_policy(job, precision)
@@ -398,13 +414,15 @@ class Controller:
             if self.restart_ticket == ticket:
                 self.restart_ticket = None
 
-    def queue_full(self, *, background):
+    def queue_full(self, *, background, account=None):
         """Caller holds condition. Reserve the final waiting spot for live work.
 
         Already admitted work can return after yielding or changing phase. If
         that refills the queue with only background work, keep one live slot.
         All requests still need normal memory and lane admission to run.
         """
+        if self.accounts.full(account, self.queue):
+            return True
         count = len(self.queue)
         if count < self.MAX_QUEUE-1:
             return False
@@ -414,11 +432,17 @@ class Controller:
         return count >= self.MAX_QUEUE and not only_background
 
     def submit(self, task_id, kind, args, background=False, sink=None, *, persist=False, restore=None, probe_bits=None,
-               journal=None, client="", prepare=False, precision="auto", prefix_cache=None, batch=None):
+               journal=None, client="", prepare=False, precision="auto", prefix_cache=None, batch=None,
+               count_scope="", account=None):
         if not isinstance(task_id, str) or not ID_PATTERN.fullmatch(task_id):
             raise RunError("任务编号无效。")
         job = Task(task_id, kind, validate(kind, args), kind in ("video","generate","quantize") or bool(background), sink)
         job.client, job.preparing = client, prepare
+        job.count_scope=count_scope
+        record = restore[0] if restore is not None else journal
+        job.account=account or account_id(client, getattr(record,"queue_owner",None))
+        if not job.count_scope and job.account:
+            job.count_scope=job.account
         if batch is not None:
             if kind != "chat" or not client or sink is None or prepare or precision != "source" or persist:
                 raise RunError("当前调用不能批量推理。")
@@ -452,8 +476,11 @@ class Controller:
         with self.condition:
             if self.restart_ticket:
                 raise RunError("正在重启更新，请稍后重试。")
-            if self.quality and kind == "chat" and job.args["model"] == "auto":
-                self.quality.check_current()
+            if self.quality and kind == "chat" and probe_bits is None:
+                if job.args["model"] in self.engines.models:
+                    self.quality.refresh(job.args["model"])
+                else:
+                    self.quality.check_current()
             self._configure(job)
             if client:
                 self._client_policy(job, precision)
@@ -481,6 +508,9 @@ class Controller:
             # the completed frames because other apps filled the waiting list.
             caption = (kind=="asr" and journal is not None and journal.job is not None
                        and journal.job.kind=="video")
+            job.ledger=self.accounts.totals.get(job.account)
+            if not caption and self.accounts.full(job.account, self.queue):
+                raise QueueFull("当前应用的排队名额已满，请稍后再试。")
             if not caption and self.queue_full(background=job.background):
                 raise QueueFull("队列已满，请稍后再试。")
             if kind=="chat" and self.engines.models.get(job.args["model"],{}).get("system"):
@@ -515,6 +545,8 @@ class Controller:
                 if job.id == task_id:
                     self.queue.remove(job)
                     job.cancel.set()
+                    if self.counting is job:
+                        self.engines.meter.stop(owner=job.cancel)
                     job.discard()
                     self._send(job, "cancelled")
                     if job.waits_for and not any(q.waits_for==job.waits_for for q in self.queue):
@@ -761,6 +793,8 @@ class Controller:
             if job.kind == "quantize":
                 if status == "done":
                     try:
+                        if self.storage:
+                            self.storage.check_copy(job)
                         self.bank.finish(job)
                     except (OSError, RunError) as exc:
                         status = "failed"
@@ -819,7 +853,7 @@ class Controller:
             if status=="failed" and job.record and job.cursor and job.kind!="quantize":
                 job.record.retry_later()
             job.discard()
-            if (status=="done" and job.kind=="chat" and self.timings and not job.preparing
+            if (status=="done" and job.kind=="chat" and self.timings and not job.preparing and not job.probing
                     and not job.batch and not job.args.get("embedding")):
                 self.timings.record(job,result)
             self._send(job, status, **result)
@@ -887,7 +921,9 @@ class Controller:
             busy = {k: v for k, v in busy.items() if v is not releasing}
         if keep_voice:
             busy = dict(busy, tts=self.engines.voice)
+        ceiling, room = self.accounts.memory(task.account, busy, footprints)
         return plan(task, models=self.engines.models, installed=self.installed,
+                    owner_limit=ceiling, owner_room=room,
                     asr_reserve=self._asr_budget(),
                     preference="compact" if self.conserve else self.preference,
                     cap=self.cap, available=available, timings=self.timings,
@@ -901,6 +937,7 @@ class Controller:
 
     def _preempt(self, task, other, available, pressure, footprints, now):
         if (task.background or not other or task.waits_for
+                or (pressure=="normal" and now < other.protected_until and task.kind not in ("asr","tts"))
                 or other.yield_requested.is_set() or other.cancel.is_set()):
             return
         # A desktop meeting already checkpoints complete clips. Let a spoken
@@ -970,6 +1007,76 @@ class Controller:
         self.busy["chat"] = task
         threading.Thread(target=self._run, args=(task,), name="idle-calibration", daemon=True).start()
 
+    def _count_before_dispatch(self, task, decision):
+        """Only long/near-limit auto windows pay for a tokenizer. No model loads here."""
+        if task.counting:
+            return True
+        if (task.kind!="chat" or task.args.get("contextWindow") or task.prefix or task.resumed
+                or task.batch or task.preparing or task.maintenance or task.probing
+                or task.args.get("embedding") or not hasattr(self.engines,"meter")
+                or decision.action not in ("run","evict") or not decision.window
+                or decision.window.get("engine") not in ("mlx","llama.cpp")):
+            return False
+        key=decision.model
+        row=self.engines.models[key]
+        if not row.get("kvBytesPerToken"):
+            return False
+        from .memory_plan import input_bound
+        estimate=input_bound(task.args)
+        if (estimate<=(row.get("context") or 4096) and estimate<=decision.window["context"]
+                and not (decision.window.get("kvBits")==8 and estimate>2048)):
+            return False
+        tag=(key,decision.bits,row.get("revision"))
+        if tag in task.count_attempts or tag in task.prompt_counts or len(task.count_attempts)>=2:
+            return False
+        task.stage="正在核对实际输入长度"
+        task.wait_code="counting"
+        if self.counting is not None:
+            return True
+        task.count_attempts.add(tag)
+        task.counting=True
+        self.counting=task
+        query=dict(task.args,contextWindow=decision.window["trainedContext"],overflow="reject",_countCancel=task.cancel,
+                   _countScope=task.count_scope or task.client or ("desktop" if task.sink is None else "api"))
+        engine=self.engines.chat
+        lease=None
+        if (decision.action=="run" and "chat" not in self.busy
+                and engine.pid and engine.model==key and getattr(engine,"bits",None)==decision.bits
+                and hasattr(engine,"count_idle")):
+            # A tiny maintenance job owns both pipes until the response is drained.
+            lease=Task("count-"+uuid.uuid4().hex,"chat",dict(model=key),maintenance=True,
+                       counting=True,started=time.monotonic(),charge=engine.charge,bits=decision.bits)
+            self.busy["chat"]=lease
+        def work():
+            count=None
+            started=time.monotonic()
+            try:
+                if lease:
+                    count=engine.count_idle(lease,query["messages"])
+                elif not task.cancel.is_set():
+                    model,folder=self.engines.weights(key,decision.bits)
+                    measured=self.engines.meter.measure(model,folder,query)
+                    if measured.get("contextChecked"):
+                        count=measured["promptTokens"]
+            except Exception:
+                # The normal worker still verifies prompt + output against its actual context.
+                pass
+            finally:
+                with self.condition:
+                    if lease and self.busy.get("chat") is lease:
+                        self.busy.pop("chat")
+                    if (any(q is task for q in self.queue) and self.engines.models.get(key) is row
+                            and not task.cancel.is_set() and not self.stopping):
+                        if type(count) is int and 0<count<=2**31:
+                            task.prompt_counts[tag]=count
+                            task.metrics["countWarm"]=bool(lease)
+                        task.metrics["countMs"]=task.metrics.get("countMs",0)+round((time.monotonic()-started)*1000)
+                    task.counting=False
+                    self.counting=None
+                    self.condition.notify_all()
+        threading.Thread(target=work,name="count-window",daemon=True).start()
+        return True
+
     def _tick(self):
         now = time.monotonic()
         engine = self.engines.chat
@@ -1015,7 +1122,7 @@ class Controller:
                     availableBefore=previous_free,availableAfter=available,
                     elapsedMs=round((time.monotonic()-now)*1000))
                 self.condition.notify_all()
-        if self.releasing and not self.busy and not pids:
+        if self.releasing and self.counting is None and not self.busy and not pids:
             before_pids, before, previous_available, start = self.release_before
             self.last_release = dict(exited=len(before_pids), before=before,
                                      availableBefore=previous_available, availableAfter=available,
@@ -1037,7 +1144,7 @@ class Controller:
                     or now - engine.last >= self.idle
                     or (footprints.get("chat") or 0) + self._idle_speech_bytes(footprints) > self.cap):
                 active.cancel.set()
-            elif self.queue:
+            elif self.queue and not active.counting:
                 active.interrupted = True
                 active.yield_requested.set()
             return
@@ -1064,6 +1171,9 @@ class Controller:
                             for k,j in self.busy.items() if k != "chat")
                 other += self._idle_speech_bytes(footprints)
                 cap_room = self.cap - other - max(job.charge,footprints.get("chat") or 0)
+                _, personal = self.accounts.memory(job.account,self.busy,footprints,excluding=job)
+                if personal is not None:
+                    cap_room = min(cap_room, personal - max(job.charge,footprints.get("chat") or 0))
                 # A small but positive balance after admission does not imply
                 # system pressure. Avoid a spurious full-model switch as well
                 # as a layer change when a client opts into a narrow ceiling.
@@ -1123,6 +1233,8 @@ class Controller:
                 task.discard()
                 self._send(task, "failed", reason="queue_timeout", message="排队超时 · " + task.stage)
                 continue
+            if task.counting:
+                continue
             self._preempt(task, self.busy.get(task.kind), available, pressure, footprints, now)
             speech = task.checkpoint if task.kind == "tts" and task.resumed else None
             if task.preparing and (pressure != "normal" or self.busy or len(self.queue) > 1):
@@ -1152,7 +1264,7 @@ class Controller:
                     speech.may_resume(now, False)
                     task.stage = "等待内存恢复"
                 continue
-            if task.background and any(not t.background and t.kind not in self.busy
+            if task.background and not task.promoted and any(not t.background and t.kind not in self.busy
                                        and t.waits_for!=task.id for t in self.queue):
                 if speech is not None:
                     speech.may_resume(now, False)
@@ -1166,7 +1278,13 @@ class Controller:
                 # The resident pages are already excluded from physical availability.
                 room += min(voice.charge, footprints.get("tts") or 0)
             decision = self._plan(task, room, pressure, footprints, now)
-            if cached and not reuse:
+            if self._count_before_dispatch(task,decision):
+                continue
+            if decision.action=="wait" and decision.reason=="等待当前应用释放内存配额":
+                task.wait_code="clientMemory"
+                task.stage=decision.reason
+                continue
+            if cached and not reuse and decision.action!="reject":
                 # Only retain the small system helper if reserving its full cost
                 # leaves the admission, model and precision exactly unchanged.
                 # A busy lane is not a request for more memory. Recheck when
@@ -1210,6 +1328,8 @@ class Controller:
                                   if pressure in ("critical", "warning") else "capacity")
                 if not task.background and decision.reason == "等待可用内存":
                     for other in self.busy.values():
+                        if pressure=="normal" and now < other.protected_until and task.kind not in ("asr","tts"):
+                            continue
                         if other.background or (task.kind in ("asr", "tts") and other.kind == "chat"):
                             other.interrupted = False
                             other.yield_requested.set()
@@ -1266,6 +1386,9 @@ class Controller:
                 task.calibration={}
                 if task.adaptive and not task.planes and self.bank and hasattr(self.bank,"root"):
                     headroom = max(0,min(self.cap,available or 0)-decision.amount)
+                    _, personal = self.accounts.memory(task.account,self.busy,footprints)
+                    if personal is not None:
+                        headroom = min(headroom,max(0,personal-decision.amount))
                     task.calibration=dict(key=identity(row,self.machine.chip),
                                           directory=str(self.bank.root.parent/"calibration"),
                                           headroom=headroom if pressure=="normal" else 0,
@@ -1274,6 +1397,9 @@ class Controller:
                 task.target = decision.level
                 if task.prefix_config:
                     spare = min(self.cap-decision.amount, (available or 0)-384*MIB)
+                    _, personal = self.accounts.memory(task.account,self.busy,footprints)
+                    if personal is not None:
+                        spare = min(spare,personal-decision.amount)
                     task.prefix_config["budget"] = (max(0, min(MAX_ENTRY, spare//3))
                         if pressure == "normal" and not self.conserve and not task.resumed else 0)
                 task.relaxed_since = self.relaxed_since if decision.level else 0
@@ -1289,6 +1415,7 @@ class Controller:
                 task.record.flush(task,force=True)
             self.busy[task.kind] = task
             self.turns.started(task)
+            self.accounts.start(task,now)
             self.condition.notify_all()
             if task.advancing:
                 task.advancing = False

@@ -10,6 +10,7 @@ import tempfile
 
 from .capabilities import inspect
 from .catalog import Cancelled, matches, valid
+from .engines import RunError
 from .machine import MIB
 from .p14 import copy_sources
 from .precision import hash_file, write_json
@@ -190,6 +191,10 @@ def install(store,source,cancel):
             # Mixed and fixed formats may be valid for native inference even when
             # no local lower-precision recipe exists.
             return store.install_matched(known,source,cancel)
+        if getattr(store,"storage",None):
+            with c.condition:
+                store.storage.admit(total)
+                store.current.update(total=total)
         def progress(n,total):
             with c.condition:
                 store.current.update(bytes=n,total=total)
@@ -208,6 +213,8 @@ def install(store,source,cancel):
                 if target.exists() or target.is_symlink() or name in c.installed:
                     raise RuntimeError("此模型已经就绪。")
                 (stage/".micarun").write_text(name+"\n"+row["revision"])
+                if getattr(store,"storage",None):
+                    store.storage.admit(0,final=True)
                 write_json(manifests/(name+".json"),dict(files=specs,label=row["title"]))
                 stage.rename(target)
                 c.engines.models[name]=row
@@ -220,7 +227,7 @@ def install(store,source,cancel):
         result,message="installed","已导入本地 MLX 模型。首次自动推理时会校准。"
     except Cancelled:
         result,message="cancelled","已取消导入。"
-    except RuntimeError as error:
+    except (RunError,RuntimeError) as error:
         result,message="failed",str(error)
     except Exception:
         result,message="failed","无法导入。请选择可信的 MLX 对话模型，包含完整的半精度或仿射量化权重、分词器和对话模板。"

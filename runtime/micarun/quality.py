@@ -19,6 +19,33 @@ from .selection import LANGUAGES, member
 
 SCHEMA = 1
 TASKS = ("instruction", "general", "follow", "code", "writing")
+PAIRED_TASKS = TASKS + ("lookup",)
+PAIR_WINDOW = 2048
+PAIR_VERSION = 1
+
+
+def lookup(language):
+    """Same synthetic inventory in every language. The target is in the middle."""
+    question = {"zh":"请查表，返回编号 K047 的取件码。只输出四位数字。",
+                "en":"Find the pickup code for K047 in the table. Output only its four digits.",
+                "ja":"表から K047 の受取番号を探し、4 桁の数字だけ答えてください。",
+                "ko":"표에서 K047의 수령 코드를 찾아 네 자리 숫자만 출력하세요."}[language]
+    records = [f"K{n:03d} | {1000 + (911*n+29)%8963}" for n in range(108)]
+    records[47] = "K047 | 7294"
+    return [dict(role="user", content="\n".join([*records, question]))]
+
+
+def comparison_modes(row,bits):
+    source=row["bits"] if type(row["bits"]) is int else 0
+    if (row.get("engine","mlx") not in ("mlx","llama.cpp") or row.get("system") or
+            (row.get("trainedContext") or row.get("context") or 0)<PAIR_WINDOW):
+        return []
+    modes=[("source",source,16)] if source!=bits else []
+    modes.append(("regular",bits,16))
+    if row.get("kv8") and row.get("kvBytesPerToken"):
+        modes.append(("compact",bits,8))
+    return modes if len(modes)>1 else []
+
 # These are short, falsifiable utility tasks. No model-generated code is run.
 PROMPTS = {
     "zh": ("包裹 B-17 已到，A-29 还在路上。只输出已经送达的包裹编号。",
@@ -61,7 +88,7 @@ def correct(lang, task, text):
                 len(value) <= {"zh":45, "en":120, "ja":60, "ko":70}[lang] and
                 bool(re.search({"zh":"周四|星期四", "en":"[Tt]hu", "ja":"木曜", "ko":"목요"}[lang], value))
                 and len(re.findall(r"[。.!?]", value)) <= 1)
-    return value == {"instruction":"B-17", "general":"37", "follow":"R82", "code":"12"}[task]
+    return value == {"instruction":"B-17", "general":"37", "follow":"R82", "code":"12", "lookup":"7294"}[task]
 
 
 def aggregate(samples):
@@ -71,7 +98,7 @@ def aggregate(samples):
         values = [x[key] for x in rows if x.get(key)]
         return round(statistics.median(values), 2) if values else None
     return dict(tested=[x["task"] for x in samples], passed=passed, score=len(passed),
-                eligible=len(results) == len(TASKS) and len(passed) >= 2,
+                eligible=len(results) == len(samples) and len(passed) >= 2,
                 firstMs=median("ms", [x for x in results if not x["cold"]]),
                 coldMs=median("ms", [x for x in results if x["cold"]]),
                 tps=median("tps", results),
@@ -79,17 +106,17 @@ def aggregate(samples):
                 errors=[x["task"] for x in samples if x.get("error")])
 
 
-def _clean(group):
+def _clean(group, tasks=TASKS):
     if not isinstance(group, dict) or set(group) != set(LANGUAGES):
         return False
     fields = {"tested", "passed", "errors", "score", "eligible", "firstMs", "coldMs", "tps", "peak"}
     for x in group.values():
-        if not isinstance(x, dict) or set(x) != fields or x["tested"] != list(TASKS):
+        if not isinstance(x, dict) or set(x) != fields or x["tested"] != list(tasks):
             return False
         for key in ("passed", "errors"):
             items = x[key]
-            if (not isinstance(items, list) or len(items) > len(TASKS)
-                    or any(item not in TASKS for item in items) or len(items) != len(set(items))):
+            if (not isinstance(items, list) or len(items) > len(tasks)
+                    or any(item not in tasks for item in items) or len(items) != len(set(items))):
                 return False
         if (type(x["score"]) is not int or x["score"] != len(x["passed"])
                 or set(x["passed"]).intersection(x["errors"])
@@ -114,6 +141,7 @@ class Quality:
         self.c = control
         self.file = Path(data)/"model-quality.json"
         self.rows = {}
+        self.comparisons = {}
         self.current = None
         self.running = ""
         self.thread = None
@@ -125,6 +153,8 @@ class Quality:
             raw = json.loads(self.file.read_bytes())
             if not isinstance(raw,dict) or type(raw.get("schema")) is not int or raw.get("schema") != SCHEMA or not isinstance(raw.get("models"), dict):
                 return
+            pairs = raw.get("comparisons")
+            self.comparisons = {k:v for k,v in pairs.items() if k in raw["models"] and isinstance(v,dict)} if isinstance(pairs,dict) else {}
             for name, record in raw["models"].items():
                 if (name not in control.engines.models or not isinstance(record, dict)
                         or type(record.get("enabled")) is not bool or not isinstance(record.get("reports"),dict)
@@ -161,6 +191,29 @@ class Quality:
             except (RunError, OSError, ValueError, KeyError, TypeError, OverflowError):
                 continue
         item["reports"] = row["_probes"] = reports
+        # Side table keeps the v1 grade format readable by earlier previews.
+        # Both the source and selected weights must still match this machine.
+        pairs = {}
+        for key, sample in self.comparisons.get(name, {}).items():
+            try:
+                if key not in reports or not isinstance(sample,dict):
+                    continue
+                modes = comparison_modes(row,int(key))
+                source=row["bits"] if type(row["bits"]) is int else 0
+                if (not modes or set(sample)!={"version","context","time","sourceBits","sourceKey","key","profiles"}
+                        or type(sample["version"]) is not int or sample["version"]!=PAIR_VERSION
+                        or sample["context"]!=PAIR_WINDOW or sample["key"]!=reports[key]["key"]
+                        or type(sample["time"]) is not int or not 0<sample["time"]<2**40
+                        or type(sample["sourceBits"]) is not int or sample["sourceBits"]!=source
+                        or sample["sourceKey"]!=self._stamp(name,source)
+                        or not isinstance(sample["profiles"],dict)
+                        or set(sample["profiles"])!={mode for mode,_,_ in modes}
+                        or not all(_clean(group,PAIRED_TASKS) for group in sample["profiles"].values())):
+                    continue
+                pairs[key] = sample
+            except (RunError,OSError,ValueError,KeyError,TypeError,OverflowError):
+                continue
+        self.comparisons[name] = row["_comparisons"] = pairs
         ready = any(lang["eligible"] for report in reports.values() for lang in report["languages"].values())
         row["_requiresProbe"] = bool(item.get("checked") or row.get("manualOnly"))
         row["autoCandidate"] = item["enabled"] and (not row["_requiresProbe"] or ready)
@@ -176,19 +229,25 @@ class Quality:
                 row = self.c.engines.models[name]
                 if row["kind"] == "chat":
                     items[name] = dict(enabled=member(row), reports=row.get("_probes", {}),
+                                       comparisons=row.get("_comparisons",{}),
                                        problem=self.problem.get(name, ""))
             return dict(event="quality", items=items, current=dict(self.current) if self.current else None)
 
     def publish(self):
         self.c.emit(self.snapshot())
 
-    def _save(self, name, entry):
+    def _save(self, name, entry, comparison=None):
         updated = {**self.rows, name: entry}
+        pairs = {k:v for k,v in self.comparisons.get(name,{}).items() if k in entry["reports"]}
+        if comparison is not None:
+            bits, sample = comparison
+            pairs[str(bits)] = sample
+        tables = {**self.comparisons, name:pairs}
         try:
-            write_json(self.file, dict(schema=SCHEMA, models=updated))
+            write_json(self.file, dict(schema=SCHEMA, models=updated, comparisons=tables))
         except OSError:
             raise RunError("未能保存本机质量检查结果。") from None
-        self.rows = updated
+        self.rows, self.comparisons = updated, tables
         self.refresh(name)
 
     def removed(self, name, bits=None):
@@ -223,7 +282,7 @@ class Quality:
             self._save(name, dict(old, enabled=enabled))
             self.publish()
 
-    def start(self, name, enroll=False, bits=None):
+    def start(self, name, enroll=False, bits=None, *, compare=False):
         c = self.c
         with c.condition:
             if self.current or c.paused or c.suspended or c.stopping or c.restart_ticket:
@@ -238,11 +297,14 @@ class Quality:
             if (type(bits) is not int or bits != source_bits and
                     (not c.bank or (name, bits) not in c.bank.versions)):
                 raise RunError("请先选择已有的精度版本。")
-            self.current = dict(model=name, bits=bits, completed=0, total=len(TASKS)*len(LANGUAGES),
-                                phase="verify", enroll=enroll)
+            if type(compare) is not bool or (compare and not comparison_modes(row,bits)):
+                raise RunError("该版本没有可配对检查的 KV 精度或本地副本。")
+            total = (len(comparison_modes(row,bits))*len(PAIRED_TASKS) if compare else len(TASKS))*len(LANGUAGES)
+            self.current = dict(model=name, bits=bits, completed=0, total=total,
+                                phase="verify", enroll=enroll, compare=compare)
             self.problem.pop(name, None)
             self.stop.clear()
-            self.thread = threading.Thread(target=self._run, args=(name, bits, enroll),
+            self.thread = threading.Thread(target=self._run, args=(name, bits, enroll, compare),
                                            daemon=True, name="quality")
             self.publish()
             self.thread.start()
@@ -253,7 +315,7 @@ class Quality:
             if self.running:
                 self.c.cancel(self.running)
 
-    def _one(self, name, bits, messages, task):
+    def _one(self, name, bits, messages, task, kv=0):
         c = self.c
         events = queue.SimpleQueue()
         def receive(event):
@@ -263,7 +325,8 @@ class Quality:
             if self.stop.is_set() or c.paused or c.stopping or c.suspended:
                 raise Cancelled()
             self.running = "probe-lang-"+uuid.uuid4().hex
-            job = c.submit(self.running, "chat", dict(model=name, temperature=0,
+            fixed=dict(kvBits=kv,contextWindow=PAIR_WINDOW) if kv else {}
+            job = c.submit(self.running, "chat", dict(model=name, temperature=0, **fixed,
                            maxTokens=80 if task == "writing" else 40, messages=messages),
                            background=True, sink=receive, probe_bits=bits)
         peak = 0
@@ -280,50 +343,72 @@ class Quality:
             raise Cancelled()
         if event["event"] != "done":
             raise RunError(event.get("message", "检查任务未完成。"))
-        if event["model"] != name or event["bits"] != bits or job.transitions or job.reloads or job.resumed:
+        if (kv and (event.get("kvBits")!=kv or job.window.get("context")!=PAIR_WINDOW)) or event["model"] != name or event["bits"] != bits or job.transitions or job.reloads or job.resumed:
             raise InterruptedProbe("运行环境发生变化，请空闲时重新检查。")
         if c.engines.chat.model == name and (pid := c.engines.chat.pid):
             peak = max(peak, c.machine.footprint(pid) or 0)
         return dict(ms=event.get("visibleMs"), tps=event.get("tps"), peak=peak,
                     text=event.get("text", ""), cold=event.get("cold", False))
 
-    def _run(self, name, bits, enroll):
+    def _run(self, name, bits, enroll, compare=False):
         c = self.c
         try:
-            model, folder = c.engines.weights(name, bits)
-            before = self._stamp(name, bits)
-            if not valid(model, folder, cancel=self.stop):
-                raise RunError("文件校验失败，请修复后重试。")
-            languages = {}
-            for lang in LANGUAGES:
-                samples = []
-                for task, messages in cases(lang):
-                    with c.condition:
-                        self.current.update(phase="measure", language=lang, task=task)
-                        self.publish()
-                    for attempt in range(2):
-                        try:
-                            sample = self._one(name, bits, messages, task)
-                            break
-                        except InterruptedProbe:
-                            if attempt:
-                                raise
-                    ok = correct(lang, task, sample.pop("text"))
-                    samples.append(dict(sample, task=task, ok=ok))
-                    with c.condition:
-                        self.current["completed"] += 1
-                languages[lang] = aggregate(samples)
+            row=c.engines.models[name]
+            modes=comparison_modes(row,bits) if compare else [("regular",bits,0)]
+            stamps={b:self._stamp(name,b) for _,b,_ in modes}
+            for b in stamps:
+                model, folder = c.engines.weights(name, b)
+                if not valid(model, folder, cancel=self.stop):
+                    raise RunError("文件校验失败，请修复后重试。")
+            profiles={}
+            checks={}
+            for mode, weight, kv in modes:
+                group=profiles[mode]={}
+                for lang in LANGUAGES:
+                    samples = []
+                    prompts = list(cases(lang))
+                    if compare:
+                        prompts.append(("lookup",lookup(lang)))
+                    for task, messages in prompts:
+                        with c.condition:
+                            if self.stop.is_set():
+                                raise Cancelled()
+                            self.current.update(phase="measure", language=lang, task=task,
+                                                weightBits=weight, kvBits=kv, mode=mode)
+                            self.publish()
+                        for attempt in range(2):
+                            try:
+                                sample = self._one(name,weight,messages,task,**({"kv":kv} if kv else {}))
+                                break
+                            except InterruptedProbe:
+                                if attempt:
+                                    raise
+                        ok = correct(lang, task, sample.pop("text"))
+                        samples.append(dict(sample, task=task, ok=ok))
+                        with c.condition:
+                            self.current["completed"] += 1
+                    if mode in ("source","regular"):
+                        checks.setdefault(weight,{})[lang]=aggregate(samples[:len(TASKS)])
+                    group[lang] = aggregate(samples)
             with c.condition:
-                if self.stop.is_set() or name not in c.installed or self._stamp(name, bits) != before:
+                if (self.stop.is_set() or name not in c.installed or
+                        any(self._stamp(name,b)!=v for b,v in stamps.items())):
                     raise Cancelled()
-                row = c.engines.models[name]
-                report = dict(key=before, revision=row["revision"], bits=bits, time=int(time.time()),
-                              languages=languages)
+                now=int(time.time())
+                # Testing a copy also measures the reference. Keep both grades so
+                # a failed copy cannot disqualify an otherwise healthy source.
+                reports={str(b):dict(key=stamps[b],revision=row["revision"],bits=b,time=now,
+                                      languages=languages) for b,languages in checks.items()}
+                pair=None
+                if compare:
+                    source=modes[0][1]
+                    pair=(bits,dict(version=PAIR_VERSION, context=PAIR_WINDOW, time=now, sourceBits=source,
+                                    sourceKey=stamps[source],key=stamps[bits],profiles=profiles))
                 old = self.rows.get(name, dict(enabled=member(row),reports={}))
                 enabled = enroll or old["enabled"]
                 self._save(name, dict(enabled=enabled, checked=not row.get("starter"),
-                                      reports={**old["reports"], str(bits):report}))
-                if not row.get("starter") and not any(x["eligible"] for x in languages.values()):
+                                      reports={**old["reports"], **reports}), pair)
+                if not row.get("starter") and not any(x["eligible"] for x in checks[bits].values()):
                     self.problem[name] = "没有达到自动选择条件，仍可手动使用。"
         except Cancelled:
             pass

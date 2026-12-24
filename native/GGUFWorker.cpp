@@ -279,6 +279,18 @@ int main(int argc, char **argv) {
             Decoder decoder(model.get());
             while(getline(cin,line)){
                 auto req=json::parse(line);
+                if(req.contains("countOnly")){
+                    // An idle worker already owns the verified vocabulary. Use
+                    // the exact same template as reply without touching its KV.
+                    json count=nullptr;
+                    try {
+                        count=render(model.get(),req.at("countOnly")).size();
+                    } catch(const exception &) {
+                        // An unrenderable prompt falls back to normal admission.
+                    }
+                    send({{"event","counted"},{"tokens",count}});
+                    continue;
+                }
                 if(!req.contains("messages")) continue; // Late handoff after the previous completion.
                 try {
                     decoder.reply(req);

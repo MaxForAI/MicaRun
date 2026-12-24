@@ -7,8 +7,9 @@ from types import SimpleNamespace
 import unittest
 
 from test_core import MODELS, Machine, DEFAULT_MODEL, Task, plan
-from micarun.quality import TASKS, Quality, cases, aggregate, correct, _clean
-from micarun.selection import LANGUAGES, eligible, member, profile, select
+from micarun.quality import TASKS, Quality, PAIRED_TASKS, cases, aggregate, correct, _clean
+from micarun.selection import LANGUAGES, regression, eligible, member, profile, select
+from micarun.planner import profiles, can_rebuild_kv, lighter_copy
 from micarun.routing import available_models
 from micarun.machine import GIB
 from micarun.engines import RunError
@@ -145,6 +146,80 @@ class LocalRecords(unittest.TestCase):
         reopened.check_current()
         self.assertFalse(member(self.model))
         self.assertFalse(reopened.snapshot()["items"][self.name]["reports"])
+
+    def test_matched_regression_is_per_task_language_and_precision(self):
+        self.model.update(context=4096,kvBytesPerToken=32768,kv8=True,
+                          bytes=2*GIB,engine="mlx")
+        self.c.bank=SimpleNamespace(versions={(self.name,3):{}})
+        calls=[]
+        def answer(name,bits,messages,task,kv):
+            lang=LANGUAGES[len(calls)//len(PAIRED_TASKS)%len(LANGUAGES)]
+            calls.append((lang,task,bits,kv))
+            # Same total for every profile. A task lost is still a regression.
+            lose_weight=lang=="zh" and bits==3
+            lose_kv=lang=="ko" and kv==8
+            ok=task in ("general","follow",("lookup" if lose_weight or lose_kv else "code"))
+            value={"code":"12","lookup":"7294","general":"37","follow":"R82"}
+            return dict(text=value[task] if ok else "never store this",
+                        tps=100,peak=1234,cold=False,ms=7)
+        self.q._one=answer
+        self.q.start(self.name,enroll=True,bits=3,compare=True)
+        self.q.thread.join(4)
+        self.assertEqual(len(calls),72)
+        saved=self.q.file.read_text()
+        self.assertNotIn("never store this",saved)
+        self.assertNotIn("K047",saved)
+        q=Quality(self.c,self.home)
+        self.assertEqual(set(self.model["_probes"]),{"3","4"})
+        self.assertTrue(eligible(self.model,4,"zh"))
+        self.assertTrue(regression(self.model,3,"zh"))
+        self.assertFalse(regression(self.model,3,"zh",compact=True))
+        self.assertFalse(regression(self.model,3,"ko"))
+        self.assertTrue(regression(self.model,3,"ko",compact=True))
+        self.assertFalse(regression(self.model,3,"ja",compact=True))
+        def request(text):
+            job=Task("req","chat",dict(model=self.name,messages=[dict(role="user",content=text)]))
+            job.variants={(self.name,3):GIB}
+            job.precision_modes={self.name:"auto"}
+            job.window=dict(kvBits=16,context=4096)
+            job.deep=True
+            job.prefix=[1,2,3]
+            job.cursor=3
+            job.bits=4
+            job.charge=8*GIB
+            return job
+        chinese=request("请写一个程序")
+        self.assertEqual(profiles(chinese,self.model,"warning"),[4])
+        self.assertEqual(lighter_copy(chinese,self.model,"warning",0,1,10),0)
+        chinese.precision_modes[self.name]="3"
+        self.assertEqual(profiles(chinese,self.model,"warning"),[3])
+        korean=request("한국어로 답해 주세요.")
+        self.assertEqual(profiles(korean,self.model,"warning"),[3,4])
+        korean.bits=3
+        self.assertFalse(can_rebuild_kv(korean,self.model))
+        japanese=request("日本語でお願いします。")
+        japanese.bits=3
+        self.assertTrue(can_rebuild_kv(japanese,self.model))
+        self.model["_probes"]["3"]["languages"]["ja"]=sample(0)
+        self.assertEqual(profiles(japanese,self.model,"warning"),[4])
+        # Invalid matched evidence cannot silently block a healthy copy.
+        for change in ("key","sourceKey","version","context","profiles"):
+            raw=json.loads(saved)
+            entry=raw["comparisons"][self.name]["3"]
+            if change=="profiles":
+                entry["profiles"]["compact"]["ko"]["passed"].append("arbitrary")
+            else:
+                entry[change]="invalid"
+            self.q.file.write_text(json.dumps(raw))
+            Quality(self.c,self.home)
+            self.assertFalse(self.model["_comparisons"])
+            self.assertIn("3",self.model["_probes"])
+        self.q.file.write_text(saved)
+        q.check_current()
+        self.assertTrue(self.model["_comparisons"])
+        (self.folder/"file").write_bytes(b"bbbb")
+        q.check_current()
+        self.assertFalse(self.model["_comparisons"])
 
     def test_damaged_cannot_be_enrolled(self):
         (self.folder/"file").write_bytes(b"bbbb")

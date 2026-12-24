@@ -1,0 +1,2024 @@
+{
+  "device": {
+    "chip": "Apple M3 Pro",
+    "unifiedMemoryGiB": 36,
+    "os": "macOS 27.3",
+    "arch": "arm64"
+  },
+  "protocol": {
+    "dateLocal": "2026-12-25",
+    "mlx": "qwen3-06-4bit",
+    "gguf": "Qwen3-0.6B-Q4_K_M.gguf",
+    "ggufSHA256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+    "dispatch": {
+      "prompt": "kit_engine_policy.manifest",
+      "rows": 420,
+      "expected": "7306",
+      "maxTokens": 48,
+      "temperature": 0,
+      "adaptive": false,
+      "ssdCache": false,
+      "cap": "controller only",
+      "peak": "sampled worker physical footprint",
+      "first": "request to first visible text",
+      "passed": "strict lookup answer"
+    },
+    "quality": {
+      "tasksPerLanguage": 6,
+      "context": 2048,
+      "copyBits": 3
+    },
+    "fairness": {
+      "simulated": "queue age only",
+      "foreground": "short English request",
+      "background": [
+        "zh",
+        "en"
+      ]
+    }
+  },
+  "1906": {
+    "dispatch": [
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 1,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 22528,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 4277252162,
+        "sampledPeakBytes": 2423588256,
+        "firstTextMs": 7404,
+        "tokensPerSecond": 50.17,
+        "totalMs": 7484,
+        "cold": true
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 1,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3807490114,
+        "sampledPeakBytes": 2276246944,
+        "firstTextMs": 3970,
+        "tokensPerSecond": 63.22,
+        "totalMs": 4178,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 2,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 22528,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 4277252162,
+        "sampledPeakBytes": 2417624480,
+        "firstTextMs": 4792,
+        "tokensPerSecond": 52.4,
+        "totalMs": 4868,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 2,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3807490114,
+        "sampledPeakBytes": 2264647072,
+        "firstTextMs": 3995,
+        "tokensPerSecond": 62.2,
+        "totalMs": 4206,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 3,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 22528,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 4277252162,
+        "sampledPeakBytes": 2227766688,
+        "firstTextMs": 4845,
+        "tokensPerSecond": 52.04,
+        "totalMs": 4922,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 3,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3807490114,
+        "sampledPeakBytes": 2266023328,
+        "firstTextMs": 3974,
+        "tokensPerSecond": 62.87,
+        "totalMs": 4183,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 1,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 8,
+        "context": 19712,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3217535042,
+        "sampledPeakBytes": 2246624576,
+        "firstTextMs": 7773,
+        "tokensPerSecond": 74.51,
+        "totalMs": 8043,
+        "cold": true
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 1,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 8,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3118575682,
+        "sampledPeakBytes": 2181858624,
+        "firstTextMs": 4921,
+        "tokensPerSecond": 80.89,
+        "totalMs": 5096,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 2,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 8,
+        "context": 19712,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3217535042,
+        "sampledPeakBytes": 2285258048,
+        "firstTextMs": 6033,
+        "tokensPerSecond": 71.01,
+        "totalMs": 6317,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 2,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 8,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3118575682,
+        "sampledPeakBytes": 2175386944,
+        "firstTextMs": 4950,
+        "tokensPerSecond": 69.26,
+        "totalMs": 5155,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 3,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 8,
+        "context": 19712,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3217535042,
+        "sampledPeakBytes": 2252408128,
+        "firstTextMs": 6123,
+        "tokensPerSecond": 73.11,
+        "totalMs": 6398,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 3,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 8,
+        "context": 18432,
+        "countedInput": null,
+        "countMs": null,
+        "countWarm": null,
+        "reservedBytes": 3118575682,
+        "sampledPeakBytes": 2183169344,
+        "firstTextMs": 4977,
+        "tokensPerSecond": 66.65,
+        "totalMs": 5190,
+        "cold": false
+      }
+    ]
+  },
+  "1907": {
+    "dispatch": [
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 1,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 1887,
+        "countWarm": false,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2413479280,
+        "firstTextMs": 8210,
+        "tokensPerSecond": 50.0,
+        "totalMs": 8290,
+        "cold": true
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 1,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2254243184,
+        "firstTextMs": 4002,
+        "tokensPerSecond": 62.81,
+        "totalMs": 4212,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 2,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2247787888,
+        "firstTextMs": 4862,
+        "tokensPerSecond": 52.46,
+        "totalMs": 4939,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 2,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2331395440,
+        "firstTextMs": 3929,
+        "tokensPerSecond": 62.93,
+        "totalMs": 4138,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "zh",
+        "round": 3,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 5,
+        "countWarm": true,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2423080304,
+        "firstTextMs": 4771,
+        "tokensPerSecond": 51.4,
+        "totalMs": 4848,
+        "cold": false
+      },
+      {
+        "budgetMiB": 6144,
+        "language": "en",
+        "round": 3,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 7,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2316928368,
+        "firstTextMs": 3943,
+        "tokensPerSecond": 63.82,
+        "totalMs": 4149,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 1,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 9,
+        "countWarm": false,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2342356336,
+        "firstTextMs": 6395,
+        "tokensPerSecond": 54.94,
+        "totalMs": 6468,
+        "cold": true
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 1,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2316354928,
+        "firstTextMs": 3944,
+        "tokensPerSecond": 67.09,
+        "totalMs": 4142,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 2,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2422801776,
+        "firstTextMs": 4782,
+        "tokensPerSecond": 54.38,
+        "totalMs": 4856,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 2,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2314618224,
+        "firstTextMs": 3927,
+        "tokensPerSecond": 67.61,
+        "totalMs": 4121,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "zh",
+        "round": 3,
+        "bound": 21538,
+        "passed": false,
+        "kvBits": 16,
+        "context": 9216,
+        "countedInput": 8493,
+        "countMs": 5,
+        "countWarm": true,
+        "reservedBytes": 2750525506,
+        "sampledPeakBytes": 2421785968,
+        "firstTextMs": 4765,
+        "tokensPerSecond": 55.9,
+        "totalMs": 4837,
+        "cold": false
+      },
+      {
+        "budgetMiB": 3072,
+        "language": "en",
+        "round": 3,
+        "bound": 17505,
+        "passed": false,
+        "kvBits": 16,
+        "context": 8192,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "reservedBytes": 2633084994,
+        "sampledPeakBytes": 2254734704,
+        "firstTextMs": 4004,
+        "tokensPerSecond": 64.57,
+        "totalMs": 4209,
+        "cold": false
+      }
+    ],
+    "fresh": [
+      {
+        "countedInput": 3117,
+        "countMs": 1445,
+        "countWarm": false,
+        "firstTextMs": 4030
+      },
+      {
+        "countedInput": 3172,
+        "countMs": 2,
+        "countWarm": true,
+        "firstTextMs": 978
+      },
+      {
+        "countedInput": 3227,
+        "countMs": 2,
+        "countWarm": true,
+        "firstTextMs": 987
+      },
+      {
+        "countedInput": 3282,
+        "countMs": 2,
+        "countWarm": true,
+        "firstTextMs": 1003
+      }
+    ],
+    "fairness": [
+      {
+        "language": "zh",
+        "simulatedWaitSeconds": 31,
+        "handedOffAfter": 176,
+        "keptWorker": true,
+        "backgroundTokens": 251,
+        "firstForegroundMs": 1069,
+        "matchedAllTokens": true,
+        "foregroundTokens": 9,
+        "backgroundTurns": 2
+      },
+      {
+        "language": "en",
+        "simulatedWaitSeconds": 31,
+        "handedOffAfter": 178,
+        "keptWorker": true,
+        "backgroundTokens": 286,
+        "firstForegroundMs": 1060,
+        "matchedAllTokens": true,
+        "foregroundTokens": 9,
+        "backgroundTurns": 2
+      }
+    ],
+    "comparison": {
+      "version": 1,
+      "context": 2048,
+      "sourceBits": 4,
+      "profiles": {
+        "regular": {
+          "zh": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "follow",
+              "writing"
+            ],
+            "score": 3,
+            "eligible": true,
+            "firstMs": 34,
+            "coldMs": 1498,
+            "tps": 150.89,
+            "peak": 1305429264,
+            "errors": []
+          },
+          "en": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "writing"
+            ],
+            "score": 2,
+            "eligible": true,
+            "firstMs": 31.5,
+            "coldMs": null,
+            "tps": 160.38,
+            "peak": 1302103312,
+            "errors": []
+          },
+          "ja": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 34.5,
+            "coldMs": null,
+            "tps": 164.0,
+            "peak": 1307231504,
+            "errors": []
+          },
+          "ko": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "writing"
+            ],
+            "score": 1,
+            "eligible": false,
+            "firstMs": 33.5,
+            "coldMs": null,
+            "tps": 149.72,
+            "peak": 1298629904,
+            "errors": []
+          }
+        },
+        "compact": {
+          "zh": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "follow",
+              "writing"
+            ],
+            "score": 3,
+            "eligible": true,
+            "firstMs": 38.0,
+            "coldMs": null,
+            "tps": 144.87,
+            "peak": 1189184784,
+            "errors": []
+          },
+          "en": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "writing"
+            ],
+            "score": 2,
+            "eligible": true,
+            "firstMs": 37.5,
+            "coldMs": null,
+            "tps": 147.45,
+            "peak": 1189119248,
+            "errors": []
+          },
+          "ja": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "writing"
+            ],
+            "score": 1,
+            "eligible": false,
+            "firstMs": 38.5,
+            "coldMs": null,
+            "tps": 135.64,
+            "peak": 1189315856,
+            "errors": []
+          },
+          "ko": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 37.5,
+            "coldMs": null,
+            "tps": 147.48,
+            "peak": 1189430544,
+            "errors": []
+          }
+        }
+      }
+    },
+    "guards": [
+      {
+        "language": "ko",
+        "requested": 0,
+        "selected": 16,
+        "held": true
+      },
+      {
+        "language": "ko",
+        "requested": 8,
+        "selected": 8,
+        "held": false
+      },
+      {
+        "language": "zh",
+        "requested": 0,
+        "selected": 8,
+        "held": false
+      },
+      {
+        "language": "zh",
+        "requested": 8,
+        "selected": 8,
+        "held": false
+      }
+    ],
+    "copyComparison": {
+      "version": 1,
+      "context": 2048,
+      "sourceBits": 4,
+      "profiles": {
+        "source": {
+          "zh": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "follow",
+              "writing"
+            ],
+            "score": 3,
+            "eligible": true,
+            "firstMs": 32,
+            "coldMs": 1501,
+            "tps": 155.39,
+            "peak": 1302037728,
+            "errors": []
+          },
+          "en": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "instruction",
+              "writing"
+            ],
+            "score": 2,
+            "eligible": true,
+            "firstMs": 33.0,
+            "coldMs": null,
+            "tps": 161.37,
+            "peak": 1304298720,
+            "errors": []
+          },
+          "ja": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 32.0,
+            "coldMs": null,
+            "tps": 167.73,
+            "peak": 1306264800,
+            "errors": []
+          },
+          "ko": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [
+              "writing"
+            ],
+            "score": 1,
+            "eligible": false,
+            "firstMs": 34.0,
+            "coldMs": null,
+            "tps": 153.09,
+            "peak": 1304315104,
+            "errors": []
+          }
+        },
+        "regular": {
+          "zh": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 31,
+            "coldMs": 1496,
+            "tps": 198.18,
+            "peak": 1228604568,
+            "errors": []
+          },
+          "en": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 30.5,
+            "coldMs": null,
+            "tps": 197.05,
+            "peak": 1230783640,
+            "errors": []
+          },
+          "ja": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 32.5,
+            "coldMs": null,
+            "tps": 194.89,
+            "peak": 1232651416,
+            "errors": []
+          },
+          "ko": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 33.0,
+            "coldMs": null,
+            "tps": 199.71,
+            "peak": 1228653720,
+            "errors": []
+          }
+        },
+        "compact": {
+          "zh": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 35.0,
+            "coldMs": null,
+            "tps": 174.69,
+            "peak": 1122616472,
+            "errors": []
+          },
+          "en": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 37.0,
+            "coldMs": null,
+            "tps": 181.19,
+            "peak": 1114358936,
+            "errors": []
+          },
+          "ja": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 35.5,
+            "coldMs": null,
+            "tps": 177.07,
+            "peak": 1149076632,
+            "errors": []
+          },
+          "ko": {
+            "tested": [
+              "instruction",
+              "general",
+              "follow",
+              "code",
+              "writing",
+              "lookup"
+            ],
+            "passed": [],
+            "score": 0,
+            "eligible": false,
+            "firstMs": 38.0,
+            "coldMs": null,
+            "tps": 177.61,
+            "peak": 1114342552,
+            "errors": []
+          }
+        }
+      }
+    },
+    "restart": {
+      "bits": 3,
+      "tokens": 12,
+      "retained": true,
+      "leadingSpaceTrimmed": true
+    }
+  },
+  "gguf": [
+    [
+      {
+        "language": "zh",
+        "round": 1,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 188,
+        "countWarm": false,
+        "firstTextMs": 5790,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1203472184
+      },
+      {
+        "language": "en",
+        "round": 1,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 4,
+        "countWarm": true,
+        "firstTextMs": 4338,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1204242232
+      },
+      {
+        "language": "zh",
+        "round": 2,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 6,
+        "countWarm": true,
+        "firstTextMs": 4988,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1205749536
+      },
+      {
+        "language": "en",
+        "round": 2,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 4,
+        "countWarm": true,
+        "firstTextMs": 4138,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1205749536
+      },
+      {
+        "language": "zh",
+        "round": 3,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 5,
+        "countWarm": true,
+        "firstTextMs": 5324,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1205782304
+      },
+      {
+        "language": "en",
+        "round": 3,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 5,
+        "countWarm": true,
+        "firstTextMs": 4440,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1205782304
+      }
+    ],
+    [
+      {
+        "language": "zh",
+        "round": 1,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 216,
+        "countWarm": false,
+        "firstTextMs": 6178,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1205274424
+      },
+      {
+        "language": "en",
+        "round": 1,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "firstTextMs": 4446,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1205978936
+      },
+      {
+        "language": "zh",
+        "round": 2,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 5,
+        "countWarm": true,
+        "firstTextMs": 5246,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1207666488
+      },
+      {
+        "language": "en",
+        "round": 2,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 6,
+        "countWarm": true,
+        "firstTextMs": 4380,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1207666488
+      },
+      {
+        "language": "zh",
+        "round": 3,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 9216,
+        "kvBits": 16,
+        "countedInput": 8493,
+        "countMs": 5,
+        "countWarm": true,
+        "firstTextMs": 5016,
+        "reservedBytes": 1856323264,
+        "sampledPeakBytes": 1207715640
+      },
+      {
+        "language": "en",
+        "round": 3,
+        "budgetMiB": 3072,
+        "passed": false,
+        "context": 8192,
+        "kvBits": 16,
+        "countedInput": 7485,
+        "countMs": 4,
+        "countWarm": true,
+        "firstTextMs": 4162,
+        "reservedBytes": 1738882752,
+        "sampledPeakBytes": 1207715640
+      }
+    ]
+  ],
+  "beforeGGUFReuse": {
+    "gguf": [
+      [
+        {
+          "language": "zh",
+          "round": 1,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 201,
+          "firstTextMs": 5827,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1204012880
+        },
+        {
+          "language": "en",
+          "round": 1,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 8203,
+          "firstTextMs": 12378,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1117030224
+        },
+        {
+          "language": "zh",
+          "round": 2,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 1,
+          "firstTextMs": 5391,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1207977808
+        },
+        {
+          "language": "en",
+          "round": 2,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 2,
+          "firstTextMs": 4432,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1207977808
+        },
+        {
+          "language": "zh",
+          "round": 3,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 2,
+          "firstTextMs": 5292,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1208059728
+        },
+        {
+          "language": "en",
+          "round": 3,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 2,
+          "firstTextMs": 4427,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1208059728
+        }
+      ],
+      [
+        {
+          "language": "zh",
+          "round": 1,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 174,
+          "firstTextMs": 6714,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1207256912
+        },
+        {
+          "language": "en",
+          "round": 1,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 7370,
+          "firstTextMs": 11583,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1120405328
+        },
+        {
+          "language": "zh",
+          "round": 2,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 2,
+          "firstTextMs": 5459,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1209730896
+        },
+        {
+          "language": "en",
+          "round": 2,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 1,
+          "firstTextMs": 4538,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1209730896
+        },
+        {
+          "language": "zh",
+          "round": 3,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 9216,
+          "kvBits": 16,
+          "countedInput": 8493,
+          "countMs": 1,
+          "firstTextMs": 5236,
+          "reservedBytes": 1856323264,
+          "sampledPeakBytes": 1209780048
+        },
+        {
+          "language": "en",
+          "round": 3,
+          "budgetMiB": 3072,
+          "passed": false,
+          "context": 8192,
+          "kvBits": 16,
+          "countedInput": 7485,
+          "countMs": 2,
+          "firstTextMs": 4422,
+          "reservedBytes": 1738882752,
+          "sampledPeakBytes": 1209780048
+        }
+      ]
+    ],
+    "1907": {
+      "dispatch": [
+        {
+          "budgetMiB": 6144,
+          "language": "zh",
+          "round": 1,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 1769,
+          "countWarm": false,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2421900680,
+          "firstTextMs": 8523,
+          "tokensPerSecond": 44.83,
+          "totalMs": 8612,
+          "cold": true
+        },
+        {
+          "budgetMiB": 6144,
+          "language": "en",
+          "round": 1,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 7,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2313487752,
+          "firstTextMs": 4127,
+          "tokensPerSecond": 51.05,
+          "totalMs": 4385,
+          "cold": false
+        },
+        {
+          "budgetMiB": 6144,
+          "language": "zh",
+          "round": 2,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2273494408,
+          "firstTextMs": 4902,
+          "tokensPerSecond": 49.88,
+          "totalMs": 4983,
+          "cold": false
+        },
+        {
+          "budgetMiB": 6144,
+          "language": "en",
+          "round": 2,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 7,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2265941384,
+          "firstTextMs": 3998,
+          "tokensPerSecond": 62.26,
+          "totalMs": 4210,
+          "cold": false
+        },
+        {
+          "budgetMiB": 6144,
+          "language": "zh",
+          "round": 3,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 5,
+          "countWarm": true,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2426848648,
+          "firstTextMs": 4819,
+          "tokensPerSecond": 52.59,
+          "totalMs": 4895,
+          "cold": false
+        },
+        {
+          "budgetMiB": 6144,
+          "language": "en",
+          "round": 3,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2244314504,
+          "firstTextMs": 4002,
+          "tokensPerSecond": 58.17,
+          "totalMs": 4228,
+          "cold": false
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "zh",
+          "round": 1,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 13,
+          "countWarm": false,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2259715440,
+          "firstTextMs": 6588,
+          "tokensPerSecond": 43.41,
+          "totalMs": 6680,
+          "cold": true
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "en",
+          "round": 1,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 7,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2335475056,
+          "firstTextMs": 4189,
+          "tokensPerSecond": 58.9,
+          "totalMs": 4413,
+          "cold": false
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "zh",
+          "round": 2,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2425161072,
+          "firstTextMs": 4725,
+          "tokensPerSecond": 56.74,
+          "totalMs": 4796,
+          "cold": false
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "en",
+          "round": 2,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2264679792,
+          "firstTextMs": 3921,
+          "tokensPerSecond": 69.53,
+          "totalMs": 4110,
+          "cold": false
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "zh",
+          "round": 3,
+          "bound": 21538,
+          "passed": false,
+          "kvBits": 16,
+          "context": 9216,
+          "countedInput": 8493,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2750525506,
+          "sampledPeakBytes": 2342339952,
+          "firstTextMs": 4702,
+          "tokensPerSecond": 57.95,
+          "totalMs": 4771,
+          "cold": false
+        },
+        {
+          "budgetMiB": 3072,
+          "language": "en",
+          "round": 3,
+          "bound": 17505,
+          "passed": false,
+          "kvBits": 16,
+          "context": 8192,
+          "countedInput": 7485,
+          "countMs": 6,
+          "countWarm": true,
+          "reservedBytes": 2633084994,
+          "sampledPeakBytes": 2295547224,
+          "firstTextMs": 4258,
+          "tokensPerSecond": 56.87,
+          "totalMs": 4489,
+          "cold": false
+        }
+      ],
+      "fresh": [
+        {
+          "countedInput": 3117,
+          "countMs": 1712,
+          "countWarm": false,
+          "firstTextMs": 4685
+        },
+        {
+          "countedInput": 3172,
+          "countMs": 3,
+          "countWarm": true,
+          "firstTextMs": 1016
+        },
+        {
+          "countedInput": 3227,
+          "countMs": 2,
+          "countWarm": true,
+          "firstTextMs": 1023
+        },
+        {
+          "countedInput": 3282,
+          "countMs": 2,
+          "countWarm": true,
+          "firstTextMs": 1054
+        }
+      ],
+      "fairness": [
+        {
+          "language": "zh",
+          "simulatedWaitSeconds": 31,
+          "handedOffAfter": 163,
+          "keptWorker": true,
+          "backgroundTokens": 251,
+          "firstForegroundMs": 1065,
+          "matchedAllTokens": true,
+          "foregroundTokens": 9,
+          "backgroundTurns": 2
+        },
+        {
+          "language": "en",
+          "simulatedWaitSeconds": 31,
+          "handedOffAfter": 154,
+          "keptWorker": true,
+          "backgroundTokens": 286,
+          "firstForegroundMs": 1061,
+          "matchedAllTokens": true,
+          "foregroundTokens": 9,
+          "backgroundTurns": 2
+        }
+      ],
+      "comparison": {
+        "version": 1,
+        "context": 2048,
+        "sourceBits": 4,
+        "profiles": {
+          "regular": {
+            "zh": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "follow",
+                "writing"
+              ],
+              "score": 3,
+              "eligible": true,
+              "firstMs": 42,
+              "coldMs": 1626,
+              "tps": 138.38,
+              "peak": 1302201520,
+              "errors": []
+            },
+            "en": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "writing"
+              ],
+              "score": 2,
+              "eligible": true,
+              "firstMs": 36.5,
+              "coldMs": null,
+              "tps": 146.19,
+              "peak": 1291797680,
+              "errors": []
+            },
+            "ja": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 40.5,
+              "coldMs": null,
+              "tps": 135.36,
+              "peak": 1301562544,
+              "errors": []
+            },
+            "ko": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "writing"
+              ],
+              "score": 1,
+              "eligible": false,
+              "firstMs": 37.0,
+              "coldMs": null,
+              "tps": 142.15,
+              "peak": 1302496432,
+              "errors": []
+            }
+          },
+          "compact": {
+            "zh": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "follow",
+                "writing"
+              ],
+              "score": 3,
+              "eligible": true,
+              "firstMs": 41.0,
+              "coldMs": null,
+              "tps": 127.81,
+              "peak": 1150993584,
+              "errors": []
+            },
+            "en": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "writing"
+              ],
+              "score": 2,
+              "eligible": true,
+              "firstMs": 42.0,
+              "coldMs": null,
+              "tps": 135.36,
+              "peak": 1151976648,
+              "errors": []
+            },
+            "ja": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "writing"
+              ],
+              "score": 1,
+              "eligible": false,
+              "firstMs": 42.0,
+              "coldMs": null,
+              "tps": 130.28,
+              "peak": 1151894728,
+              "errors": []
+            },
+            "ko": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 52.0,
+              "coldMs": null,
+              "tps": 131.79,
+              "peak": 1153713352,
+              "errors": []
+            }
+          }
+        }
+      },
+      "guards": [
+        {
+          "language": "ko",
+          "requested": 0,
+          "selected": 16,
+          "held": true
+        },
+        {
+          "language": "ko",
+          "requested": 8,
+          "selected": 8,
+          "held": false
+        },
+        {
+          "language": "zh",
+          "requested": 0,
+          "selected": 8,
+          "held": false
+        },
+        {
+          "language": "zh",
+          "requested": 8,
+          "selected": 8,
+          "held": false
+        }
+      ],
+      "copyComparison": {
+        "version": 1,
+        "context": 2048,
+        "sourceBits": 4,
+        "profiles": {
+          "source": {
+            "zh": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "follow",
+                "writing"
+              ],
+              "score": 3,
+              "eligible": true,
+              "firstMs": 37,
+              "coldMs": 1860,
+              "tps": 137.5,
+              "peak": 1301595336,
+              "errors": []
+            },
+            "en": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "instruction",
+                "writing"
+              ],
+              "score": 2,
+              "eligible": true,
+              "firstMs": 36.0,
+              "coldMs": null,
+              "tps": 135.68,
+              "peak": 1296417992,
+              "errors": []
+            },
+            "ja": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 39.5,
+              "coldMs": null,
+              "tps": 139.31,
+              "peak": 1306051784,
+              "errors": []
+            },
+            "ko": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [
+                "writing"
+              ],
+              "score": 1,
+              "eligible": false,
+              "firstMs": 42.0,
+              "coldMs": null,
+              "tps": 119.84,
+              "peak": 1301644488,
+              "errors": []
+            }
+          },
+          "regular": {
+            "zh": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 37,
+              "coldMs": 1854,
+              "tps": 171.29,
+              "peak": 1211663440,
+              "errors": []
+            },
+            "en": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 33.0,
+              "coldMs": null,
+              "tps": 184.93,
+              "peak": 1230324816,
+              "errors": []
+            },
+            "ja": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 34.5,
+              "coldMs": null,
+              "tps": 176.06,
+              "peak": 1222444112,
+              "errors": []
+            },
+            "ko": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 35.0,
+              "coldMs": null,
+              "tps": 196.74,
+              "peak": 1140638800,
+              "errors": []
+            }
+          },
+          "compact": {
+            "zh": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 40.0,
+              "coldMs": null,
+              "tps": 167.91,
+              "peak": 1074709584,
+              "errors": []
+            },
+            "en": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 40.5,
+              "coldMs": null,
+              "tps": 164.97,
+              "peak": 1078117456,
+              "errors": []
+            },
+            "ja": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 39.5,
+              "coldMs": null,
+              "tps": 164.85,
+              "peak": 1071629416,
+              "errors": []
+            },
+            "ko": {
+              "tested": [
+                "instruction",
+                "general",
+                "follow",
+                "code",
+                "writing",
+                "lookup"
+              ],
+              "passed": [],
+              "score": 0,
+              "eligible": false,
+              "firstMs": 43.5,
+              "coldMs": null,
+              "tps": 156.27,
+              "peak": 1065665664,
+              "errors": []
+            }
+          }
+        }
+      },
+      "restart": {
+        "bits": 3,
+        "tokens": 12,
+        "retained": true,
+        "leadingSpaceTrimmed": true
+      }
+    }
+  }
+}

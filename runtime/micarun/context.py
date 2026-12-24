@@ -1,5 +1,6 @@
 """Bounded tokenizer-only preflight. No weight reads, code imports from a model, or prompt logs."""
 from collections import OrderedDict
+from contextlib import contextmanager
 import hashlib
 import json
 import subprocess
@@ -40,14 +41,35 @@ class Meter:
         self.lock = threading.Lock()
         self.process_lock = threading.Lock()
         self.proc = None
+        self.owner = None
         self.recent = OrderedDict()
         self.closed = False
 
-    def stop(self, closing=False):
+    def stop(self, closing=False, *, owner=None):
         with self.process_lock:
             self.closed |= closing
+            if owner is not None and owner is not self.owner:
+                return
             if self.proc and self.proc.poll() is None:
-                self.proc.terminate()
+                try:
+                    self.proc.terminate()
+                except ProcessLookupError:
+                    pass
+
+    @contextmanager
+    def _exclusive(self, cancel):
+        # A cancelled queued estimate must not wait for, or kill, a peer's tokenizer.
+        while not self.lock.acquire(timeout=.05):
+            self._check(cancel)
+        try:
+            self._check(cancel)
+            yield
+        finally:
+            self.lock.release()
+
+    def _check(self, cancel):
+        if self.closed or cancel is not None and cancel.is_set():
+            raise ValueError("Meter closed or request cancelled")
 
     def measure(self, model, folder, args):
         original=self._measure_once(model,folder,args)
@@ -63,36 +85,56 @@ class Meter:
         return original
 
     def _measure_once(self, model, folder, args):
+        cancel=args.get("_countCancel")
         cap=args.get("contextWindow") or model["context"]
         maximum=args.get("maxTokens",512)
         if model.get("engine","mlx")!="mlx":
             from .native_chat import native_command
             command=native_command(self.script.parent,model,folder,"--count")
-            payload=args if model["engine"]=="foundation" else args["messages"]
+            payload=({k:v for k,v in args.items() if not k.startswith("_")}
+                     if model["engine"]=="foundation" else args["messages"])
             if model["engine"]!="foundation" and not expected_files(model,folder):
                 raise ValueError("Unexpected model files")
-            with self.lock:
-                with self.process_lock:
-                    if self.closed:
-                        raise ValueError("Meter closed")
-                    self.proc=child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                                                      stderr=subprocess.DEVNULL)
-                try:
-                    try:
-                        raw,_=child.communicate(json.dumps(payload).encode()+b"\n",timeout=25)
-                    except subprocess.TimeoutExpired:
-                        child.kill()
-                        child.communicate()
-                        raise
-                finally:
+            stamp=None
+            if model["engine"]=="llama.cpp":
+                # Scope reuse to the caller, installed revision and exact shards.
+                files=[]
+                for row in model["files"]:
+                    s=(folder/row["name"]).stat()
+                    files.append((row["name"],s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns))
+                stamp=hashlib.sha256(json.dumps([args.get("_countScope"),model.get("revision"),files,payload],
+                                     sort_keys=True).encode()).digest()
+            with self._exclusive(cancel):
+                entry=self.recent.get(stamp)
+                if entry and entry[0]>time.monotonic():
+                    count,exact=entry[1],True
+                else:
                     with self.process_lock:
-                        self.proc=None
-            result=json.loads(raw)
-            count=result["tokens"]
-            if type(count) is not int or count<0:
-                raise ValueError("Tokenizer failed")
+                        self._check(cancel)
+                        self.owner=cancel
+                        self.proc=child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                                          stderr=subprocess.DEVNULL)
+                    try:
+                        try:
+                            raw,_=child.communicate(json.dumps(payload).encode()+b"\n",timeout=25)
+                        except subprocess.TimeoutExpired:
+                            child.kill()
+                            child.communicate()
+                            raise
+                    finally:
+                        with self.process_lock:
+                            self.proc=self.owner=None
+                    result=json.loads(raw)
+                    count=result["tokens"]
+                    if type(count) is not int or count<0:
+                        raise ValueError("Tokenizer failed")
+                    exact=not result.get("estimated",False)
+                    if stamp and exact:
+                        self.recent[stamp]=time.monotonic()+90,count
+                        if len(self.recent)>32:
+                            self.recent.popitem(last=False)
             fields=limits(count,cap,maximum,{})
-            fields["contextChecked"]=not result.get("estimated",False)
+            fields["contextChecked"]=exact
             if model.get("kvBytesPerToken"):
                 from .memory_plan import kv_unit
                 fields["kvBytes"]=kv_unit(model,args.get("kvBits"))*min(cap,count+maximum)
@@ -103,15 +145,15 @@ class Meter:
         files = [s for s in model["files"] if not s["name"].endswith((".safetensors", ".gguf"))]
         if not expected_files(model, folder) or not all(matches(folder/s["name"], s) for s in files):
             raise ValueError("Tokenizer verification failed")
-        stamp = hashlib.sha256(payload + json.dumps(files,sort_keys=True).encode()).digest()
-        with self.lock:
+        stamp = hashlib.sha256(payload + json.dumps([args.get("_countScope"),files],sort_keys=True).encode()).digest()
+        with self._exclusive(cancel):
             entry = self.recent.get(stamp)
             if entry and entry[0] > time.monotonic():
                 count = entry[1]
             else:
                 with self.process_lock:
-                    if self.closed:
-                        raise ValueError("closed")
+                    self._check(cancel)
+                    self.owner=cancel
                     self.proc = child = subprocess.Popen(
                         [self.python, "-I", "-B", "-u", self.script, folder],
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -124,7 +166,7 @@ class Meter:
                         raise
                 finally:
                     with self.process_lock:
-                        self.proc = None
+                        self.proc = self.owner = None
                 if child.returncode or not output.strip().isdigit():
                     raise ValueError("Cannot count this template")
                 count = int(output)

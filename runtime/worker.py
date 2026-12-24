@@ -46,7 +46,7 @@ def read_requests():
     try:
         for line in sys.stdin:
             msg = json.loads(line)
-            if "drop" in msg:
+            if "drop" in msg or "countOnly" in msg:
                 requests.put(msg)
                 continue
             instruction = (msg["id"], msg["target"], msg.get("handoff") is True,
@@ -323,6 +323,16 @@ def main():
             return
         # A steady stream of non-caching requests may never time out above.
         prefix_bank.expire()
+        if "countOnly" in task:
+            # No generation, cache reset, calibration, instruction or hidden
+            # state change. Use the tokenizer already attached to these weights.
+            try:
+                tokens=len(ChatFormat(tokenizer,task["countOnly"]).prompt)
+            except Exception:
+                tokens=None
+            emit("counted",tokens=tokens)
+            del task
+            continue
         if "drop" in task:
             if task["drop"] == "prefix":
                 prefix_bank.saved = None

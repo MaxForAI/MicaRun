@@ -29,6 +29,17 @@ def member(row):
     return row.get("autoCandidate", not row.get("manualOnly"))
 
 
+def regression(row, bits, language, *, compact=False):
+    """Only a task that passed in the matched reference can be a regression."""
+    pairs=row.get("_comparisons",{}).get(str(bits),{}).get("profiles",{})
+    before,after=("regular","compact") if compact else ("source","regular")
+    base=pairs.get(before,{}).get(language)
+    trial=pairs.get(after,{}).get(language)
+    if not base or not trial:
+        return False
+    return bool(set(base["passed"]) - set(trial["passed"]))
+
+
 def measured(row, bits, language):
     return row.get("_probes", {}).get(str(bits), {}).get("languages", {}).get(language)
 

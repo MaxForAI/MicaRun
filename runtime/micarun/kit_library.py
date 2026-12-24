@@ -13,7 +13,8 @@ from .routing import SYSTEM, WHISPER
 from .selection import LANGUAGES, measured, member, strength
 from .store import Store
 
-OPERATIONS = frozenset(("catalog", "recommend", "benchmark", "evaluate", "importLocal", "install", "remove", "discard"))
+OPERATIONS = frozenset(("catalog", "recommend", "benchmark", "evaluate", "importLocal", "install", "remove", "discard",
+                        "storageStatus","storageBudget","storageClean"))
 PURPOSES = ("all", "general", "writing", "code", "follow", "instruction")
 
 
@@ -23,7 +24,7 @@ class ModelLibrary:
         self.hub = hub
         self.c = hub.control
         self.data = data
-        self.store = Store(self.c)
+        self.store = Store(self.c,data=data)
         self.profile = Profile(self.c, data)
         self.quality = self.c.quality = Quality(self.c, data)
         self.transfer = self.probe = self.evaluation = None
@@ -43,6 +44,7 @@ class ModelLibrary:
                 raise RequestError("invalidRequest", "请选择有效的本机模型目录。")
         state = self.c.snapshot()
         space = shutil.disk_usage(self.data).free
+        left = self.store.storage.remaining()
         store = self.store.describe()
         from .memory_plan import snapshot
         rows = []
@@ -67,7 +69,8 @@ class ModelLibrary:
                              managed=store["items"].get(name) == "managed", partialBytes=partial,
                              memoryPlan=memory,
                              fitsBudget=estimate <= state["cap"]-(state.get("asrReserve",0) if memory else 0),
-                             fitsDisk=installed or model["bytes"] - partial + 512*MIB <= space))
+                             fitsDisk=installed or (model["bytes"] - partial + 512*MIB <= space
+                                      and (left is None or model["bytes"] - partial <= left))))
         return rows
 
     def recommend(self, msg):
@@ -80,6 +83,7 @@ class ModelLibrary:
         c = self.c
         state = c.snapshot()
         space = shutil.disk_usage(self.data).free
+        left = self.store.storage.remaining()
         models = c.engines.models
         available = state["available"]
         room = min(state["cap"], available or 0)
@@ -88,7 +92,7 @@ class ModelLibrary:
         ready = choice = bits = score = None
         if kind == "chat":
             self.quality.check_current()
-            advice = rank(models, state, sample, space, language, purpose, capacity_only=True)
+            advice = rank(models, state, sample, space, language, purpose, capacity_only=True, model_room=left)
             extra = advice["reserve"]
             estimate = c.advise_chat(language, purpose)
             if estimate.action in ("run", "evict") and estimate.model and available is not None:
@@ -112,6 +116,7 @@ class ModelLibrary:
                 ready = max(installed, key=lambda k:models[k]["estimateMiB"])
             else:
                 options = [k for k in fits if models[k]["bytes"]+512*MIB <= space
+                           and (left is None or models[k]["bytes"] <= left)
                            and models[k]["estimateMiB"]*MIB+extra <= room]
                 choice = min(options, key=lambda k:(k != WHISPER, models[k]["bytes"]), default=None)
             reason = ("优先复用已安装的语音识别模型。" if ready else
@@ -131,6 +136,9 @@ class ModelLibrary:
         def done(**data):
             owner.send(dict(id=key, event="done", **data))
 
+        if op in ("storageStatus","storageBudget","storageClean"):
+            done(storage=self.store.storage.request(op,msg))
+            return
         if op == "catalog":
             done(catalog=self.catalog(msg.get("directory")))
             return
@@ -182,12 +190,13 @@ class ModelLibrary:
                 raise RequestError("unavailable", "请先安装要检查的对话模型。")
             bits = msg.get("bits", model.get("bits") or 0)
             enroll = msg.get("enroll", False)
-            if type(bits) is not int or type(enroll) is not bool:
+            compare = msg.get("compare",False)
+            if type(compare) is not bool or type(bits) is not int or type(enroll) is not bool:
                 raise RequestError("invalidRequest", "请选择有效的精度和自动选择设置。")
             previous = model.get("_probes", {}).get(str(bits))
             self.evaluation = (key, name, bits, previous)
             try:
-                self.quality.start(name, enroll=enroll, bits=bits)
+                self.quality.start(name, enroll=enroll, bits=bits, compare=compare)
             except Exception:
                 self.evaluation = None
                 raise
@@ -267,6 +276,7 @@ class ModelLibrary:
             if report is not None and report is not previous:
                 owner.send(dict(id=key, event="done", assessment=dict(
                     model=name, bits=bits, time=report["time"], revision=report["revision"],
+                    comparison=row.get("comparisons",{}).get(str(bits)),
                     languages=report["languages"], autoCandidate=row["enabled"])))
             elif self.quality.stop.is_set():
                 owner.send(dict(id=key, event="cancelled"))

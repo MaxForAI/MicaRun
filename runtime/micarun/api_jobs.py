@@ -13,6 +13,7 @@ from .api_inputs import (Problem, need, object_from, chat_request, generation_re
                          speech_request, video_request, audio_request, safe_data)
 from .chat_contract import Output, ContractError
 from .engines import RunError
+from .fairness import identity
 from .json_contract import normalize
 from .machine import MIB
 from .precision import write_json
@@ -280,6 +281,7 @@ class Journal(Record):
         self.frozen=False
         self.pause_requested=False
         kwargs={"restore":(self,state)} if state is not None else {"journal":self}
+        kwargs["account"]=identity(self.shelf.client,self.queue_owner or "anonymous")
         if self.shelf.client:
             kwargs.update(client=self.shelf.client, precision=self.meta.get("precision") or "auto")
         self.shelf.control.submit("async-"+secrets.token_hex(12),kind,args,True,sink=self.receive,**kwargs)
@@ -521,7 +523,7 @@ class ApiJobs:
             need(len(self.jobs)<MAX_JOBS,"最多保留 32 个作业，请先清除旧作业。",429)
             need(self.limit_code(owner,jobs_per_key) is None,
                  "当前作业密钥的保存名额已满，请先清理自己的旧作业。",429)
-            need(not self.control.queue_full(background=True),"后台队列已满，请稍后再试。",429)
+            need(not self.control.queue_full(background=True,account=identity(self.client,owner or 'anonymous')),"后台队列已满，请稍后再试。",429)
             need(not self.root.is_symlink(),"作业目录不可用。",409)
             self.root.mkdir(mode=0o700,exist_ok=True)
             amount=len(payload[0]) if payload else 0
@@ -564,7 +566,7 @@ class ApiJobs:
                 return self.pause(key,owner=owner)
             if action=="resume":
                 need(not item.job and item.meta["status"]=="paused","此作业当前不可继续。",409)
-                need(not self.control.queue_full(background=True),"后台队列已满，进度已保留，请稍后再试。",429)
+                need(not self.control.queue_full(background=True,account=identity(self.client,item.queue_owner or 'anonymous')),"后台队列已满，进度已保留，请稍后再试。",429)
                 try:
                     item.resume()
                 except EXCEPTIONS as exc:

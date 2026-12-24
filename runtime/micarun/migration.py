@@ -72,7 +72,7 @@ def _publish(src, dst):
         src.rename(dst)
 
 
-def migrate(app, data, models, cancel=None, *, lock=None, progress=None):
+def migrate(app, data, models, cancel=None, *, lock=None, progress=None, storage=None):
     """Idempotent even after a force quit. Only promote fully verified directories."""
     cancel = cancel or threading.Event()
     chosen = legacy_sources(app,models)
@@ -94,6 +94,11 @@ def migrate(app, data, models, cancel=None, *, lock=None, progress=None):
             raise ValueError("Incomplete source")
         missing.append(key)
     total = sum(models[k]["bytes"] for k in missing)
+    if total and storage:
+        with lock or nullcontext():
+            storage.admit(total)
+            if progress:
+                progress(0,total)
     if total and shutil.disk_usage(target).free < total+128*MIB:
         raise RunError("空间不足，旧版应用和模型均已保留。")
     completed = 0
@@ -115,6 +120,8 @@ def migrate(app, data, models, cancel=None, *, lock=None, progress=None):
                 raise Cancelled()
             if data.is_symlink() or target.is_symlink() or any(os.path.lexists(target/k) for k in missing):
                 raise FileExistsError("Library changed")
+            if total and storage:
+                storage.admit(0,final=True)
             moved = []
             try:
                 for key in missing:
@@ -139,7 +146,8 @@ def import_old(store, source, cancel):
     status, message = "failed", "请选择包含兼容内置模型的旧版 MicaRun 应用。"
     result = {}
     try:
-        result = migrate(source,c.bank.root.parent,c.engines.models,cancel,lock=c.condition,progress=progress)
+        result = migrate(source,c.bank.root.parent,c.engines.models,cancel,lock=c.condition,progress=progress,
+                         storage=getattr(store,"storage",None))
         with c.condition:
             for key in result["added"]+result["retained"]:
                 if key not in c.installed:

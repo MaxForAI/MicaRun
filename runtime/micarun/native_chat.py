@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from .catalog import Cancelled, valid
+from .engines import RunError
 from .machine import MIB
 from .precision import write_json
 
@@ -157,6 +158,10 @@ def install(store,source,cancel):
                 raise ValueError("模型目录不能是符号链接。")
             d.mkdir(exist_ok=True,mode=0o700)
         total=sum(p.stat().st_size for p in sources)
+        if getattr(store,"storage",None):
+            with c.condition:
+                store.storage.admit(total)
+                store.current.update(total=total)
         if total+256*MIB>shutil.disk_usage(models).free:
             raise ValueError("剩余磁盘空间不足，源文件已保留。")
         with tempfile.TemporaryDirectory(dir=models,prefix=".gguf-") as temp:
@@ -195,6 +200,8 @@ def install(store,source,cancel):
                     raise Cancelled
                 if target.exists() or target.is_symlink() or key in c.installed:
                     raise ValueError("此 GGUF 模型已在本机。")
+                if getattr(store,"storage",None):
+                    store.storage.admit(0,final=True)
                 write_json(manifests/(key+".json"),dict(files=files,metadata=meta))
                 stage.rename(target)
                 c.engines.models[key]=row
@@ -206,7 +213,7 @@ def install(store,source,cancel):
         result,message="installed","已验证并导入 GGUF，使用内置 llama.cpp。"
     except Cancelled:
         result,message="cancelled","已取消导入。"
-    except ValueError as exc:
+    except (RunError,ValueError) as exc:
         result,message="failed",str(exc) or "GGUF 格式不受支持。"
     except Exception:
         result,message="failed","无法导入 GGUF，请检查文件与本机存储。"

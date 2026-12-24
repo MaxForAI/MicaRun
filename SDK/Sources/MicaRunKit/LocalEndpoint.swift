@@ -83,9 +83,15 @@ extension MicaRuntime {
 
     /// Limit new persistent HTTP jobs per application key, within the shared
     /// 32-job ceiling. Existing jobs remain accessible and resumable.
-    public func startLocalAPI(port: Int = 0, jobsPerKey: Int?) async throws -> LocalEndpoint {
+    public func startLocalAPI(port: Int = 0, jobsPerKey: Int?, maxQueued: Int? = nil,
+                              memoryMiB: Int? = nil) async throws -> LocalEndpoint {
         try await require("localAPI")
         var options: [String:Any] = ["port":port]
+        if maxQueued != nil || memoryMiB != nil {
+            try await require("clientLimits")
+            options["maxQueued"] = maxQueued
+            options["memoryMiB"] = memoryMiB
+        }
         if let jobsPerKey {
             guard (1...32).contains(jobsPerKey) else {
                 throw MicaError("每个作业密钥可保存 1 至 32 条作业。",code:.invalidRequest)

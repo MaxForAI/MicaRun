@@ -166,9 +166,10 @@ class PrecisionBank:
                 if item["name"] in {speech_file(src),WEIGHTS,INDEX,"config.json"}:
                     if not isinstance(item.get("sha256"),str) or len(item["sha256"])!=64:
                         raise ValueError()
-            # Startup discovery precedes the first live calibration. Session
-            # statistics are not part of a copy's immutable identity.
-            version={k:v for k,v in src.items() if k not in ("inspection","calibration","layerSavings")}
+            # Re-evaluation changes routing data without changing the files.
+            # Compare the immutable copy manifest, never a live quality report.
+            transient={"inspection","calibration","layerSavings","autoCandidate"}
+            version={k:v for k,v in src.items() if k not in transient and not k.startswith("_")}
             version.update(files=specs,bits=bits,bytes=sum(f["bytes"] for f in specs))
             if src["kind"]=="chat":
                 probe=record.get("check") or {}

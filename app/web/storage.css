@@ -1,0 +1,38 @@
+dialog:has(#storageSheet){width:min(544px,92%);max-height:88vh;overflow:auto}
+#storageSheet[data-loaded]{display:flex;flex-direction:column;max-height:calc(88vh - 48px)}
+#storageSheet>.row{flex:none}
+.storageScroll{min-height:0;overflow:auto;overscroll-behavior:contain}
+#storageSheet{font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+#storageSheet small{display:block;color:var(--sub);font-size:12px;line-height:1.55}
+#storageSheet strong{font-weight:550}
+#storageSheet .danger{color:var(--red)}
+#storageSheet .diskTotals{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:16px 0 6px}
+#storageSheet .diskTotals strong{font-size:23px;letter-spacing:-.4px}
+.diskChart{display:flex;overflow:hidden;height:8px;background:var(--control);border-radius:4px}
+.diskChart i,.diskGrid i{background:var(--tone)}
+.disk-models{--tone:var(--accent)}
+.disk-copies{--tone:#7199c2}
+.disk-downloads{--tone:#b68241}
+.disk-unfinished{--tone:#8f7ea7}
+.disk-jobs{--tone:#518982}
+.disk-media{--tone:#7792a3}
+.disk-cache{--tone:#94958d}
+.disk-other{--tone:#b5b6b0}
+.diskGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin:10px 0}
+.diskGrid i{display:inline-block;border-radius:2px;width:8px;height:8px;margin-right:7px}
+.storageLine{display:flex;align-items:center;gap:7px;min-height:26px}
+.storageLine span:last-child{margin-left:auto;white-space:nowrap;color:var(--sub)}
+.diskGroup{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.diskGroup>small,.diskGroup>.row{margin-top:4px}
+#diskItems,.diskReview{max-height:160px;overflow:auto;padding:4px 0}
+#diskItems label{cursor:pointer;min-height:32px}
+#storageSheet .dialogEnd{margin-top:16px}
+#storageSheet[data-loaded]>.dialogEnd{margin-top:10px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+#storageSheet[data-loaded] .diskGroup>.row{margin-top:0}
+@media(max-height:650px){
+  .diskGrid{margin:7px 0}
+  .diskGrid .storageLine{min-height:23px}
+  .diskGroup{margin-top:10px;padding-top:10px}
+  #storageSheet .diskTotals{margin-top:9px}
+}
+@media(max-width:560px){.diskGrid{grid-template-columns:1fr}}

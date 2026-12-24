@@ -19,17 +19,41 @@ function qualityDialog(m){
   modal(`<section id="qualityPanel" data-id="${m.id}" data-bits="${bits}">
     <div class="dialogHeading">${modelTile(m.kind)}<div><small>${L("本机质量检查")}</small><h3>${esc(m.title)}</h3></div>
       <div class="spacer"></div>${picker}</div>
+    <div class="qualityScroll" tabindex="0">
     <small class="qualityRevision">${esc(state.chip)} · ${esc(m.revision.slice(0,10))} · ${esc(calibrationNote(m,true)||L("使用模型原始精度。"))}</small>
     <div id="qualityBody"></div>
     <div id="calibrationInfo"></div>
+    <details class="gradeHelp"><summary>${L("检查方法")}</summary>
     ${m.system?`<small class="qualityFoot">${L("加入自动候选后，系统模型可能接管实时对话。这些回答中断后无法续写。")}</small>`:""}
     <small class="qualityFoot">${m.starter?L("入门模型用于首次对话和测速。保留在自动候选时，即使检查分数较低也能作为备用。"):L("每种语言用 5 个内置任务检查提取、计算、追问、代码和改写。通过至少 2 项才参与该语言的自动选择。")}</small>
     <small class="qualityFoot">${L("只记录分数和性能。首字为热启动中位数，峰值为推理进程采样值。手动指定始终优先。")}</small>
+    </details></div>
     <div class="row dialogEnd"><div id="qualityControls" class="row"></div><div class="spacer"></div>${button("close",L("完成"))}</div>
   </section>`);
   if($("probeBits"))$("probeBits").onchange=refreshQuality;
   refreshQuality();
   if(ready&&!qualityState.items[m.id])post("status");
+}
+function comparisonTable(pair,bits,labels,tasks,action){
+  const modes=["source","regular","compact"].filter(k=>pair.profiles[k]), columns={source:L("源权重")+" · KV16",regular:bits+" bit · KV16",compact:bits+" bit · KV8"};
+  const entries=Object.keys(labels).map(lang=>{
+    const probe=mode=>pair.profiles[mode]?.[lang];
+    const lost=(a,b)=>probe(a)&&probe(b)?probe(a).passed.filter(k=>!probe(b).passed.includes(k)):[];
+    const drops=[...lost("source","regular").map(k=>L("本地副本")+" · "+tasks[k]),
+      ...lost("regular","compact").map(k=>"KV8 · "+tasks[k])];
+    return {lang,drops,probe};
+  });
+  const table=`<table><thead><tr><th>${L("语言")}</th>${modes.map(k=>`<th>${esc(columns[k])}</th>`).join("")}</tr></thead><tbody>
+    ${entries.map(({lang,probe})=>`<tr><td>${labels[lang]}</td>${modes.map(k=>`<td>${probe(k).score}/${probe(k).tested.length}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const alerts=entries.filter(x=>x.drops.length).map(({lang,drops})=>`<small class="guardNote">${esc(L("{0} · Auto 避开 {1}",labels[lang],drops.join(" / ")))}</small>`).join("");
+  const summary=entries.map(({lang,probe})=>`<small>${labels[lang]} · ${modes.map(k=>{
+    const x=probe(k);
+    return esc(columns[k])+" "+(x.tps?x.tps.toFixed(1)+" tok/s":"—")+" · "+(x.peak?mb(x.peak):"—");
+  }).join("<br>")}</small>`).join("");
+  return `<div class="comparison"><div class="row"><div><strong>${L("同题精度对照")}</strong>
+    <small>${pair.context} tokens · ${new Date(pair.time*1000).toLocaleDateString(languageTag())}</small></div><div class="spacer"></div>${action}</div>
+    ${table}${alerts||`<small>${L("这组题未发现原本通过的项目失分。")}</small>`}
+    <details><summary>${L("速度与进程峰值")}</summary>${summary}</details></div>`;
 }
 function refreshQuality(){
   const panel=$("qualityPanel");
@@ -49,20 +73,33 @@ function refreshQuality(){
   const report=loaded.reports?.[bits], active=qualityState.current;
   const attr=`data-id="${id}" data-bits="${bits}"`;
   const labels={zh:"中文",en:"English",ja:"日本語",ko:"한국어"};
-  const task={instruction:L("提取"),general:L("计算"),follow:L("追问"),code:L("代码"),writing:L("改写")};
+  const task={instruction:L("提取"),general:L("计算"),follow:L("追问"),code:L("代码"),writing:L("改写"),lookup:L("查表")};
   const busy=active?.model===id;
-  const line=busy?`<div class="qualityProgress" role="status">${active.language?labels[active.language]+" · "+task[active.task]:L("正在校验文件…")}
+  const line=busy?`<div class="qualityProgress" role="status">${active.language?labels[active.language]+" · "+task[active.task]+(active.kvBits?` · ${active.weightBits} bit · KV${active.kvBits}`:""):L("正在校验文件…")}
     <span>${active.completed} / ${active.total}</span></div><progress value="${active.completed}" max="${active.total}"></progress>`:"";
   const table=report?`<table><thead><tr><th>${L("语言")}</th><th>${L("通过")}</th><th>${L("首字")}</th><th>tok/s</th><th>${L("内存峰值")}</th></tr></thead>
-    <tbody>${Object.entries(report.languages).map(([lang,x])=>`<tr>
+    <tbody>${Object.keys(labels).map(lang=>[lang,report.languages[lang]]).map(([lang,x])=>`<tr>
       <td>${labels[lang]}</td><td class="${x.eligible?"pass":""}">${x.score}/${x.tested.length}</td>
       <td>${x.firstMs==null?"—":Math.round(x.firstMs)+" ms"}</td><td>${x.tps?x.tps.toFixed(1):"—"}</td>
       <td>${x.peak?mb(x.peak):"—"}</td></tr>`).join("")}</tbody></table>
     <details><summary>${L("查看未通过的项目")} · ${esc(new Date(report.time*1000).toLocaleDateString(languageTag()))}</summary>
-    ${Object.entries(report.languages).map(([lang,x])=>`<small>${labels[lang]} · ${x.tested.filter(t=>!x.passed.includes(t)).map(t=>task[t]+(x.errors.includes(t)?" · "+L("检查未完成"):"")).join(" / ")||L("全部通过")}${x.coldMs==null?"":" · "+L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`).join("")}</details>`:
+    ${Object.keys(labels).map(lang=>[lang,report.languages[lang]]).map(([lang,x])=>`<small>${labels[lang]} · ${x.tested.filter(t=>!x.passed.includes(t)).map(t=>task[t]+(x.errors.includes(t)?" · "+L("检查未完成"):"")).join(" / ")||L("全部通过")}${x.coldMs==null?"":" · "+L("冷启动 {0} ms",Math.round(x.coldMs))}</small>`).join("")}</details>`:
     busy?"":`<p>${L("还没有这个精度的实测数据。可在后台运行检查，不会下载模型。")}</p>`;
   const note=loaded.problem?`<p class="danger">${esc(statusText(loaded.problem))}</p>`:"";
-  setMarkup($("qualityBody"),line+table+note);
+  const pair=loaded.comparisons?.[bits],copy=bits!==qualityBits(m);
+  const paired=(!m.system&&(m.trainedContext||m.context||0)>=2048&&(m.kv8||copy));
+  const count=24*(1+Number(copy)+Number(!!m.kv8));
+  const action=paired&&!busy?button("pairPrecision",L("对比精度"),"","control",attr+(state.paused||active?" disabled":"")):"";
+  const detail=paired&&!busy?`<small class="qualityFoot">${esc(L("四种语言各 6 题，共 {0} 次推理。Auto 会避开出现退步的精度组合。",count))}</small>`:"";
+  const prompt=action?`<div class="compareAction">${detail}${action}</div>`:"";
+  const summary=pair?comparisonTable(pair,bits,labels,task,action)+
+    `<details><summary>${L("基础检查 · 每种语言 5 题")}</summary>${table}</details>`+detail:prompt+table;
+  const progressKey=String(bits)+"/"+(busy?"run":pair?"pair":"basic");
+  setMarkup($("qualityBody"),line+note+summary);
+  if(panel.dataset.stage!==progressKey){
+    panel.dataset.stage=progressKey;
+    panel.querySelector(".qualityScroll").scrollTop=0;
+  }
   setMarkup($("calibrationInfo"),calibrationDetails(m,bits)+referenceSummary(m,bits));
   const valid=modelBy(id)?.starter||report&&Object.values(report.languages).some(lang=>lang.eligible);
   const lock=state.paused||active?" disabled":"";
@@ -97,6 +134,7 @@ const qualityActions={
   referenceLang:b=>refreshReference(b.dataset.lang),
   qualityPanel:b=>qualityDialog(modelBy(b.dataset.id)),
   testModel:b=>post("checkQuality",{model:b.dataset.id,bits:Number(b.dataset.bits)}),
+  pairPrecision:b=>post("checkQuality",{model:b.dataset.id,bits:Number(b.dataset.bits),compare:true}),
   stopQuality:()=>post("stopQuality"),
   toggleCandidate:b=>post("autoCandidate",{model:b.dataset.id,bits:Number(b.dataset.bits),
     enabled:!autoMember(modelBy(b.dataset.id))})

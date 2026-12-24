@@ -20,6 +20,40 @@ extension UICheck {
         // Deliberately exit with an active status connection.
     }
 
+    func check1907Usage() async throws {
+        try await pickLanguage("en")
+        try await visit("queue")
+        let kit = try MicaRuntime(data:output.appendingPathComponent("external"),client:"ExampleApp")
+        defer { kit.close() }
+        _ = try await kit.ready()
+        let writer = try MicaRuntime(invitation:try await kit.invite(name:"Writer",scopes:[.chat],
+                                      maxQueued:2,memoryMiB:3072))
+        defer { writer.close() }
+        let share = try await StatusShare.open(kit,directory:output.appendingPathComponent("links"))
+        defer { share.end() }
+        try await perform("document.querySelector('[data-action=observe]').click()")
+        try await expect("externalApps?.[0]?.clients?.some(x=>x.name==='Writer')===true",tries:120)
+        for try await _ in try await writer.chat([ChatMessage(.user,"Say Hello. Private test marker 19x07")],
+                                               options:.init(maxTokens:24,temperature:0)) {}
+        try await expect("externalApps[0]?.clients?.some(x=>x.done===1&&x.outputTokens>0)===true",tries:120)
+        view.window?.setContentSize(NSSize(width:900,height:600))
+        for lang in AppLanguage.supported {
+            try await pickLanguage(lang)
+            try await visit("queue")
+            try await expect("""
+                $('observers').innerText.includes('Writer') && $('observers').innerText.includes('3 GiB') &&
+                !$('observers').innerText.includes('observer-') && !JSON.stringify(externalApps).includes('19x07') &&
+                $('observers').scrollWidth<=$('observers').clientWidth+1
+                """)
+            try await perform("$('observers').scrollIntoView({block:'center'})")
+            try await checkSurface("usage-"+lang)
+        }
+        try await perform("document.querySelector('[data-action=disconnect]').click()")
+        try await expect("externalApps.length===0 && !$('observers').innerText.includes('Writer')")
+        _ = try await kit.releaseIdle()
+        print("PASS observed guest usage in four locales with no private messages")
+    }
+
     func checkKit() async throws {
         try await pickLanguage("zh-Hans")
         let kit = try MicaRuntime(data: output.appendingPathComponent("external"), client:"ExampleApp")

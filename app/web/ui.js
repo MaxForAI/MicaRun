@@ -42,6 +42,7 @@ localized(()=>{pickerNames={
   apiPreset:L("API 音色"),apiVoiceFilter:L("按模型筛选音色"),exampleKind:L("接口示例"),voiceFormat:L("音色输出格式"),
   speechFormat:L("语音输出格式"),step:L("采样间隔"),motionFormat:L("视频规格"),part:L("选取段落"),subset:L("时间线内容"),
   windowTokens:L("上下文窗口"),windowBits:L("KV 缓存精度"),windowOverflow:L("对话超限时"),
+  diskQuota:L("模型存储预算"),
   idle:L("模型闲置释放"),adaptive:L("默认推理精度")
 };});
 const pickerName=id=>id.startsWith("scene-")?slotNames[id.slice(6)]:pickerNames[id];
@@ -543,6 +544,7 @@ function settingsView(){
     field(L("单独设置精度"),L("在模型库中选择固定精度，或为 Auto 生成轻量副本。"),button("openModels",L("模型库"),"models"))+
     field(L("内存预算"),state.asrReserve?(L("为前台语音识别预留")+" ")+mb(state.asrReserve)+L("，随转写模型调整。"):L("按当前任务和系统可用内存分配。"),'<b>'+memorySize(ready?state.cap:null)+'</b>')+
     ("</div><h3 class=\"sectionTitle\">"+L("数据与隐私")+"</h3><div class=\"box controls\">")+
+    field(L("本机存储"),L("查看模型与任务占用，设置模型预算或清理下载分片。"),button("openStorage",L("管理存储空间"),"","control",ready?"":"disabled"))+
     field(L("保留未完成的任务"),L("在本机暂存任务输入、所需录音和进度。完成或取消后删除。更改仅影响新任务，旧进度可在运行状态中删除。"),
       '<input aria-label="'+esc(L("保留未完成的任务"))+'" id="keepTasks" type="checkbox" '+(state.keepTasks===false?"":"checked")+'>')+
     field(L("SSD 对话缓存"),L("卸载模型后可复用长对话的开头。缓存可能包含敏感信息，未单独加密。上限 512 MiB，24 小时后失效。关闭后不再写入新对话。"),
@@ -567,8 +569,16 @@ function showObservers(){
     L("仅查看已授权的资源用量。断开连接后，其他应用的任务会继续。");
   const rows=(externalApps||[]).map(item=>{
     const active=item.model?esc(modelLabel(item.model,item.bits)||item.model):L("按需加载");
+    const usage=(item.clients||[]).map(client=>{
+      const name=client.name===item.name?L("启动应用"):client.name;
+      const summary=L("运行 {0} · 排队 {1}/{2} · 已完成 {3}",client.active,client.queued,client.maxQueued,client.done);
+      const reserved=client.limit?L("预留 {0} / 上限 {1}",diskSize(client.reserved),diskSize(client.limit)):
+        L("预留 {0}",diskSize(client.reserved));
+      return field(esc(name),esc(summary)+(client.outputTokens?" · "+client.outputTokens+" tokens":""),
+        '<small class="clientQuota">'+esc(reserved)+'</small>');
+    }).join("");
     return field(esc(item.name)+" <small>MicaRunKit "+esc(item.version)+"</small>",
-      active+" · "+esc(L("{0} 个任务 · {1} 个进程",item.active,item.workers)),esc(mb(item.footprint)));
+      active+" · "+esc(L("{0} 个任务 · {1} 个进程",item.active,item.workers)),esc(mb(item.footprint)))+usage;
   }).join("");
   setMarkup($("observers"),field(L("其他应用的运行状态"),hint,tool)+rows);
 }
@@ -677,7 +687,7 @@ const actions={
   ...savedVoiceActions,...apiVoiceActions,...talkActions,...handoffActions,
   ...workspaceActions,...directoryActions,...recoveryActions,
   importLegacy:()=>post("importLegacy"),
-  ...qualityActions,...profileActions,
+  ...storageActions,...qualityActions,...profileActions,
   ...updateActions,
   ...modelActions,
   ...apiActions,...apiJobActions,...noteActions,
@@ -735,6 +745,7 @@ function engineExited(e){
 }
 function receive(e){
   const type=e.event;
+  if(type==="storage")return receiveStorage(e);
   if(type==="cacheUsage"){
     if($("cacheUsage"))$("cacheUsage").textContent=L("SSD 已用 {0} · {1} 条缓存",mb(e.bytes),e.count);
     if(e.cleared)toast(L("已清空对话缓存"));

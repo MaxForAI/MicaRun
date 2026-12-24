@@ -2,6 +2,20 @@ import Foundation
 
 public enum ModelTask: String, Sendable { case chat, asr, tts }
 public enum ModelLanguage: String, Sendable { case zh, en, ja, ko }
+public struct StorageItem: Decodable, Sendable {
+    public let model: String
+    public let bytes: Int
+}
+
+public struct StorageReport: Decodable, Sendable {
+    public let sizes: [String:Int]
+    public let totalBytes, modelBytes, freeBytes, pendingBytes, limitMiB, expiresIn, skipped: Int
+    public let transferActive, incomplete, budgetInvalid: Bool
+    public let candidates: [StorageItem]
+    public let ticket: String
+    public let removedBytes: Int?
+}
+
 public enum ModelPurpose: String, Sendable { case all, general, writing, code, follow, instruction }
 
 public struct ChatMemoryPlan: Decodable, Sendable {
@@ -47,7 +61,15 @@ public struct LanguageEvidence: Decodable, Sendable {
 public struct AssessmentProgress: Decodable, Sendable {
     public let model, phase: String
     public let bits, completed, total: Int
+    public let compare: Bool?
+    public let weightBits, kvBits: Int?
     public let language, task: String?
+}
+
+public struct PrecisionComparison: Decodable, Sendable {
+    public let context, sourceBits, time: Int
+    /// Per-language results for source (if different), regular (KV16), and compact (KV8, if supported).
+    public let profiles: [String: [String: LanguageEvidence]]
 }
 
 public struct ModelAssessment: Decodable, Sendable {
@@ -55,6 +77,7 @@ public struct ModelAssessment: Decodable, Sendable {
     public let bits, time: Int
     public let autoCandidate: Bool
     public let languages: [String: LanguageEvidence]
+    public let comparison: PrecisionComparison?
 }
 
 public struct DeviceSample: Decodable, Sendable {
@@ -70,6 +93,28 @@ public struct TransferProgress: Decodable, Sendable {
 /// Administrative calls are only available on the private initiating connection.
 /// Obtain user consent for the exact model and size before passing approved=true.
 extension MicaRuntime {
+    /// Local owner only. The ticket covers specific paused downloads for three minutes.
+    public func storageStatus() async throws -> StorageReport {
+        try await libraryStorage("storageStatus", [:])
+    }
+
+    /// Zero disables the limit. Existing models and jobs are never removed.
+    public func setStorageBudget(limitMiB: Int, approved: Bool) async throws -> StorageReport {
+        try await libraryStorage("storageBudget", ["limitMiB":limitMiB, "approved":approved])
+    }
+
+    public func discardDownloads(_ models: [String], ticket: String, approved: Bool) async throws -> StorageReport {
+        try await libraryStorage("storageClean", ["models":models, "ticket":ticket, "approved":approved])
+    }
+
+    private func libraryStorage(_ operation: String, _ packet: [String:Any]) async throws -> StorageReport {
+        try await require(operation)
+        guard let report = try await result(operation,packet).storage else {
+            throw MicaError("无法读取本机存储清单。")
+        }
+        return report
+    }
+
     func require(_ feature: String) async throws {
         let hello = try await ready()
         guard hello.supports(feature) else {
@@ -116,12 +161,16 @@ extension MicaRuntime {
         return value
     }
 
-    /// Twenty short offline probes. Persists measurements, not text. Manual-only
-    /// models remain manual unless the caller explicitly opts in and they qualify.
+    /// By default, run 20 short local checks. With compare, run 24 per profile
+    /// (48 or 72 total). Persist scores and task IDs only. Enrollment is opt-in.
     public func evaluate(_ model: String, bits: Int? = nil, enroll: Bool = false,
-                         approved: Bool) async throws -> Stream {
+                         compare: Bool = false, approved: Bool) async throws -> Stream {
         try await require("evaluate")
         var fields: [String:Any] = ["model":model, "approved":approved, "enroll":enroll]
+        if compare {
+            try await require("comparePrecision")
+            fields["compare"] = true
+        }
         if let bits { fields["bits"] = bits }
         return try await request("evaluate", fields)
     }

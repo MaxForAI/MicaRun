@@ -211,7 +211,8 @@ class Routing(unittest.TestCase):
         handler.server = SimpleNamespace(lock=threading.Lock(), closing=threading.Event(), jobs=set())
         handler.control, handler.queue_ms = Mock(condition=threading.Condition()), 0
         handler.authorized = handler.server.secret = "current"
-        def submit(job, kind, args, sink):
+        def submit(job, kind, args, sink, *, account):
+            self.assertEqual(account,("http","anonymous"))
             sink(dict(event="started", waitMs=17 if kind == "video" else 14))
             sink(dict(event="stage", resumed=1))
             sink(dict(event="done"))
@@ -230,7 +231,8 @@ class Routing(unittest.TestCase):
         handler.control = Mock(condition=threading.Condition())
         handler.authorized = handler.server.secret = "current"
         for second in (1, 2):
-            def submit(job, kind, args, sink):
+            def submit(job, kind, args, sink, *, account):
+                self.assertEqual(account,("http","anonymous"))
                 sink(dict(event="stage", current=1))
                 sink(dict(event="stage", current=second))
                 sink(dict(event="done"))

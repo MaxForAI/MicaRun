@@ -4,6 +4,7 @@ import shutil
 
 from .api_inputs import AUDIO_LIMIT, JSON_LIMIT, Problem, speech_request
 from .api_jobs import CURSOR_UNITS
+from .fairness import identity
 from .kit_audio import MAX_PCM, speech_params
 from .kit_config import RequestError
 from .machine import MIB
@@ -133,6 +134,10 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
         if control.paused or control.stopping or control.suspended or control.releasing or control.restart_ticket:
             return dict(info,action="wait",code="paused",reason="正在释放资源或已暂停接单。")
         background=persistent or kind in ("video","generate")
+        client=session.label if session is not None else getattr(shelf,"client","")
+        account=identity(client,owner or ("anonymous" if http else None))
+        if control.accounts.full(account,control.queue):
+            return dict(info,action="wait",code="clientQueue",reason="当前应用的排队名额已满，请稍后再提交。")
         if control.queue_full(background=background):
             return dict(info,action="wait",code="queueFull",reason="队列已满，请稍后再提交。")
         if (not persistent and session is not None and len(session.jobs)>=session.MAX_LIVE):
@@ -141,9 +146,12 @@ def task_plan(control, options, components, *, defaults=None, storage=None, http
         # The same model may still accept a short live request at warning level.
         pressure=control._read()[3]
         policy = "auto" if not http and precision is None else precision
-        d=control.forecast(kind,args,precision=policy,http=http,persistent=persistent)
+        d=control.forecast(kind,args,precision=policy,http=http,persistent=persistent,
+                           account=account,client=client)
         code={"run":"ready","evict":"releaseIdle","wait":"capacity","reject":"budget"}.get(d.action,"unknown")
-        if d.action=="wait" and kind in control.busy:
+        if d.reason in ("等待当前应用释放内存配额","任务超过当前应用的内存配额。"):
+            code="clientMemory"
+        elif d.action=="wait" and kind in control.busy:
             code="busy"
         elif d.action=="wait" and pressure in ("warning","critical"):
             code="memoryPressure"
@@ -177,7 +185,7 @@ def describe(kinds):
     result = {"type":"object","required":list(fields),
               "properties":dict(fields, inputLimitBytes=count, peakStageBytes=count,context=count,
                   maxContext=count,trainedContext=count,engine={"type":"string"},kvBits=count,kvBytes=count,
-                  kv8=flag,roomBytes=count,downloadBytes=count,fit={"type":"string"})}
+                  kv8=flag,qualityGuard=flag,roomBytes=count,downloadBytes=count,fit={"type":"string"})}
     return {"post":{"operationId":"estimateTask",
         "parameters":[{"name":"X-MicaRun-Job-Key","in":"header","required":False,
                        "description":"提供本应用的作业密钥，可同时检查该密钥的保存名额。",

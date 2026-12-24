@@ -7,8 +7,9 @@ import threading
 import time
 
 from .machine import MIB, GIB
+from .fairness import AGE_SECONDS, COOLDOWN, SLICE_SECONDS
 from .memory_plan import choose_window, window_fields, input_bound, token_charge, window_charge
-from .selection import eligible, member, profile, select
+from .selection import eligible, member, measured, profile, regression, select
 from .engines import RunError
 from .capabilities import speech_file
 from .precision import WHISPER, reservation, estimate
@@ -33,6 +34,7 @@ class BackgroundTurns:
     def __init__(self):
         self._waiting = {}
         self._last = {}
+        self._next_slice = 0
 
     @staticmethod
     def _owner(task):
@@ -45,6 +47,9 @@ class BackgroundTurns:
     def started(self, task):
         if task.background:
             self._last[task.kind] = self._owner(task)
+            if task.promoted:
+                task.protected_until = task.started + SLICE_SECONDS
+                self._next_slice = task.started + COOLDOWN
 
     def order(self, queue, busy, now):
         result = sorted(queue, key=lambda task: task.rank(now))
@@ -76,6 +81,20 @@ class BackgroundTurns:
                 result[index] = groups[owner].popleft()
                 if groups[owner]:
                     turns.append(owner)
+        # At most one background task can overtake live chat per cooldown.
+        # A blocked candidate cannot occupy the lane or a reservation.
+        for task in result:
+            task.promoted = False
+        if now >= self._next_slice and any(not t.background for t in result):
+            aged = [t for t in result if t.background and t.kind not in busy and
+                    not (t.probing or t.automatic_copy or t.preparing or t.waits_for) and
+                    now - (t.requeued or t.created) >= AGE_SECONDS]
+            if aged:
+                chosen = min(aged, key=lambda t: t.requeued or t.created)
+                chosen.promoted = True
+                result.remove(chosen)
+                urgent = [t for t in result if not t.background and t.kind in ("asr","tts")]
+                result = urgent + [chosen] + [t for t in result if t not in urgent]
         return result
 
 
@@ -206,6 +225,15 @@ class Task:
     # Live KV can move down only once per answer. No original prompt is
     # reconstructed from text: a replay uses the same window and token IDs.
     kv_pending: str = ""
+    # Only local tokenizer results may populate this map. Never take counts from an API caller.
+    prompt_counts: dict = field(default_factory=dict)
+    count_attempts: set = field(default_factory=set)
+    counting: bool = False
+    count_scope: str = ""
+    account: object = None
+    ledger: object = field(default=None, repr=False, compare=False)
+    protected_until: float = 0
+    promoted: bool = False
     kv_change: dict = field(default_factory=dict)
     kv_warning_since: float = 0
     kv_started: float = 0
@@ -333,6 +361,18 @@ def chat_charge(models, key, level):
     return max(1, row["estimateMiB"]-saving)*MIB
 
 
+def guarded(job, row, bits, *, compact=False):
+    copy=not compact and bits!=row.get("bits")
+    if not row.get("_comparisons") and not (copy and row.get("_probes")):
+        return False
+    language=job.intent[0] if job.intent else profile(job.args)[0]
+    if copy:
+        grade=measured(row,bits,language)
+        if grade is not None and not grade["eligible"]:
+            return True
+    return regression(row,bits,language,compact=compact)
+
+
 def profiles(job, model, pressure):
     """Only use validated, pre-generated copies. Never convert on the request path."""
     key = model["id"]
@@ -346,7 +386,8 @@ def profiles(job, model, pressure):
     # interruption later must not promote it back to its original size.
     if job.next_bits or job.reloads:
         return [job.next_bits or job.bits]
-    cached = sorted((b for k,b in job.variants if k==key and (k,b) not in job.manual_copies),reverse=True)
+    cached = sorted((b for k,b in job.variants if k==key and (k,b) not in job.manual_copies
+                     and not guarded(job,model,b)),reverse=True)
     if job.kv_pending and job.bits in (source,*cached):
         # A KV rebuild alone must never silently change the weights.
         return [job.bits]
@@ -370,6 +411,7 @@ def can_rebuild_kv(job, row):
                 and not (job.batch or job.probing or job.maintenance or job.preparing
                          or job.args.get("embedding") or job.args.get("contract") or job.kv_change)
                 and row.get("engine","mlx") in ("mlx","llama.cpp") and row.get("kv8")
+                and not guarded(job,row,job.bits,compact=True)
                 and token_charge(row,8)<token_charge(row,16))
 
 
@@ -426,13 +468,16 @@ def lighter_copy(job, row, pressure, free, level, now):
     # identical weight copy look like a worthwhile cold restart.
     context,kv=job.window.get("context"),job.window.get("kvBits")
     for bits in options:
+        if guarded(job,row,bits) or (kv==8 and not job.args.get("kvBits") and guarded(job,row,bits,compact=True)):
+            continue
         if window_charge(row,variant_cost(job,row,bits),context,kv) + 64*MIB <= job.charge:
             return bits
     return 0
 
 
 def plan(job, *, models, installed, preference, cap, available, pressure,
-         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None, timings=None, restore_warm=False):
+         busy, warm, footprints, warm_level=0, warm_bits=0, warm_charge=0, asr_reserve=None, timings=None, restore_warm=False,
+         owner_limit=0, owner_room=None):
     if job.kind in busy:
         return Decision("wait", "通道正忙")
     if pressure == "critical":
@@ -446,6 +491,18 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     pending = sum(max(0, j.charge-footprints.get(k, 0)) for k, j in busy.items())
     headroom = cap-sum(resident.values())
     room = headroom if available is None else min(headroom, available-pending-384*MIB)
+    system_room = room
+
+    def quota(required):
+        # The global speech reserve is not charged to each client's quota.
+        if owner_room is not None and required > owner_room:
+            if required > owner_limit:
+                return Decision("reject", "任务超过当前应用的内存配额。")
+            return Decision("wait", "等待当前应用释放内存配额")
+        return None
+
+    if owner_room is not None:
+        room = min(room, owner_room)
 
     if asr_reserve is None:
         asr_reserve = models[WHISPER]["estimateMiB"] * MIB
@@ -466,6 +523,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             # first layout failed. Wait until the paired test fits again.
             if job.progress.get("refine") or row["bytes"]+1024*MIB<=room:
                 cost=max(cost,row["bytes"]+1024*MIB)
+        if denial := quota(cost):
+            return denial
         if cost > cap:
             return Decision("reject","本机内存预算过低，无法量化。")
         if cost <= room:
@@ -485,8 +544,10 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         if max(amounts[stage(job.cursor):]) + reserve > cap:
             return Decision("reject", "预算不足以完成该规格的视频，请选择更小的画面。")
         amount = amounts[stage(job.cursor)]
+        if denial := quota(max(amounts[stage(job.cursor):])):
+            return denial
         desired = amount + (0 if "asr" in busy else reserve)
-        if desired <= room:
+        if amount <= room and desired <= system_room:
             return Decision("run", label(job.cursor), amount, model)
         if warm and "chat" not in busy and (not job.resumed or time.monotonic()-job.requeued >= 1):
             return Decision("evict", "为视频生成释放闲置文本模型")
@@ -499,10 +560,12 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         if job.args.get("audio", True) and (asr not in installed or models[asr]["kind"] != "asr"):
             return Decision("reject", "指定的字幕模型尚未就绪。")
         voice = 0 if "asr" in busy or not job.args.get("audio", True) else models[asr]["estimateMiB"]*MIB
+        if denial := quota(VIDEO_RESERVE):
+            return denial
         desired = VIDEO_RESERVE + voice
         if desired > cap:
             return Decision("reject", "预算不足以同时容纳视频和转写预留。")
-        if desired <= room:
+        if VIDEO_RESERVE <= room and desired <= system_room:
             return Decision("run", "从已完成的画面继续" if job.resumed else "后台画面分析",
                             VIDEO_RESERVE, job.args.get("model", VISION))
         # A resumed video may need the exact RAM just granted to a foreground
@@ -520,6 +583,8 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
                 return Decision("reject", "指定的语音模型尚未安装、类型不符或已损坏。")
             row = models[name]
             options = [(variant_cost(job, row, b), b) for b in profiles(job, row, pressure)]
+        if denial := quota(min(cost for cost, bits in options)):
+            return denial
         if min(cost for cost, bits in options) > cap:
             return Decision("reject", "当前预算放不下这个语音模型，请选用更小的模型。")
         if pressure == "warning" and job.kind == "tts" and name != SYSTEM:
@@ -578,7 +643,14 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     if not choices:
         return Decision("reject",next(iter(violations.values()),"没有匹配的推理后端。"))
     requested=input_bound(job.args)
+    def bound(key,bits):
+        count=job.prompt_counts.get((key,bits,models[key].get("revision")))
+        if count is None:
+            return requested
+        return count+job.args.get("maxTokens",512)
     room_for_chat=after_idle-reserve
+    if owner_room is not None:
+        room_for_chat=min(room_for_chat,owner_room)
     if physical is not None:
         room_for_chat=min(room_for_chat,physical+occupied)
     windows={}
@@ -592,6 +664,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
             auto = native and job.adaptive and mode=="auto"
             reuse = warm==key and (not warm_bits or warm_bits==bits)
             # Keep the warm adaptive tier until sufficient headroom persists.
+            if job.probing and warm_level:
+                # A fixed reference must start with the original weights.
+                reuse=False
             level = warm_level if auto and reuse else 0
             if not row.get("planes") and not job.deep:
                 level=min(level,1)
@@ -616,10 +691,18 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
                                 and window_charge(row,cost,context,8)<window_charge(row,cost,context,16)):
                             previous=8
                         args=dict(args,contextWindow=context,kvBits=previous)
-                    window=choose_window(row,args,cost,room_for_chat,pressure,bound=requested)
+                    protect=not args.get("kvBits") and guarded(job,row,bits,compact=True)
+                    if protect:
+                        args=dict(args,kvBits=16)
+                    target=bound(key,bits)
+                    window=choose_window(row,args,cost,room_for_chat,pressure,bound=target)
+                    if protect:
+                        window["qualityGuard"]=True
+                    if (key,bits,row.get("revision")) in job.prompt_counts:
+                        window["countedInput"]=target-job.args.get("maxTokens",512)
                     if window.get("windowError"):
                         continue
-                    if window["kvBits"]==16 and window["kv8"] and not job.args.get("kvBits"):
+                    if window["kvBits"]==16 and window["kv8"] and not args.get("kvBits"):
                         window["kvReliefBytes"]=max(0,window["bytes"]-window_charge(row,cost,window["context"],8))
                     if job.prefix and job.window.get("kvBits")==16 and window["kvBits"]==8:
                         window["kvReliefBytes"]=window_charge(row,cost,window["context"],16)-window["bytes"]
@@ -632,7 +715,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
     options=[]
     for model in choices:
         for bits,tier,cost,reuse in configurations(model):
-            if cost + reserve > after_idle:
+            if (owner_room is not None and cost > owner_room) or cost + reserve > after_idle:
                 continue
             extra = max(128*MIB if reuse else 0, cost - occupied)
             if physical is not None and extra > physical:
@@ -643,7 +726,7 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         if selected=="auto" and len(options)>1:
             # Prefer enough headroom for the conservative input bound. Never
             # reject based only on that bound; the real tokenizer decides.
-            covers=[o for o in options if windows.get(o[:3],{}).get("context",0)>=requested]
+            covers=[o for o in options if windows.get(o[:3],{}).get("context",0)>=bound(o[0],o[1])]
             if covers:
                 options=covers
         # The welcome model is a fallback. A warm first-run probe must never
@@ -666,6 +749,9 @@ def plan(job, *, models, installed, preference, cap, available, pressure,
         return Decision("run",reason,cost,model,tier,bits,window)
     def minimum(key):
         return min((cost for _,_,cost,_ in configurations(key)),default=cap+1)
+    if owner_room is not None:
+        if denial := quota(min(minimum(key) for key in choices)):
+            return denial
     if all(minimum(i) + reserve > cap for i in choices):
         return Decision("reject", "当前预算无法容纳文本模型和语音预留空间。")
     return Decision("wait", "等待可用内存")

@@ -16,13 +16,17 @@ from .downloads import Download, key
 
 
 class Store:
-    def __init__(self, control, fetch=fetch_files):
+    def __init__(self, control, fetch=fetch_files, *, data=None):
         self.control = control
         self.fetch = fetch
         self.thread = self.cancel = None
         self.current = None
         self.keep = False
         self.closing = False
+        self.storage = None
+        if data is not None:
+            from .storage import Storage
+            self.storage=control.storage=Storage(self,data)
 
     def model(self, name):
         if not isinstance(name, str) or name not in self.control.engines.models:
@@ -168,6 +172,8 @@ class Store:
             target = c.engines.paths[name]
             try:
                 self._check_install(model, target)
+                if self.storage:
+                    self.storage.admit(model["bytes"])
             except RunError as error:
                 raise RuntimeError(str(error)) from error
             self.current.update(name=name,total=model["bytes"])
@@ -204,6 +210,9 @@ class Store:
             if intent is None:
                 intent = cached.get("intent")
             mode, prepare = self._intent(model, intent, cached.get("received",0))
+            if self.storage:
+                extra=estimate(model,prepare) if prepare else 0
+                self.storage.admit(model["bytes"]-cached.get("received",0)+extra)
             self.cancel = threading.Event()
             self.keep = False
             self.current = {"name": name, "bytes": cached.get("received",0),
@@ -267,6 +276,8 @@ class Store:
                         raise Cancelled
                     if self._busy(name) or target.is_symlink() or target.parent.is_symlink():
                         raise ValueError()
+                    if self.storage:
+                        self.storage.admit(0,final=True)
                     previous = Path(temp) / "old"
                     if target.exists():
                         if not self.owned(model, target):
@@ -301,7 +312,7 @@ class Store:
             result, message = "cancelled", "已取消下载。"
             if download and self.keep:
                 result, message = "paused", "已暂停下载，保留已完成的文件与分片。"
-        except RuntimeError as ex:
+        except (RuntimeError,RunError) as ex:
             result, message = "failed", str(ex)
         except (OSError, ValueError):
             result, message = "failed", "无法写入模型，请检查磁盘空间、文件及目录权限。"

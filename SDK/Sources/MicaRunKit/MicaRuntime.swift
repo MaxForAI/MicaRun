@@ -347,9 +347,15 @@ import Foundation
         return value
     }
 
+    /// A guest can never increase its own queue or memory limit.
     public func invite(name: String, scopes: [Scope], seconds: Int = 300,
-                       voiceIDs: [String] = []) async throws -> Invitation {
+                       voiceIDs: [String] = [], maxQueued: Int? = nil, memoryMiB: Int? = nil) async throws -> Invitation {
         var args: [String:Any] = ["name":name, "scopes":scopes.map(\.rawValue), "ttl":seconds]
+        if maxQueued != nil || memoryMiB != nil {
+            try await require("clientLimits")
+            args["maxQueued"] = maxQueued
+            args["memoryMiB"] = memoryMiB
+        }
         if !voiceIDs.isEmpty {
             try await require("voicePresets")
             args["voiceIDs"] = voiceIDs

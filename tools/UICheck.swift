@@ -608,6 +608,61 @@ final class UICheck {
         print("PASS catalog forecast, native GGUF import, four languages, per-model cache and context controls, streaming, diagnostics")
     }
 
+    func check1907() async throws {
+        try await expect("state.installed.includes('qwen3-06-4bit')")
+        for (i,lang) in ["zh-Hans","en","ja","ko"].enumerated() {
+            view.window?.setContentSize(i % 2 == 0 ? NSSize(width:1140,height:790) : NSSize(width:900,height:600))
+            view.window?.appearance=NSAppearance(named:i<2 ? .aqua : .darkAqua)
+            try await pickLanguage(lang)
+            try await perform("document.querySelector('[data-action=openStorage]').click()")
+            try await expect("$('storageSheet')?.dataset.loaded && storageReport.candidates.length===1 && storageReport.sizes.models>300000000")
+            if i==0 {
+                try await choose("diskQuota","5120")
+                try await perform("document.querySelector('[data-action=saveDiskBudget]').click()")
+                try await expect("storageReport.limitMiB===5120 && storageReport.saved")
+            }
+            try await expect("storageReport.limitMiB===5120 && document.querySelector('[data-action=reviewCleanup]').disabled")
+            try await perform("$('diskItems').querySelector('input').click()")
+            try await expect("!document.querySelector('[data-action=reviewCleanup]').disabled")
+            try await expect("""
+                (()=>{const b=document.querySelector('[data-action=reviewCleanup]'), r=b.getBoundingClientRect();
+                return r.top>=0 && r.bottom<innerHeight && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b;})()
+                """)
+            try await checkSurface("storage-"+lang)
+            try await perform("document.querySelector('[data-action=reviewCleanup]').click()")
+            try await checkSurface("review-"+lang)
+            try await expect("document.activeElement.dataset.action==='close' && !!document.querySelector('[data-action=eraseParts]')")
+            if i==3 {
+                try await perform("document.querySelector('[data-action=eraseParts]').click()")
+                try await expect("storageReport.removedBytes>8000000 && storageReport.candidates.length===0 && storageReport.sizes.models>300000000")
+            }
+            try await perform("document.querySelector('#dialog [data-action=close]').click()")
+            try await visit("models")
+            try await expect("!!document.querySelector('.qualityEntry[data-id=qwen3-06-4bit]')")
+            try await perform("document.querySelector('.qualityEntry[data-id=qwen3-06-4bit]').click()")
+            try await expect("!!document.querySelector('#qualityBody [data-action=pairPrecision]')")
+            if i==0 {
+                try await checkSurface("before-comparison")
+                try await perform("document.querySelector('[data-action=pairPrecision]').click()")
+                try await expect("qualityState.current?.compare===true && qualityState.current.total===48")
+                try await checkSurface("measuring")
+                try await expect("!qualityState.current && !!document.querySelector('.comparison')",tries:800)
+            }
+            try await expect("document.querySelectorAll('.comparison tbody tr').length===4 && $('dialog').scrollWidth<=$('dialog').clientWidth+1")
+            try await expect("""
+                ['.dialogHeading','.dialogEnd','.comparison strong','[data-action=pairPrecision]'].every(selector=>{
+                   const el=document.querySelector('#qualityPanel '+selector), r=el.getBoundingClientRect();
+                   return r.top>=0 && r.bottom<=innerHeight;
+                }) && document.querySelector('.comparison th:nth-child(2)').textContent.includes('KV16')
+                && document.querySelector('.comparison th:nth-child(3)').textContent.includes('KV8')
+                && document.querySelector('.qualityScroll').scrollTop===0
+                """)
+            try await checkSurface("compare-"+lang)
+            try await perform("document.querySelector('#dialog [data-action=close]').click()")
+        }
+        print("PASS 1907: isolated storage budget, review, cancel, removal and 48 matched inference checks in four UI locales")
+    }
+
     func start(){
         Task { @MainActor in
             do {
@@ -620,6 +675,18 @@ final class UICheck {
                     return
                 }
                 try await expect("windowInfo?.chip && ready && state.installed.includes(starter)")
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_1907"] == "1" {
+                    try await check1907()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"),atomically:true,encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
+                if ProcessInfo.processInfo.environment["MICARUN_TEST_USAGE"] == "1" {
+                    try await check1907Usage()
+                    try "PASS\n".write(to:output.appendingPathComponent("result.txt"),atomically:true,encoding:.utf8)
+                    NSApp.terminate(nil)
+                    return
+                }
                 if ProcessInfo.processInfo.environment["MICARUN_TEST_ENGINES"] == "1" {
                     try await checkEngines()
                     try "PASS\n".write(to:output.appendingPathComponent("result.txt"), atomically:true, encoding:.utf8)

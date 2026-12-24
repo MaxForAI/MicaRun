@@ -165,7 +165,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         // Keep long checks behind other windows. Input tests address the
         // QA web view directly and never send keyboard events to the desktop.
-        let tests=["MICARUN_TEST_ENGINES","MICARUN_TEST_OBSERVE","MICARUN_TEST_KIT","MICARUN_TEST_NOTES","MICARUN_TEST_RECOVERY","MICARUN_TEST_CATALOG","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
+        let tests=["MICARUN_TEST_1907","MICARUN_TEST_ENGINES","MICARUN_TEST_OBSERVE","MICARUN_TEST_KIT","MICARUN_TEST_NOTES","MICARUN_TEST_RECOVERY","MICARUN_TEST_CATALOG","MICARUN_TEST_LOCALE","MICARUN_TEST_STREAM","MICARUN_TEST_INPUT","MICARUN_TEST_LAYOUT","MICARUN_TEST_WORKSPACE","MICARUN_TEST_UPDATES"]
         if check != nil && tests.contains(where:{ ProcessInfo.processInfo.environment[$0] == "1" }) {
             window.orderBack(nil)
         } else {
@@ -293,7 +293,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                   ["find","list","chat","open","toggle","listen","delete","save","revise","select"].contains(action)
                 else { return }
             bridge.send(msg)
-        case "apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices","cacheStatus","clearCache":
+        case "storageStatus","storageBudget","storageClean","apiJob","checkQuality","autoCandidate","stopQuality","status","resume","settings","profile","refreshProfile","greeted","download","stopDownload","pauseDownload","discardDownload","removeModel","setPrecision","removePrecision","api","rotateKey","voices","cacheStatus","clearCache":
             bridge.send(msg)
         case "pause":
             media.stopRecording(discard:true)

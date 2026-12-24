@@ -124,6 +124,10 @@ public struct LocalModel: Decodable, Sendable, Identifiable {
 public struct ClientUsage: Decodable, Sendable {
     public let name: String
     public let active, queued, reserved: Int
+    /// Limits cover this app's queued requests and active reservations across lanes.
+    public let maxQueued, memoryLimitBytes, measuredBytes, longestWaitMs: Int?
+    /// Session totals. Wait includes time spent waiting to resume.
+    public let turns, waitMs, slices, done, failed, cancelled, outputTokens, peakWorkerBytes: Int?
 }
 
 public struct RuntimeState: Decodable, Sendable {
@@ -135,6 +139,7 @@ public struct RuntimeState: Decodable, Sendable {
     public let lastReleaseMs: Int?
     public let footprint, available, active: Int?
     public let clients: [ClientUsage]?
+    public let usage: ClientUsage?
 }
 
 public struct RuntimeInfo: Decodable, Sendable {
@@ -167,7 +172,8 @@ public struct Estimate: Codable, Sendable {
     public let context, promptTokens, maxOutputTokens, kvBytes: Int?
     public let engine, fit, windowError: String?
     public let trainedContext, maxContext, kvBits, roomBytes, downloadBytes: Int?
-    public let kv8: Bool?
+    public let kv8, qualityGuard: Bool?
+    public let countedInput: Int?
     public let compacted: Bool?
     public let compactedTurns, originalPromptTokens: Int?
     public let kind, code, resumeUnit: String?
@@ -205,6 +211,8 @@ public struct RuntimeDiagnostics: Codable, Sendable {
     public let retryReason: String?
     public let engine, rateScope, longestStage: String?
     public let kvBits, context, kvBytes, reservedBytes: Int?
+    public let countedInput, countMs: Int?
+    public let qualityGuard, countWarm: Bool?
     /// A same-window KV replay. The delta is reserved memory, not observed RAM.
     public let kvBeforeBits, kvChangeToken, kvReservationDelta: Int?
     public let kvChangeReason: String?
@@ -262,6 +270,7 @@ public struct Packet: Decodable, Sendable {
     public let sample: DeviceSample?
     public let assessmentProgress: AssessmentProgress?
     public let assessment: ModelAssessment?
+    public let storage: StorageReport?
     public let progress: TransferProgress?
     public let voices: [VoiceOption]?
     public let loadMs, verifyMs: Int?

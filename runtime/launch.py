@@ -66,7 +66,7 @@ def main():
         engines = control.engines
         registry = engines.models
         control.recovery=Recovery(data,registry,emit,args.temp)
-        store = Store(control)
+        store = Store(control,data=data)
         control.quality = Quality(control, data)
         control.api_jobs=ApiJobs(control,data,emit)
         control.notebook=Notebook(data,engines.temp,emit)
@@ -105,8 +105,16 @@ def main():
                         control.cancel(task_id)
                     elif op == "voices":
                         emit(control.voices.update(msg))
+                    elif op in ("storageStatus","storageBudget","storageClean"):
+                        try:
+                            emit(dict(event="storage",**store.storage.request(op,msg)))
+                            if op!="storageStatus":
+                                profile.show()
+                        except (RunError,OSError) as error:
+                            emit(dict(event="storage",problem=str(error) if isinstance(error,RunError)
+                                      else "无法完整读取模型目录，请检查存储权限。"))
                     elif op == "checkQuality":
-                        control.quality.start(msg.get("model"), bits=msg.get("bits"))
+                        control.quality.start(msg.get("model"), bits=msg.get("bits"), compare=msg.get("compare",False))
                     elif op == "stopQuality":
                         control.quality.cancel()
                     elif op == "autoCandidate":

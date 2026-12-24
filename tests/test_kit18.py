@@ -198,14 +198,25 @@ class PortableKit(unittest.TestCase):
         self.send(peer,"openJobs",key="c"*64)
         def enqueue():
             return self.send(peer,"enqueue",kind="chat",args=PROMPT,approved=True)
-        for _ in range(self.c.MAX_QUEUE-1):
+        # One guest cannot fill all 19 background slots. A second guest can
+        # enter even when the first hits its limit, then the global rule wins.
+        for _ in range(16):
             self.assertEqual(enqueue()["job"]["status"],"queued")
+        self.assertEqual(enqueue()["code"],"busy")
+        self.assertEqual(self.send(peer,"taskPlan",args=dict(kind="chat",persistent=True))["plan"]["code"],
+                         "clientQueue")
+        other=Session(self.c,"other",self.events.append,["chat","jobs"],self.hub)
+        self.addCleanup(other.close)
+        self.send(other,"openJobs",key="b"*64)
+        for _ in range(self.c.MAX_QUEUE-1-16):
+            self.assertEqual(self.send(other,"enqueue",kind="chat",args=PROMPT,approved=True)["job"]["status"],
+                             "queued")
         self.c._tick()
         self.assertEqual({q.wait_code for q in self.c.queue},{"memoryPressure"})
         self.assertEqual(self.plan("chat",persistent=True)["code"],"queueFull")
         self.assertEqual(enqueue()["code"],"busy")
-        self.assertEqual(len(peer.shelf.jobs),self.c.MAX_QUEUE-1)
-        self.assertEqual(len(list(peer.shelf.root.iterdir())),self.c.MAX_QUEUE-1)
+        self.assertEqual(len(peer.shelf.jobs),16)
+        self.assertEqual(len(list(peer.shelf.root.iterdir())),16)
         self.assertEqual(self.plan("chat")["action"],"run")
         live=self.send(self.owner,"chat",args=PROMPT)
         self.assertEqual(live["event"],"queued")

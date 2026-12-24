@@ -11,6 +11,7 @@ import time
 from weakref import WeakValueDictionary
 
 from .engines import RunError
+from .fairness import Limits, identity
 from .kit_config import PROFILES, PUBLIC, RequestError
 from .kit_library import ModelLibrary
 from .routing import SYSTEM
@@ -96,6 +97,7 @@ class Hub:
         # invitation never carries permission to read the host's files.
         self.owner_scopes = self.public | {"manage"} | (self.components & {"video","generate"})
         self.owner = Session(control, name, send, self.owner_scopes, self)
+        control.accounts.bind(self.owner.label)
         self.claims = {}
         self.library = ModelLibrary(self, data) if data else None
         self.api = None
@@ -105,12 +107,9 @@ class Hub:
 
     def usage(self, snap):
         clients = [self.owner] + [v["session"] for v in self.claims.values() if v.get("session")]
-        return [dict(name=s.label, active=sum(t.get("client") == s.label and t["running"]
-                                             for t in snap["tasks"]),
-                     queued=sum(t.get("client") == s.label and not t["running"]
-                                for t in snap["tasks"]),
-                     reserved=sum(t["charge"] for t in snap["tasks"] if t.get("client") == s.label))
-                for s in clients if not s.closed]
+        now=time.monotonic()
+        return [dict(name=s.label, **self.control.accounts.usage(identity(s.label), self.control.queue,
+                    self.control.busy, snap.get("footprints", {}), now)) for s in clients if not s.closed]
 
     def update(self, snap):
         # Called while holding control.condition.
@@ -142,6 +141,10 @@ class Hub:
                                 self.control.installed, None)
                                 if v["model"] == SYSTEM or "neuralVoice" in self.components})):
             raise RequestError("forbidden", "仅启动应用可向语音连接授予已就绪的音色。")
+        try:
+            limits = self.control.accounts.http if issuer is not None else Limits.parse(msg)
+        except ValueError as exc:
+            raise RequestError("invalidRequest", str(exc)) from None
         if self.listener is None:
             self._start()
         key = secrets.token_urlsafe(32)
@@ -149,6 +152,7 @@ class Hub:
                      expiresWall=time.time()+ttl, issuer=issuer, voice_ids=frozenset(ids))
         # Expiry must not depend on telemetry ticks, traffic or a client polling.
         self.claims[name] = grant
+        self.control.accounts.bind(name,limits)
         timer = threading.Timer(ttl, self._expire, args=(name, grant))
         grant["timer"] = timer
         timer.daemon = True
@@ -168,9 +172,16 @@ class Hub:
                 from .api_server import API
                 self.api = API(self.control, self)
             port = msg.get("port", 0)
+            try:
+                limits = Limits.parse(msg)
+            except ValueError as exc:
+                raise RequestError("invalidRequest",str(exc)) from None
             if self.api.server and (port not in (0, self.api.server.port) or
+                    ("maxQueued" in msg or "memoryMiB" in msg) and self.control.accounts.http != limits or
                     "jobsPerKey" in msg and self.api.server.jobs_per_key != msg["jobsPerKey"]):
                 raise RequestError("busy", "请先关闭正在运行的本机接口。")
+            if not self.api.server:
+                self.control.accounts.http=limits
             return dict(endpoint=self.api.switch(True, port, jobs_per_key=msg.get("jobsPerKey")))
         if op == "rotateAPI" and self.api:
             return dict(endpoint=self.api.rotate())
@@ -200,6 +211,8 @@ class Hub:
         if grant and grant.get("session"):
             grant["session"].close()
             disconnect(grant["sock"])
+        if grant:
+            self.control.accounts.forget(name)
         if not self.claims:
             self._stop()
         self.control.condition.notify_all()

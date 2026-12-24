@@ -449,8 +449,10 @@ function refreshInstall(m){
     reservationRow(m,target || (p.mode==="auto"?m.bits:p.mode),later||p.mode==="auto");
   const disk=(m.localOnly?m.bytes:remaining(m))+(later?0:size)+512*1048576;
   const shortage=Number.isFinite(profile.disk)&&disk>profile.disk;
+  const over=Number.isFinite(profile.modelRoom)&&disk-512*1048576>profile.modelRoom;
   $("installSizes").innerHTML=summary+(m.localOnly?"":`<div>${L("还需下载约")}<span>${mb(remaining(m))}</span></div>`)+
-    (shortage?`<div><small class="overBudget">${L("上次检测可用磁盘约 {0}，安装前请腾出空间。",mb(profile.disk))}</small></div>`:"");
+    (shortage?`<div><small class="overBudget">${L("上次检测可用磁盘约 {0}，安装前请腾出空间。",mb(profile.disk))}</small></div>`:"")+
+    (over?`<div><small class="overBudget">${L("超出模型存储预算，请调整预算或在模型库中释放空间。")}</small></div>`:"");
   const risk=riskMessage(m,target);
   const format=m.textOnly?L("当前仅用于文本对话。"):"";
   const note=later?L("仅当源模型放不下或内存持续紧张时，Auto 才会安排一次 4 位量化。系统压力恢复正常后执行，保留源文件。回答可能变化。"):target?`${L("校验后在本机生成")} ${target} ${L("位副本，保留源文件。")}${risk?wordSpace()+risk:""}`:

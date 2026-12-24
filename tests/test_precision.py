@@ -117,7 +117,8 @@ class Registry(unittest.TestCase):
         self.bank.models={k:dict(row) for k,row in MODELS.items()}
         self.bank.finish(self.stage())
         self.bank.models[WHISPER].update(calibration={"cached":True},layerSavings=[0,3,4],
-                                         inspection={"targets":[8,5],"layers":0})
+                                         inspection={"targets":[8,5],"layers":0},autoCandidate=True,
+                                         _probes={"5":{}},_comparisons={"5":{}},_requiresProbe=True)
         self.assertEqual(self.bank.read(WHISPER,5),self.bank.versions[WHISPER,5])
         self.bank.remove(WHISPER,5)
         self.assertFalse(self.bank.path(WHISPER,5).exists())

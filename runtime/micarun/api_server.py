@@ -22,6 +22,7 @@ from .api_jobs import ApiJobs, JOB_MEDIA, MAX_JOBS, route as job_route, submissi
 from . import responses, embeddings
 from .engines import QueueFull, RunError
 from .chat_contract import Output, ContractError
+from .fairness import identity
 from .routing import SYSTEM, api_defaults, available_models
 
 HOST = "127.0.0.1"
@@ -188,6 +189,7 @@ class API:
 
 
 class Handler(BaseRequestHandler):
+    job_owner = None
     def handle(self):
         self.request.settimeout(10)
         self.started = self.streaming = self.finished = False
@@ -285,7 +287,10 @@ class Handler(BaseRequestHandler):
     def runtime(self, state):
         from . import VERSION
         hub = self.server.hub
-        self.json(dict(version=VERSION, profile=hub.profile, workers=len(state["workers"]),
+        with self.control.condition:
+            usage=self.control.accounts.usage(identity(owner=self.job_owner or "anonymous"),
+                self.control.queue,self.control.busy,state.get("footprints",{}),time.monotonic())
+        self.json(dict(usage=usage,version=VERSION, profile=hub.profile, workers=len(state["workers"]),
                        components=sorted(hub.components),jobs=True,jobKeyRequired=self.server.kit,
                        jobLimit=MAX_JOBS,jobsPerKey=self.server.jobs_per_key,
                        availableModels={k:v for k,v in self.available.items() if k in hub.components},
@@ -351,8 +356,7 @@ class Handler(BaseRequestHandler):
                 target, sep, self.query = req.target.partition(b"?")
                 need(not sep or target==VOICE_LIST,"接口不存在。",404)
                 self.job_route = job_route(target,req.method)
-                if target == ESTIMATE:
-                    self.job_owner = job_owner(headers,False)
+                self.job_owner = job_owner(headers,False)
                 if self.job_route:
                     if self.server.kit and target in JOB_MEDIA:
                         need(JOB_MEDIA[target] in self.server.hub.components,"当前组件不支持此作业。",404)
@@ -496,7 +500,8 @@ class Handler(BaseRequestHandler):
             need(not s.closing.is_set(), "接口已关闭。", 503)
             need(secrets.compare_digest(s.secret, self.authorized), "会话密钥已变更。", 401)
             try:
-                self.control.submit(self.task_id, kind, args, sink=enqueue)
+                self.control.submit(self.task_id, kind, args, sink=enqueue,
+                                    account=identity(owner=self.job_owner or "anonymous"))
             except RunError as exc:
                 raise Problem(429 if isinstance(exc,QueueFull) else 503, str(exc)) from None
             s.jobs.add(self.task_id)

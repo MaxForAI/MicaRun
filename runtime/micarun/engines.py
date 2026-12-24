@@ -252,6 +252,23 @@ class Chat:
             raise RunError(result["message"])
         return result
 
+    def count_idle(self, task, messages):
+        """Exclusive idle-lane lease. A timed-out packet must never reach the next caller."""
+        deadline=time.monotonic()+2
+        try:
+            packet=memoryview((json.dumps(dict(countOnly=messages),ensure_ascii=False)+"\n").encode())
+            while packet:
+                remaining(task.cancel,deadline)
+                if select.select([], [self.p.stdin], [], .05)[1]:
+                    packet=packet[self._write(packet):]
+            reply=self._read(task,deadline)
+            if reply.get("event")!="counted":
+                raise RunError(self.EXITED)
+            return reply.get("tokens")
+        except Exception:
+            self.unload()
+            raise
+
     def run(self, model, path, task, emit):
         self.handoff_at = 0
         cold = self.pid is None or self.model != model["id"] or self.bits != task.bits

@@ -77,6 +77,7 @@ class Session:
         self.voice_ids = None if "manage" in self.scopes else frozenset()
         self.jobs = {}
         self.measuring = None
+        self.measure_cancel = threading.Event()
         self.shelf = self.job_reader = None
         self.upload = None
         self.recent = deque(maxlen=1024)
@@ -121,6 +122,10 @@ class Session:
                      bits=snap["warmBits"] if visible else 0, cap=snap["cap"],
                      available=snap["available"] if visible else None,
                      footprint=sum(n or 0 for n in snap["footprints"].values()) if visible else None)
+        if self.hub:
+            from .fairness import identity
+            state["usage"] = dict(name=self.label,**self.control.accounts.usage(identity(self.label),
+                                    self.control.queue,self.control.busy,snap.get("footprints",{}),time.monotonic()))
         if visible:
             state["active"] = len(snap["tasks"])
             if "chat" in self.scopes:
@@ -160,6 +165,7 @@ class Session:
                     features.append("prepareNeuralSpeech")
         if self.hub and "manage" in self.scopes:
             features.append("sharing")
+            features.append("clientLimits")
             features.append("localAPI")
             if self.hub.data is not None:
                 features.append("jobsPerKey")
@@ -167,6 +173,7 @@ class Session:
                 features.append("neuralVoice")
             if self.hub.library:
                 features.extend(sorted(OPERATIONS))
+                features.append("comparePrecision")
                 if self.control.bank:
                     features.extend(["precisionInfo","quantize","selectPrecision","removePrecision"])
         return features
@@ -188,6 +195,9 @@ class Session:
         with self.control.condition:
             if not self.closed:
                 self.closed = True
+                if self.measuring:
+                    self.measure_cancel.set()
+                    self.control.engines.meter.stop(owner=self.measure_cancel)
                 if self.library:
                     self.library.detach()
                 for internal in list(self.jobs.values()):
@@ -252,18 +262,46 @@ class Session:
                     str(exc) if isinstance(exc, RunError) else "无法完成请求，请检查参数。")))
             return True
 
-    def _measure(self, key, args, plan):
+    def _measure(self, key, args, plan, precision, background):
         if self.measuring:
             raise RequestError("busy", "请等待当前上下文预估完成。")
         engines = self.control.engines
-        model, folder = engines.weights(plan["model"], plan["bits"])
         self.measuring = key
 
         def run():
             try:
-                plan.update(engines.meter.measure(model, folder,
-                    dict(args,contextWindow=plan["context"],kvBits=plan.get("kvBits",16))))
-            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                counts={}
+                for attempt in range(2):
+                    name,bits=plan["model"],plan["bits"]
+                    model,folder=engines.weights(name,bits)
+                    tag=(name,bits,engines.models[name].get("revision"))
+                    query=dict(args,contextWindow=plan["context"],kvBits=plan.get("kvBits",16),
+                               _countScope=self.memory_scope,_countCancel=self.measure_cancel)
+                    measured=engines.meter.measure(model,folder,query)
+                    if args.get("contextWindow") or not measured.get("contextChecked") or not plan.get("kvBits"):
+                        plan.update(measured)
+                        break
+                    counts[tag]=measured.get("originalPromptTokens",measured["promptTokens"])
+                    new=self.control.forecast("chat",args,precision=precision,persistent=background,
+                                              counts=counts,client=self.label)
+                    plan.clear()
+                    plan.update(action=new.action,reason=new.reason,model=new.model,bits=new.bits,
+                                level=new.level,bytes=new.amount,contextChecked=False)
+                    plan.update({k:v for k,v in new.window.items() if v is not None})
+                    if new.action not in ("run","evict"):
+                        break
+                    if (new.model,new.bits)!=(name,bits):
+                        # A different tokenizer requires its own count. Do not
+                        # advertise the first model's tokens after replanning.
+                        continue
+                    if tag[2]!=engines.models[name].get("revision"):
+                        raise ValueError("Model changed during measurement")
+                    if (query["contextWindow"],query["kvBits"])!=(plan["context"],plan["kvBits"]):
+                        query.update(contextWindow=plan["context"],kvBits=plan["kvBits"])
+                        measured=engines.meter.measure(model,folder,query)
+                    plan.update(measured)
+                    break
+            except (OSError, ValueError, KeyError, TypeError, RunError, subprocess.SubprocessError):
                 plan.update(action="unknown", reason="无法核对本地分词器和上下文长度。")
             finally:
                 with self.control.condition:
@@ -449,7 +487,7 @@ class Session:
                 self.send(dict(event="done", id=key, result=advice, accepted=advice=="resident"))
                 return
         if op == "plan":
-            d = c.forecast(kind, args, precision=precision, persistent=msg.get("background") is True)
+            d = c.forecast(kind, args, precision=precision, client=self.label, persistent=msg.get("background") is True)
             plan = dict(action=d.action, reason=d.reason, model=d.model, bits=d.bits,
                         level=d.level, bytes=d.amount)
             if kind == "chat" and d.model:
@@ -457,7 +495,7 @@ class Session:
                 plan.update({k:v for k,v in d.window.items() if v is not None})
                 if (msg.get("exact", True) is not False and hasattr(c.engines, "meter")
                         and d.action in ("run", "evict")):
-                    return self._measure(key, validate("chat", args), plan)
+                    return self._measure(key, validate("chat", args), plan, precision, msg.get("background") is True)
             self.send(dict(event="done", id=key, plan=plan))
             return
         if len(self.jobs) >= self.MAX_LIVE:
@@ -498,7 +536,7 @@ class Session:
         try:
             c.submit(internal, kind, args, background=preparing or batch is not None or msg.get("background") is True,
                      sink=sink, client=self.label, prepare=preparing, precision=precision,
-                     prefix_cache=cache, batch=batch)
+                     prefix_cache=cache, batch=batch, count_scope=self.memory_scope)
             if op == "prepareChat":
                 c.last_hint = time.monotonic()
             elif op == "prepareSpeech":

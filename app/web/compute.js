@@ -82,7 +82,9 @@ function showMetrics(b){
     ${d.mlpAdjustedLayers?row(L("前馈层权重精度"),`${d.mlpBaseBits} → ${d.mlpLowBits}${d.mlpRestored?" → "+d.mlpBaseBits:""} bit`):""}
     ${d.mlpAdjustedLayers?row(L("最多同时调整的层数"),`${d.mlpAdjustedLayers} / ${d.mlpTotalLayers}`):""}
     ${d.context?row(L("上下文窗口"),`${t.promptTokens??"—"} / ${d.context} tokens`):""}
+    ${d.countedInput?row(L("调度前分词"),`${d.countedInput} tokens · ${ms(d.countMs||0)}`):""}
     ${d.kvBits?row(L("KV 缓存精度"),d.kvBeforeBits?`${d.kvBeforeBits} → ${d.kvBits} bit`:`${d.kvBits} bit`):""}
+    ${d.qualityGuard?row(L("本机质量检查"),L("根据同题对照保留 16 位 KV")):""}
     ${d.kvChangeToken?row(L("切换时已生成"),`${d.kvChangeToken} tokens`):""}
     ${d.kvChangeReason?row(L("切换原因"),d.kvChangeReason==="pressure"?L("系统内存紧张"):
       d.kvChangeReason==="budget"?L("运行预算不足"):L("恢复时可用内存不足")):""}

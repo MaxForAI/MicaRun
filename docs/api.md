@@ -27,6 +27,8 @@ curl -sS "$BASE/chat/completions" -H "Authorization: Bearer $KEY" \
 
 从本地预览 1906 起，自动 KV 在受支持的普通文本对话中，可按内存预算或持续压力在同一窗口内从 16 位转为 8 位续写。已输出的 token 保持原样，后续文本可能变化。手动选定的 KV 位宽不会改变。工具、结构化输出、批处理和系统模型不走这条切换路径。切换成功后，本轮保持 8 位，下一轮重新评估。
 
+1907 的自动窗口会在长输入或可能超限时预先计数，使用模型自身的分词器与对话模板。实际计数会出现在 `micarun.diagnostics.countedInput`，`countMs` 记录计数耗时，`countWarm` 表示是否复用了空闲的 MLX 或 GGUF 工作进程。独立计数失败时保留保守预估，后端仍会核对上下文上限。手动窗口不另启预分词。用户在模型库中完成同题对比后，出现该语言的 KV8 退步时，Auto 会保留 KV16，并可在诊断中看到 `qualityGuard`。指定的 KV 位宽不受这项策略影响。
+
 非流式的 `X-MicaRun-KV-Bits` 为最终位宽。SSE 响应开始时只能发送初始位宽，请启用 `stream_options.include_usage`，在末尾用量块读取 `micarun.kvBits`。切换后，`micarun.diagnostics` 会记录初始位宽 `kvBeforeBits`、切换点 `kvChangeToken`、原因 `kvChangeReason`（预算不足 `budget`、持续压力 `pressure` 或恢复时内存不足 `resume`），以及同窗口下调度预留减少的字节数 `kvReservationDelta`。该值与进程实测占用不同。收到下一段可见文字时，`kvResumeMs` 记录从决定切换到此时的毫秒数。MLX 逐层调整另有 `mlpBaseBits`、`mlpLowBits`、`mlpAdjustedLayers`、`mlpTotalLayers` 和 `mlpRestored`。
 
 普通对话可选 `overflow: "compact"`。只有超限时才摘录较早的完整轮次，尽量保留最近的对话，开头的系统指令和最后一个问题原样保留。此操作可能丢失信息。无法缩短时仍会拒绝。结构化或带工具的请求请由调用方整理。压缩情况见 `micarun.compactedTurns`、`originalPromptTokens` 和 `usage.prompt_tokens`。
@@ -38,6 +40,10 @@ curl -sS "$BASE/chat/completions" -H "Authorization: Bearer $KEY" \
 在「本地 API」开启本机接口，或通过 [MicaRunKit 启动服务](runtime-kit.md#让命令行swift-和-http-使用同一个调度器)。通过相同的 Bearer 密钥请求 `GET /v1/runtime` 可以查询组件、预算、已载入模型、精度和工作进程总数。`components` 列出可用组件，`availableModels` 列出已就绪的模型，`jobKeyRequired` 说明作业是否要求额外凭据。具体路径以当前服务的 `GET /v1/openapi.json` 为准。
 
 `POST /v1/runtime/estimate` 可在提交前查看资源快照。提交 `{"kind":"video","audio":true,"persistent":true,"inputBytes":12582912}` 检查带字幕的短视频。支持 `chat`、`tts`、`asr`、`video`、`generate`。可选 `model`，聊天可指定 `precision` 为 `source` 或 `desktop`，视频可用 `audioModel` 指定字幕模型，生成可提供 `profile`。预估不读取文件，不分词，也不加载权重。
+
+1907 增加两种资源状态。收到 `clientQueue` 时请稍后再提交。收到 `clientMemory` 时先看 `action`，`wait` 表示同一应用尚有占用，`reject` 表示单个任务超过额度。可以缩短窗口、换用较小模型或请宿主调整预算。即时请求排队名额已满时会返回 HTTP 429。预估只反映当时可用的资源。
+
+`GET /v1/runtime` 的 `usage` 返回本次分组的 `active`、`queued`、`maxQueued`、`reserved`、`memoryLimitBytes`、`measuredBytes` 和 `longestWaitMs`。内存用字节，等待时间用毫秒。传入同一个 `X-MicaRun-Job-Key` 可将该应用的即时请求、持久作业和预估归为一组。不带此头的实时请求共用一个组。密钥由客户端提供，分组只适用于可信本机应用。长期汇总仅保留在原生连接会话中。详情见 [Swift 接入](runtime-kit.md#多应用共享与配额)。
 
 HTTP 视频分析默认启用字幕，与上传接口一致。仅检查画面时请传 `"audio":false`。命令行默认关闭字幕，加 `--audio` 开启。语音预估可传 `voice`，只会解析当前 HTTP 接口获准的音色。`voiceUnavailable` 表示未授权或尚未就绪。
 

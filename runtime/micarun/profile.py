@@ -11,7 +11,7 @@ import uuid
 from .engines import RunError
 from .machine import GIB, MIB
 from .planner import DEFAULT_MODEL
-from .selection import LANGUAGES, member, measured, eligible, strength
+from .selection import LANGUAGES, member, measured, eligible, strength, regression
 
 PROBE = "从一数到一百，按顺序写出每个整数和对应的中文大写，每行写一组。"
 SCHEMA = 2
@@ -24,7 +24,7 @@ def provisional(sample, total):
     return 0 < rate < (48 if total >= 12*GIB else 25)
 
 
-def rank(models, state, sample, disk, language="zh", purpose="all", *, capacity_only=False):
+def rank(models, state, sample, disk, language="zh", purpose="all", *, capacity_only=False, model_room=None):
     """Conservative interactive default + optional capacity-oriented alternatives."""
     speech = state.get("asrReserve", models["whisper-base"]["estimateMiB"] * MIB)
     available = state["available"]
@@ -48,7 +48,8 @@ def rank(models, state, sample, disk, language="zh", purpose="all", *, capacity_
         if mode and mode.isdigit():
             return [int(mode)] if int(mode)==source or mode in info.get("versions",{}) else []
         manual = info.get("manualCopies", [])
-        extras = [int(k) for k in info.get("versions",{}) if k not in manual]
+        extras = [int(k) for k in info.get("versions",{}) if k not in manual
+                  and not regression(models[key],int(k),language)]
         return [source, *extras] if state.get("adaptive",True) or mode in ("auto","auto4") else [source]
 
     def fits(key,bits):
@@ -57,7 +58,7 @@ def rank(models, state, sample, disk, language="zh", purpose="all", *, capacity_
         charge = bank.get("reservations",{}).get(str(bits),row["estimateMiB"]*MIB)
         return (normal and charge <= headroom
                 and (key in installed or not row.get("localOnly") and not row.get("imported")
-                     and row["bytes"] + GIB <= disk))
+                     and row["bytes"] + GIB <= disk and (model_room is None or row["bytes"] <= model_room)))
 
     def ranking(choice):
         key,bits = choice
@@ -173,7 +174,9 @@ class Profile:
         with c.condition:
             state=c.snapshot()
             disk=shutil.disk_usage(self.path.parent).free
-            recommendation=rank(c.engines.models,state,self.sample,disk,self.language,self.purpose)
+            room=c.storage.remaining() if getattr(c,"storage",None) else None
+            recommendation=rank(c.engines.models,state,self.sample,disk,self.language,self.purpose,model_room=room)
+            recommendation["modelRoom"]=None if room is None else max(0,room)
             c.emit(dict(event="profile", sample=self.sample, current=self.current, first=self.first,
                         message=message, chip=state["chip"], total=state["total"], **recommendation))
 
