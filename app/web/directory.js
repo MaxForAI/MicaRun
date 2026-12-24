@@ -29,7 +29,7 @@ function bySize(a,b){
   return (a.sizeB||Infinity)-(b.sizeB||Infinity)||a.title.localeCompare(b.title,languageTag())||(Number(a.bits)||0)-(Number(b.bits)||0)||a.id.localeCompare(b.id);
 }
 // Downloads use decimal GB. Match the machine's binary units for model memory.
-const memorySize=bytes=>(bytes/1073741824).toFixed(2).replace(/\.00$/,"")+" GiB";
+const memorySize=bytes=>Number.isFinite(bytes)?(bytes/1073741824).toFixed(2).replace(/\.00$/,"")+" GiB":"—";
 function chatBudget(){
   return Math.max(0,state.cap-(state.asrReserve||0));
 }
@@ -140,13 +140,13 @@ function libraryContent(){
     if(!groups.has(vendor))groups.set(vendor,[]);
     groups.get(vendor).push(html);
   };
-  for(const m of [...models].sort(bySize)){
+  for(const m of (ready||lastError?[...models]:[]).sort(bySize)){
     const p=vendorInfo(m.id),have=usable(m.id);
     if(!matchModel(m.id,p,m.title,m.kind,have?"ready":m.localOnly?"import":"install"))continue;
     if(have)installed.push(installedRow(m));
     else add(p.vendor,modelRow(m));
   }
-  if(matchModel(voiceMac,{vendor:"Apple"},L("macOS 系统语音"),"tts","ready"))installed.push(installedRow(null));
+  if(systemModel(voiceMac)&&matchModel(voiceMac,{vendor:"Apple"},L("macOS 系统语音"),"tts","ready"))installed.push(installedRow(null));
   for(const [id,p] of Object.entries(providers)){
     if(!p.link||!matchModel(id,p,p.title,p.kind,"link"))continue;
     add(p.vendor,`<div class="modelUnit downloadRow"><div class="modelName">${modelTile(p.kind)}<div>
@@ -182,7 +182,7 @@ function providerDialog(id){
   const title=m?.title||p.title,repo=m?.repository||p.repo,revision=m?.revision||p.rev;
   const bytes=direct?remaining(m):0;
   const status=have?L("本机可用"):m?.localOnly?L("本地导入"):m?.bundled?L("内置文件缺失"):m?L("应用内安装"):L("仅提供来源链接");
-  const action=have?button("useProvider",L("使用"),"","primary",`data-id="${id}"`):
+  const action=!ready?"":have?button("useProvider",L("使用"),"","primary",`data-id="${id}"`):
     !m||m.bundled?"":button("startProvider",m.localOnly?L("导入…"):L("安装…"),"","primary",`data-id="${id}" ${state.paused||storeState.transfer?"disabled":""}`);
   const assets=m?.imported?[]:m?.assets||[];
   const files=assets.length?`<details class="assetList"><summary>${L("所需文件 ·")} ${assets.length} ${L("项")}</summary>
@@ -225,19 +225,40 @@ function showScene(id){
 function sceneAvailable(){
   return ready&&Number.isFinite(state.cap);
 }
+function sceneBusy(){
+  return !!(recording||requesting||scenePicks.tts&&running(speech.task)||
+    scenePicks.asr&&running(recognition.task)||scenePicks.generate&&running(motion.task));
+}
+// Ignore scheduler ticks and per-byte progress. A real change should update
+// the open sheet without resetting a user's choices to the preset defaults.
+let sceneSnapshot="";
+function sceneState(){
+  return sceneAvailable()?JSON.stringify([state.installed,state.cap,!!state.paused,
+    !!storeState.transfer,storeState.partial,sceneBusy()]):engineStatus();
+}
 function refreshOpenScene(){
-  if($("dialog").open&&$("sceneBody"))showScene(sceneID);
+  if(!$("dialog").open||!$("sceneBody")||sceneState()===sceneSnapshot)return;
+  if(menuOpen()){scenePending=true;scheduleRefresh(100);return;}
+  if(sceneAvailable()&&!$("sceneBody").querySelector(".sceneChoice"))showScene(sceneID);
+  else sceneDialog();
 }
 function sceneDialog(){
+  sceneSnapshot=sceneState();
   const s=modelScenes[sceneID],rows=Object.entries(scenePicks);
   const body=sceneAvailable()?sceneControls(s,rows):
     `<p>${s.description}</p><p>${rows.map(([k])=>names[k]||slotNames[k]).join(" → ")}</p>
-     <p role="status">${esc(engineError()||L("正在读取模型列表，加载完成后即可配置。"))}</p>
+     <p role="status">${esc(engineStatus())}</p>
      ${dialogEnd(libraryRetryButton(),L("关闭"))}`;
   // Keep the native scenario picker mounted if the catalog arrives while it is open.
   if($("dialog").open&&$("sceneBody")){
+    const focused=document.activeElement, scroll=$("dialog").scrollTop;
     $("sceneBody").innerHTML=body;
     $("scene").value=sceneID;
+    if(!focused.isConnected){
+      const next=focused.id?$(focused.id):$("sceneBody").querySelector("[data-action='"+focused.dataset.action+"']:enabled");
+      (next||$("scene")).focus({preventScroll:true});
+    }
+    $("dialog").scrollTop=scroll;
   }else{
     modal(`<h3>${L("按场景配置")}</h3>
       ${opt("scene",sceneID,Object.entries(modelScenes).map(([key,v])=>[key,v.title]))}
@@ -273,7 +294,7 @@ function sceneControls(s,rows){
       ${opt("scene-"+k,known?id:"",options)}
       ${!known?"":usable(id)?icon("check",15):button("sceneDownload",L("安装…"),"","flat link",`data-id="${esc(id)}" ${storeState.transfer||state.paused?"disabled":""}`)}</div>`;
   });
-  const busy=recording||requesting||rows.some(([k])=>k==="tts"&&running(speech.task)||k==="asr"&&running(recognition.task)||k==="generate"&&running(motion.task));
+  const busy=sceneBusy();
   const summary=unknown?L("此预设中的模型不在目录中。请选择其他模型或切换场景。"):
     `${missing.length?(L("还需下载约")+" ")+mb(total):L("已齐备 · 可离线运行")} ${L("· 合计预留约")} ${memorySize(estimated)}${L("，预算")} ${memorySize(state.cap)}${sentenceEnd()}${[unavailable&&L("可能分阶段运行或需要更换小模型。"),busy&&L("请先结束当前任务。")].filter(Boolean).join(wordSpace())}`;
   return `<p>${s.description} ${L("使用后只更新所列桌面模型，保留精度和 API 选择。")}</p>
@@ -285,7 +306,8 @@ const directoryActions={
   provider:b=>providerDialog(b.dataset.id),
   modelLink:b=>post("openModelLink",{ref:b.dataset.ref}),
   startProvider:b=>modelDialog(b.dataset.id,false),
-  sceneDownload:b=>modelDialog(b.dataset.id,false),
+  sceneDownload:b=>!sceneAvailable()||state.paused||storeState.transfer||usable(b.dataset.id)?
+    sceneDialog():modelDialog(b.dataset.id,false),
   useProvider:b=>{$("dialog").close();const m=modelBy(b.dataset.id);selectModel(m.kind,m.id);},
   resetFilters:()=>{
     for(const k of Object.keys(libraryFilters)){
@@ -295,7 +317,7 @@ const directoryActions={
     renderLibraryResults();
   },
   applyScene:()=>{
-    if(!sceneAvailable()||Object.entries(scenePicks).some(([k,id])=>!sceneModel(k,id)||!usable(id)))return sceneDialog();
+    if(!sceneAvailable()||sceneBusy()||Object.entries(scenePicks).some(([k,id])=>!sceneModel(k,id)||!usable(id)))return sceneDialog();
     if(scenePicks.tts&&current("tts")!==scenePicks.tts){stopReading();clearVoice();}
     Object.assign(localChoices,scenePicks);
     post("settings",{routes:scenePicks});

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 // Keep filesystem access in the native shell. Never take a path from page JS.
 final class ModelDropView: WKWebView {
     var handleModel: ((URL) -> Void)?
+    var acceptsModelDrop = false
 
     static func model(in board: NSPasteboard) -> URL? {
         guard let items = board.readObjects(forClasses: [NSURL.self],
@@ -17,24 +18,25 @@ final class ModelDropView: WKWebView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if Self.model(in: sender.draggingPasteboard) != nil { return .copy }
+        if Self.model(in: sender.draggingPasteboard) != nil { return acceptsModelDrop ? .copy : [] }
         return super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if Self.model(in: sender.draggingPasteboard) != nil { return .copy }
+        if Self.model(in: sender.draggingPasteboard) != nil { return acceptsModelDrop ? .copy : [] }
         return super.draggingUpdated(sender)
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        Self.model(in: sender.draggingPasteboard) != nil || super.prepareForDragOperation(sender)
+        if Self.model(in: sender.draggingPasteboard) != nil { return acceptsModelDrop }
+        return super.prepareForDragOperation(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let url = Self.model(in: sender.draggingPasteboard) else {
             return super.performDragOperation(sender)
         }
-        guard let handleModel else { return false }
+        guard acceptsModelDrop, let handleModel else { return false }
         DispatchQueue.main.async { handleModel(url) }
         return true
     }
@@ -245,7 +247,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             deliver(AppLanguage.payload)
         case "observe": connections.refresh()
         case "disconnect": connections.close()
-        case "window": chrome.update(msg)
+        case "window":
+            chrome.update(msg)
+            if let live = msg["live"] as? Bool {
+                (web as? ModelDropView)?.acceptsModelDrop = live && msg["locked"] as? Bool != true
+            }
         case "retryLibrary":
             // Only a failed directory lease can be retried. Never replace a running engine.
             guard canRetryLibrary, !closing else { return }
@@ -332,6 +338,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         case "checkInput":
             media.syntheticInput = id
             deliver(["event":"notice","message":"QA input ready"])
+        case "checkEngineExit":
+            bridge.send(["op":"shutdown"])
         case "checkWarning":
             bridge.send(["op":"pressure","level":"warning"])
         case "checkVideo":
@@ -357,7 +365,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 deliver(["event":"notice","message":L("已复制访问密钥，请妥善保管")])
             }
         case "copy":
-            if let text = msg["text"] as? String {
+            if let text = msg["text"] as? String, !text.isEmpty {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType:.string)
                 deliver(["event":"notice","message":L("已复制")])
@@ -384,7 +392,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     private func confirmModel(_ url: URL) {
-        guard booted, !closing, window.attachedSheet == nil else { return }
+        guard booted, !closing, window.attachedSheet == nil,
+              (web as? ModelDropView)?.acceptsModelDrop == true else { return }
         let alert = NSAlert()
         alert.messageText = L("导入本机模型？")
         alert.informativeText = url.lastPathComponent + "\n\n" +
@@ -392,7 +401,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         alert.addButton(withTitle: L("验证并导入"))
         alert.addButton(withTitle: L("取消"))
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self, !self.closing else { return }
+            guard response == .alertFirstButtonReturn, let self, !self.closing,
+                  (self.web as? ModelDropView)?.acceptsModelDrop == true else { return }
             self.deliver(["event":"showModels"])
             self.bridge.send(["op":"importMLX","folder":url.path])
         }

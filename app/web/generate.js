@@ -52,7 +52,8 @@ function syncMotion(){
   const motionModel=current("generate");
   const has=state.installed.includes(motionModel), m=modelBy(motionModel), t=motion.task;
   const busy=!!running(t);
-  for(const id of ["generateModel","motionSeed","motionFormat","motionText"])setDisabled($(id),busy);
+  setDisabled($("generateModel"),!ready||busy);
+  for(const id of ["motionSeed","motionFormat","motionText"])setDisabled($(id),busy);
   setDisabled($("motionAdaptive"),busy||(packInfo(motionModel).mode||"auto")!=="auto");
   document.querySelectorAll('[data-action="scene"]').forEach(b=>setDisabled(b,busy));
   setText($("motionCount"),motion.prompt.length+" / 1200");
@@ -113,7 +114,7 @@ const motionActions={
   scene:b=>{motion.prompt=scenes[b.dataset.i][1];$("motionText").value=motion.prompt;syncMotion();},
   makeMovie:()=>{
     const args=motionParams();
-    if(!args||running(motion.task)||!usable(args.model))return;
+    if(!ready||state.paused||!args||running(motion.task)||!usable(args.model))return;
     motion.task=submit("generate",args,{params:args,fraction:0},true);
     syncMotion();showClip();
   },

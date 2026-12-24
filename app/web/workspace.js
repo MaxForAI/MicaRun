@@ -8,7 +8,7 @@ localized(()=>{policies=[
 function prefs(){
   const current=policies.find(([k])=>k===state.preference)||policies[0];
   const choices=policies.map(([id,label,hint])=>
-    `<button type="button" title="${hint}" data-action="policy" data-policy="${id}" aria-pressed="${id===current[0]}" ${state.conserve?"disabled":""}>${label}</button>`);
+    `<button type="button" title="${hint}" data-action="policy" data-policy="${id}" aria-pressed="${id===current[0]}" ${!ready||state.conserve?"disabled":""}>${label}</button>`);
   return `<div class="policy"><div class="segments" id="preference" role="group" aria-label="${L("自动选择策略")}">${choices.join("")}</div>
     <label><input type="checkbox" id="conserve" ${state.conserve?"checked":""}> ${L("优先节省内存")}</label></div>`;
 }

@@ -43,6 +43,8 @@ function apiExample(){
 }
 function examplePanel(){
   const selected=exampleModel(), extra=apiTab==="video"&&usable(current("videoAsr",true))?current("videoAsr",true):"";
+  if(!ready||!selected)return `<h3 class="sectionTitle">${L("调用示例")}</h3>
+    <p class="description apiHint" role="status">${esc(ready?L("暂无可用模型"):engineStatus())}</p>`;
   const needsSelection=apiTab==="embeddings"&&selected==="auto";
   const valid=usable(selected)&&(!extra||usable(extra))&&!needsSelection;
   const pick=opt("exampleKind",apiTab,Object.entries(exampleOptions()).map(([k,v])=>[k,v[0]]));
@@ -79,9 +81,9 @@ function apiView(){
   const progress=installing?'<div class="box controls apiTransfer">'+modelRow(installing)+'</div>':"";
   const fields=Object.entries(endpoints).map(([slot,[name,path]])=>{
     const model=current(slot,true);
-    const unavailable=usable(model)?"":(" <span class=\"muted\">"+L("· 未安装")+"</span>");
+    const unavailable=!ready||usable(model)?"":(" <span class=\"muted\">"+L("· 未安装")+"</span>");
     return field(name+unavailable,`<code>POST /v1/${path}</code>`,modelMenu(slot,{api:true}))+
-      (slot==="video"?field(L("视频字幕")+(usable(current("videoAsr",true))?"":(" <span class=\"muted\">"+L("· 未安装")+"</span>")),'<code>audio_model</code>',modelMenu("videoAsr",{api:true})):"");
+      (slot==="video"?field(L("视频字幕")+(!ready||usable(current("videoAsr",true))?"":(" <span class=\"muted\">"+L("· 未安装")+"</span>")),'<code>audio_model</code>',modelMenu("videoAsr",{api:true})):"");
   }).join("");
   panel(intro+'<div class="box controls">'+control+endpoint+'</div>'+
     ("<div class=\"row sectionTitle apiHeading\"><h3>"+L("API 默认模型")+"</h3>")+button("openModels",L("管理模型"),"models","flat")+'</div>'+
@@ -96,7 +98,7 @@ function apiView(){
   if($("port"))$("port").oninput=e=>{apiPort=e.target.value.trim();if(document.querySelector(".command:not(.voiceCommand)"))document.querySelector(".command:not(.voiceCommand)").textContent=apiExample();if(document.querySelector(".voiceCommand"))document.querySelector(".voiceCommand").textContent=voiceCurl();};
   if($("apiLite"))$("apiLite").onchange=e=>{apiLite=e.target.checked;apiView();};
   if($("speechFormat"))$("speechFormat").onchange=e=>{apiStream=e.target.value==="pcm";apiView();};
-  $("exampleKind").onchange=e=>{apiTab=e.target.value;apiView();};
+  if($("exampleKind"))$("exampleKind").onchange=e=>{apiTab=e.target.value;apiView();};
   document.querySelectorAll("select[data-slot]").forEach(select=>{
     select.onchange=()=>{
       const slot=select.dataset.slot,id=select.value;
@@ -130,7 +132,7 @@ const apiActions={
   apiOff:()=>confirmAPI(false), newKey:()=>confirmAPI(true),
   disable:()=>{$("dialog").close();post("api",{enabled:false});},
   rotate:()=>{$("dialog").close();post("rotateKey");},
-  copyModel:b=>post("copy",{text:b.dataset.model}),
+  copyModel:b=>{if(b.dataset.model)post("copy",{text:b.dataset.model});},
   copyExample:()=>post("copy",{text:apiExample()}),
   copySchema:()=>post("copy",{text:apiState.base+"/openapi.json"}),
   copyBase:()=>post("copy",{text:apiState.base}), copyKey:()=>post("copyKey")

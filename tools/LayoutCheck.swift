@@ -53,6 +53,158 @@ extension UICheck {
         try await expect("$('dialog').open && $('scene')?.options.length===5",tries:12)
     }
 
+    // A locked library must not accept changes, offer an empty clipboard ID,
+    // or prevent editing drafts or selecting a different interface language.
+    private func checkLockedControls() async throws {
+        try await expect("""
+            !$('interfaceLanguage').disabled && $('idle').disabled && $('adaptive').disabled &&
+            $('conserve').disabled && $('keepTasks').disabled && $('ssdCache').disabled &&
+            document.querySelector('[data-action=clearCache]').disabled &&
+            !document.querySelector('[data-action=policy]:enabled') && !$('page').innerText.includes('NaN')
+            """,tries:3)
+        try await visit("api")
+        try await expect("""
+            !document.querySelector('[data-action=copyModel],select[data-slot]:enabled') &&
+            $('followPrecision').disabled && document.querySelector('[data-action=apiOn]').disabled
+            """,tries:3)
+        try await visit("models")
+        try requireLayout((view as? ModelDropView)?.acceptsModelDrop==false,"Drop is active with a locked library")
+        try await expect("""
+            document.querySelector('[data-action=importLegacy]').disabled &&
+            document.querySelector('[data-action=importMLX]').disabled && $('conserve').disabled
+            """,tries:3)
+        try await perform("document.querySelector('[data-action=qualityReference]').click()")
+        try await expect("$('dialog').open && $('waitingReference')?.innerText===engineError() && !!document.querySelector('#dialog [data-action=retryLibrary]')",tries:3)
+        try await perform("$('dialog').close()")
+        try await visit("notes")
+        try await expect("$('noteQuery').disabled && document.querySelector('[data-action=importNote]').disabled",tries:3)
+        try await visit("generate")
+        try await expect("$('generateModel').disabled && !$('motionText').disabled",tries:3)
+        try await visit("queue")
+        try await expect("!$('statistics').innerText.includes('NaN')",tries:3)
+    }
+
+    // Simulate completion in the open sheet without downloading a test model.
+    private func checkSceneChanges() async throws {
+        try await perform("""
+            const old=state, oldSpeech=speech.task, oldStore=storeState;
+            const id=models.find(m=>m.kind==='chat'&&!usable(m.id)&&!m.localOnly&&!m.bundled)?.id;
+            const enabled=act=>!!document.querySelector('#sceneBody [data-action='+act+']:enabled');
+            try {
+              showScene('code');
+              const picker=$('scene-chat');
+              picker.value=id;picker.dispatchEvent(new Event('change'));
+              if(!id||!enabled('sceneDownload')||enabled('applyScene'))throw Error('initial selection');
+              storeState={...oldStore};
+              receive({...storeState,event:'store',transfer:{name:id,total:100,bytes:0}});
+              if(enabled('sceneDownload'))throw Error('duplicate install');
+              receive({...storeState,event:'store',transfer:null});
+              if(!enabled('sceneDownload'))throw Error('download not restored');
+              receive({...state,event:'state',installed:[...state.installed,id]});
+              if($('scene-chat').value!==id||!enabled('applyScene')||enabled('sceneDownload'))throw Error('installation not reflected');
+              speech.task={id:'sceneCheck',kind:'tts',status:'started'};
+              jobs.push(speech.task);
+              showScene('radio');
+              scenePicks.tts=voiceMac;sceneDialog();
+              if(enabled('applyScene'))throw Error('speech busy');
+              receive({id:'sceneCheck',event:'cancelled'});
+              if(!enabled('applyScene')||$('scene-tts').value!==voiceMac)throw Error('speech finished');
+            }finally{
+              jobs=jobs.filter(t=>t.id!=='sceneCheck');
+              speech.task=oldSpeech;storeState=oldStore;
+              $('dialog').close();receive({...old,event:'state'});
+            }
+            """)
+    }
+
+    // The first quality response may lag the installed list. Keyboard
+    // confirmation of a CJK candidate must not count as a form submission.
+    private func checkPendingFields() async throws {
+        try await visit("models")
+        try await expect("!!qualityState.items[starter]")
+        try requireLayout((view as? ModelDropView)?.acceptsModelDrop==true,"Model drop did not recover")
+        try await perform("""
+            const previous=qualityState;
+            qualityState={items:{},current:null};
+            document.querySelector('.qualityEntry[data-id="'+starter+'"]').click();
+            if(!$('dialog').open||!$('qualityBody').querySelector('[role=status]')||$('qualityControls').childElementCount)
+              throw Error('quality sheet closed too soon');
+            const sheet=$('qualityPanel');
+            receiveQuality(previous);
+            if($('qualityPanel')!==sheet||!$('qualityControls').childElementCount)throw Error('missing quality controls');
+            $('dialog').close();
+            """)
+        try await visit("notes")
+        try await perform("""
+            const test=(id,action)=>{
+              const box=$(id), button=()=>document.querySelector('[data-action="'+action+'"]');
+              box.focus();box.value='  ';box.dispatchEvent(new Event('input'));
+              if(!button().disabled)throw Error('blank '+id);
+              box.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+              box.value='ce';box.dispatchEvent(new Event('input'));
+              if(!button().disabled)throw Error('marked '+id);
+              box.value='测试';box.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+              box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+              if(!box.isConnected||button().disabled||notebook.waiting)throw Error('unexpected Return '+id);
+            };
+            const original={...notebook};
+            try {
+              Object.assign(notebook,{current:{key:'qa',kind:'document',title:'QA',rows:[],digest:{actions:[],highlights:[]}},tab:'ask',question:''});
+              notesView();
+              test('noteQuestion','askNote');
+              if(notebook.question!=='测试')throw Error('lost input');
+              noteRetention(notebook.current);test('noteTitle','commitNote');$('dialog').close();
+              nameVoice();test('voiceName','confirmVoice');$('dialog').close();
+            }finally{
+              Object.assign(notebook,original);notesView();
+            }
+            """)
+    }
+
+    // Shut down only the QA child. This exercises the native process exit
+    // handler, including the local service and partial, unsaved output.
+    private func checkEngineExit() async throws {
+        try await visit("settings")
+        try await expect("!$('idle').disabled && !$('ssdCache').disabled && !$('conserve').disabled")
+        try await visit("models")
+        try await expect("!document.querySelector('[data-action=importMLX]').disabled")
+        try await perform("document.querySelector('[data-action=qualityReference]').click()")
+        try await expect("$('dialog').open && $('referenceRows')?.querySelector('tbody')")
+        try await perform("$('dialog').close()")
+        try await visit("api")
+        try await expect("!$('followPrecision').disabled && !!document.querySelector('[data-action=copyModel]')?.dataset.model")
+        try await perform("post('api',{enabled:true,port:0})")
+        try await expect("apiState.enabled && document.querySelector('[data-action=copyKey]')")
+        try await perform("""
+            const partial={id:'interrupted',kind:'chat',text:'partial answer',status:'started',model:starter};
+            jobs.push(partial);
+            chat.history.push({role:'user',text:'question'},{role:'assistant',task:partial});
+            document.querySelector('[data-action=apiOff]').click();
+            if(!$('dialog').open||!document.querySelector('[data-action=disable]:enabled'))throw Error('missing API confirmation');
+            post('checkEngineExit')
+            """)
+        try await expect("""
+            !ready && !!lastError && !libraryBusy && !apiState.enabled &&
+            !document.querySelector('[data-action=copyKey],[data-action=apiOff]') &&
+            document.querySelector('[data-action=apiOn]').disabled && jobBy('interrupted').status==='failed'
+            """)
+        try await expect("""
+            $('dialog').open && document.querySelector('[data-action=disable]').disabled &&
+            document.querySelector('#dialog [role=status]').innerText===engineError() &&
+            document.querySelector('#dialog [data-action=close]:enabled')
+            """)
+        try await perform("document.querySelector('#dialog [data-action=close]').click()")
+        try await visit("chat")
+        try requireLayout((view as? ModelDropView)?.acceptsModelDrop==false,"Drop stayed active after engine exit")
+        try await expect("""
+            $('input').value==='场景草稿' && $('messages').innerText.includes('partial answer') &&
+            $('send').disabled && !$('input').disabled && !activeChat() && !jobs.some(running)
+            """)
+        try await visit("queue")
+        try await expect("!document.querySelector('#joblist [data-action=cancel]') && !$('page').innerText.includes('NaN')")
+        print("PASS library controls, live scene updates, service disconnect and preserved text")
+    }
+
     // The QA host holds the actual directory lock before the engine launches.
     // The child must fail cleanly and retry without replacing this web view.
     func checkSceneRecovery() async throws {
@@ -62,6 +214,7 @@ extension UICheck {
         try await perform("setDraft('场景草稿');window.retryFailures=0;const receiveItem=mica.receive;mica.receive=e=>{if(e.libraryBusy)retryFailures++;return receiveItem(e)}")
         for lang in AppLanguage.supported {
             try await pickLanguage(lang)
+            try await checkLockedControls()
             try await visit("chat")
             try await pressSceneButton()
             try await expect("$('sceneBody').innerText.includes(engineError()) && !document.querySelector('[data-action=applyScene],[data-action=sceneDownload]')")
@@ -93,6 +246,9 @@ extension UICheck {
         try await perform("$('dialog').close()")
         try await visit("chat")
         try await expect("$('input').value==='场景草稿' && !storeState.transfer && ready")
+        try await checkSceneChanges()
+        try await checkPendingFields()
+        try await checkEngineExit()
     }
 
     private func requireLayout(_ ok:Bool,_ detail:String) throws {

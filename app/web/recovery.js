@@ -27,7 +27,7 @@ function showRecovery(){
     const date=valid?new Date(item.time*1000).toLocaleString(languageTag(),{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
     const label=valid?names[item.kind]:L("无法读取的进度");
     const saved=valid?[modelName(item.model),savedPosition(item)].filter(Boolean).join(" · "):L("进度文件不完整或版本不兼容，请移除后重新开始。");
-    const controls=button("deleteSaved",L("删除"),"","flat danger",data)+
+    const controls=button("deleteSaved",L("删除"),"","flat danger",data+(!ready?" disabled":""))+
       (valid?button("openSaved",L("继续"),"play","control",data+(state.paused||!ready?" disabled":"")):"");
     return field(esc(label)+' <small>'+esc(date)+'</small>',esc(saved),'<div class="savedActions">'+controls+'</div>');
   }).join("");

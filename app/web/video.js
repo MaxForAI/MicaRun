@@ -161,7 +161,7 @@ function movieToChat(){
 const videoActions={
   pickMovie:()=>post("pickVideo",{id:key()}),
   runMovie:()=>{
-    if(!film.file?.id||movieBusy()||film.audio&&!usable(current("videoAsr")))return;
+    if(!ready||state.paused||!film.file?.id||movieBusy()||film.audio&&!usable(current("videoAsr")))return;
     const previous=film.task;
     if(previous)previous.frames=[];
     film.voice=null;film.tab="frames";film.query="";

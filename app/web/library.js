@@ -41,6 +41,7 @@ function choiceLabel(m){
 function receiveStore(e){
   if(e.event==="progress"){
     storeState.transfer=e;
+    refreshOpenScene();
     refreshProgress();
     if(route==="generate")syncMotion();
     return;
@@ -50,6 +51,7 @@ function receiveStore(e){
   storeState.items=e.items;
   storeState.partial=e.partial||{};
   storeState.transfer=e.transfer;
+  refreshOpenScene();
   if(e.result==="failed"){
     storeState.error=e.message;
     storeState.failed=e.name;
@@ -211,12 +213,13 @@ function hardwareSummary(){
 function library(){
   const scroll=$("page").querySelector(".scroll")?.scrollTop||0;
   const focus=document.activeElement?.dataset?.precision;
-  if(!$("libraryResults")){
+  if(!$("libraryResults")||$("libraryResults").dataset.connected!==String(ready)){
     panel(`<section class="library">
         <div class="box controls libraryPolicy"></div>
         <div class="localImport"><span>${L("本机模型")}</span>
          <div class="row importTools">${button("importLegacy",L("从旧版应用导入…"),"","flat link",storeState.transfer||state.paused?"disabled":"")}${button("importMLX",L("导入 MLX 或 GGUF…"),"folder","flat link")}${button("qualityReference",L("实测对比"),"chart","flat link")}</div></div>
         ${foundationNote()}${catalogBar()}<div id="libraryResults"></div></section>`);
+    $("libraryResults").dataset.connected=String(ready);
     bindCatalog();
   }
   setMarkup(document.querySelector(".libraryPolicy"),field(L("自动选择模型"),policyNote(),prefs()));
@@ -226,7 +229,8 @@ function library(){
     const active=storeState.transfer?.name==="legacy-app";
     legacy.dataset.action=active?"stopDownload":"importLegacy";
     setText(legacy,active?L("取消导入"):L("从旧版应用导入…"));
-    setDisabled(legacy,!active&&(!!storeState.transfer||state.paused));
+    setDisabled(legacy,!ready||!active&&(!!storeState.transfer||state.paused));
+    setDisabled(document.querySelector('.importTools [data-action="importMLX"]'),!ready||storeState.transfer||state.paused);
   }
   renderLibraryResults();
   if(focus)$("precision-"+focus)?.focus({preventScroll:true});
@@ -247,7 +251,12 @@ function renderLibraryResults(){
   bar.hidden=!!libraryFilters.kind&&libraryFilters.kind!=="chat";
   bar.querySelectorAll("[data-scale]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.scale===libraryFilters.scale)));
   $("fits").checked=libraryFilters.fits;
-  $("libraryResults").innerHTML=libraryContent();
+  const results=$("libraryResults");
+  results.innerHTML=libraryContent();
+  if(!ready){
+    for(const el of results.querySelectorAll('select,[data-action="hardware"],[data-action="use"],[data-action="modelInfo"],[data-action="qualityPanel"],[data-action="discardDownload"]'))
+      setDisabled(el,true);
+  }
   document.querySelectorAll("[data-plan]").forEach(select=>{
     select.onchange=()=>updatePlan(select.dataset.plan,select.value);
   });

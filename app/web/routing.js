@@ -54,6 +54,7 @@ function modelName(id){
 function modelMenu(slot,{api=false,locked=false}={}){
   const kind=kindOf(slot), selected=current(slot,api);
   const id=(api?"api-":"")+slot+"Model";
+  if(!ready&&!selected)return `<span class="switchMenu"><select id="${id}" data-slot="${slot}" aria-label="${esc(slotNames[slot])}" disabled><option value="">${lastError?L("未连接"):L("连接中")}</option></select></span>`;
   const list=[...systemModels,...models].filter(m=>m.kind===kind).map(m=>m.id);
   const item=(i,installed)=>{
     const m=modelBy(i), suffix=installed?"":m?.localOnly?(" "+L("· 导入")):m?.bundled?(" "+L("· 缺失")):" · "+mb(m?.bytes);
@@ -84,7 +85,7 @@ function modelField(slot,locked=false){
 }
 function modelInstall(slot){
   const id=current(slot), m=modelBy(id);
-  return !m||usable(id)?"":`<div class="pendingModel">${modelRow(m)}</div>`;
+  return !ready||!m||usable(id)?"":`<div class="pendingModel">${modelRow(m)}</div>`;
 }
 function bindModels(redraw){
   document.querySelectorAll("select[data-slot]").forEach(select=>{

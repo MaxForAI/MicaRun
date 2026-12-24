@@ -5,7 +5,7 @@ const profileLanguage=()=>recommendLanguage||(language.active==="zh-Hans"?"zh":l
 let profile={sample:{},first:true,current:"",recommended:"",alternatives:[]};
 
 function deviceCard(compact=false){
-  if(!profile.chip)return "";
+  if(!ready||!profile.chip)return "";
   const sample=profile.sample, name=profile.recommended, model=modelBy(name);
   const here=state.installed.includes(name), busy=profile.current;
   const measured=!!sample.tps;
@@ -35,7 +35,7 @@ function renderProfile(){
   const onlyStarter=chat.selected===starter||chat.selected==="auto"&&state.installed.includes(starter)&&
     (profile.first||!models.some(m=>m.id!==starter&&m.kind==="chat"&&autoMember(m)&&usable(m.id)));
   setMarkup(card,profile.first&&chat.selected==="auto"?deviceCard(true):"");
-  const tools=onlyStarter?
+  const tools=onlyStarter&&ready?
     button("sayHello",L("打个招呼"),"chat","prompt")+
     button("hardware",L("查看本机性能"),"chip","prompt")+
     button("openModels",L("浏览模型"),"models","prompt"):

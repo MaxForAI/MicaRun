@@ -60,7 +60,7 @@ extension UICheck {
         try await expect("notebook.current.checked.length===1 && document.querySelector('.noteLine.checked')")
         try await perform("document.querySelector('[data-action=saveNote]').click()")
         let meeting=chinese ? "产品发布周会" : "Quarterly Review"
-        try await perform("$('noteAudio').click();$('noteTitle').value='\(meeting)';document.querySelector('[data-action=commitNote]').click()")
+        try await perform("$('noteAudio').click();$('noteTitle').value='\(meeting)';$('noteTitle').dispatchEvent(new Event('input'));document.querySelector('[data-action=commitNote]').click()")
         try await expect("notebook.current.saved && notebook.current.audio && notebook.current.expires && notebook.current.title==='\(meeting)'")
         try await snap("meeting-tasks")
         try await perform("document.querySelector('[data-action=exportNote]').click()")
@@ -92,6 +92,7 @@ extension UICheck {
         try await perform("""
             $('noteModel').value='qwen3-06-4bit';$('noteModel').dispatchEvent(new Event('change'));
             $('noteQuestion').value='Who will send the cobalt report?';
+            $('noteQuestion').dispatchEvent(new Event('input'));
             document.querySelector('[data-action=askNote]').click();
             """)
         try await expect("notebook.answer?.status==='done' && notebook.answer.references[0]===1 && $('noteReply').innerText.length>0 && $('noteSources').innerText.includes('cobalt')",tries:380)

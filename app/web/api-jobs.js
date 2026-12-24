@@ -29,6 +29,7 @@ function jobRows(){
   const reasons={schema_mismatch:L("输出未通过结构校验"),invalid_journal:L("进度文件不完整"),
     storage_or_inference_error:L("保存或推理失败"),inference_failed:L("推理失败"),
     retry_available:L("已保留进度，请检查模型后继续")};
+  if(!ready)return `<p class="emptyJobs">${L(lastError?"未连接":"连接中")}</p>`;
   if(!savedAPIJobs.length)return `<p class="emptyJobs">${L("还没有保存的 API 作业。")}</p>`;
   return savedAPIJobs.map(job=>{
     const attrs=`data-key="${esc(job.id)}"`;

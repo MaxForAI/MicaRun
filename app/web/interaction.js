@@ -35,7 +35,7 @@ document.addEventListener("keyup",()=>{justCommitted=null;},true);
 // Only defer the structural repaint. Task events, stats and audio stay live.
 // On older WebKit without :open, hold it until selection, blur or dismissal.
 const canSeeMenu=CSS.supports("selector(select:open)");
-let pagePending=false, repaintTimer=0, legacyMenu=null;
+let pagePending=false, scenePending=false, repaintTimer=0, legacyMenu=null;
 const pendingSpeech=[];
 // A transcript may arrive several seconds after recording ends. Never
 // steal focus from a marked word, a tracking popup, or a confirmation.
@@ -49,16 +49,17 @@ document.getElementById("dialog").addEventListener("close",()=>scheduleRefresh()
 function clearRefresh(){
   clearTimeout(repaintTimer);
   repaintTimer=0;pagePending=false;legacyMenu=null;
-  if(pendingSpeech.length)scheduleRefresh();
+  if(scenePending||pendingSpeech.length)scheduleRefresh();
 }
 function scheduleRefresh(delay=0){
-  if((pagePending||pendingSpeech.length)&&!repaintTimer)repaintTimer=setTimeout(()=>{
+  if((pagePending||scenePending||pendingSpeech.length)&&!repaintTimer)repaintTimer=setTimeout(()=>{
     repaintTimer=0;
     if(composing?.isConnected)return;
     if(menuOpen()){
       if(canSeeMenu)scheduleRefresh(100);
       return;
     }
+    if(scenePending){scenePending=false;refreshOpenScene();}
     if(pagePending)refreshPage();
     if(pendingSpeech.length&&!$("dialog").open){
       pendingSpeech.shift()();
@@ -111,6 +112,24 @@ function refreshPage(){
 }
 function setDisabled(el,value){
   if(el.disabled!==!!value)el.disabled=!!value;
+}
+// Keep required text fields editable, including marked text. A candidate
+// confirmation must not also trigger the associated action.
+const requiredTextFields=new WeakSet();
+function bindRequiredText(input,action,commit=()=>{},blocked=()=>false){
+  if(requiredTextFields.has(input))return;
+  requiredTextFields.add(input);
+  const root=input.closest("dialog")||$("page");
+  const control=()=>root.querySelector(`[data-action="${action}"]`);
+  const sync=e=>{
+    const button=control(), editing=composing===input||e?.isComposing;
+    if(e&&!editing)commit(input.value);
+    if(button)setDisabled(button,!ready||blocked()||editing||!input.value.trim());
+  };
+  input.required=true;
+  for(const event of ["input","compositionstart","compositionend"])input.addEventListener(event,sync);
+  input.onkeydown=e=>{if(submitKey(e))control()?.click();};
+  sync();
 }
 function setText(el,value){
   if(el.textContent!==value)el.textContent=value;

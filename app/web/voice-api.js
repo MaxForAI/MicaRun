@@ -31,6 +31,7 @@ function apiVoicesPanel(){
       </div>`;
 }
 function bindApiVoices(){
+  setDisabled($("followPrecision"),!ready);
   $("followPrecision").onchange=e=>post("settings",{followPrecision:e.target.checked});
   $("apiVoiceFilter").onchange=e=>{apiVoiceFilter=e.target.value;apiVoice="";apiView();};
   if($("apiPreset")){

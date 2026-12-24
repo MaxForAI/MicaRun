@@ -29,12 +29,22 @@ function qualityDialog(m){
   </section>`);
   if($("probeBits"))$("probeBits").onchange=refreshQuality;
   refreshQuality();
+  if(ready&&!qualityState.items[m.id])post("status");
 }
 function refreshQuality(){
   const panel=$("qualityPanel");
   if(!panel||!$("dialog").open)return;
   const id=panel.dataset.id,m=modelBy(id),loaded=qualityState.items[id];
-  if(!m||!loaded){$("dialog").close();return;}
+  // Installation and the quality snapshot arrive separately. Keep the
+  // sheet open until the matching row arrives, including after an import.
+  if(!ready||!m||!loaded||!usable(id)){
+    const message=!ready?engineStatus():!m||!usable(id)?L("模型未安装"):L("正在读取本机质量检查结果…");
+    setMarkup($("qualityBody"),`<p role="status">${esc(message)}</p>`);
+    setMarkup($("qualityControls"),"");
+    setMarkup($("calibrationInfo"),"");
+    if($("probeBits"))setDisabled($("probeBits"),true);
+    return;
+  }
   const bits=Number($("probeBits")?.value??panel.dataset.bits);
   const report=loaded.reports?.[bits], active=qualityState.current;
   const attr=`data-id="${id}" data-bits="${bits}"`;
@@ -147,7 +157,11 @@ function calibrationDetails(m,bits){
 }
 function showReference(){
   const ref=applicableReports()[0];
-  if(!ref)return;
+  if(!ref){
+    const message=ready?L("当前目录中没有与模型版本和精度匹配的实测报告。"):engineStatus();
+    return modal(`<h3>${L("实测对比")}</h3><p id="waitingReference" role="status">${esc(message)}</p>
+      ${dialogEnd(libraryRetryButton(),L("关闭"))}`);
+  }
   modal(`<section id="referencePanel"><div class="dialogHeading">${icon("chart",22)}<div>
     <small>${esc(ref.device)} · ${GiB(ref.total)}</small><h3>${L("实测对比")}</h3></div></div>
     <div class="row reportLangs">${Object.entries(reportLanguages).map(([id,title])=>button("referenceLang",title,"","flat",`data-lang="${id}"`)).join("")}</div>

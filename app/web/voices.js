@@ -105,7 +105,7 @@ function voiceBar(id,busy){
        ${button("tryVoice",L("试听"),"volume","flat link",!usable(id)||state.paused||busy?"disabled":"")}
        ${[voiceKokoro,voiceQwen].includes(id)?button("compareVoices",L("对比音色"),"","flat link",`title="${esc(L("对比中文音色"))}" ${!usable(id)||state.paused||busy?"disabled":""}`):""}
        ${button("saveVoice",L("保存"),"plus","flat link",!usable(id)||busy?"disabled":"")}
-       ${button("manageVoices",L("管理"),"","flat",!voiceBook.presets.length?"disabled":"")}</div>`;
+       ${button("manageVoices",L("管理"),"","flat",!ready||!voiceBook.presets.length?"disabled":"")}</div>`;
 }
 function bindVoices(id,busy){
   $("presetChoice").disabled=busy;
@@ -148,7 +148,7 @@ function nameVoice(p){
       ${p?"":("<label class=\"shareOption\"><input type=\"checkbox\" id=\"voiceShare\"> "+L("允许本地 API 调用")+"</label>")}
       ${dialogEnd(button("confirmVoice",L("保存"),"","primary",`data-voice="${p?.id||""}"`))}`);
   $("voiceName").focus();
-  $("voiceName").onkeydown=e=>{if(submitKey(e))$("dialog").querySelector("[data-action=confirmVoice]").click();};
+  bindRequiredText($("voiceName"),"confirmVoice");
 }
 const savedVoiceActions={
   saveVoice:()=>nameVoice(),
@@ -157,6 +157,7 @@ const savedVoiceActions={
   refreshVoices:()=>{refreshingVoices=true;post("voices",{action:"refresh"});},
   renameVoice:b=>nameVoice(voiceBy(b.dataset.voice)),
   confirmVoice:b=>{
+    if(!ready||composing)return;
     const name=$("voiceName").value.trim(),preset=b.dataset.voice;
     if(!name)return $("voiceName").focus();
     post("voices",preset?{action:"rename",name,preset}:{action:"create",name,shared:$("voiceShare").checked,params:speechParams()});

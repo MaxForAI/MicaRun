@@ -90,7 +90,7 @@ extension UICheck {
         try await snap("system-voices")
         try await perform("let v=voiceBook.apple.find(x=>x.language==='zh-CN' && /tingting/i.test(x.voice));$('voice').value=v.voice;$('voice').dispatchEvent(new Event('change'));$('script').value='保留原始文稿';$('script').dispatchEvent(new Event('input'));document.querySelector('[data-action=saveVoice]').click()")
         try await expect("$('dialog').open && !$('voiceShare').checked")
-        try await perform("$('voiceName').value='我的旁白';document.querySelector('[data-action=confirmVoice]').click()")
+        try await perform("$('voiceName').value='我的旁白';$('voiceName').dispatchEvent(new Event('input'));document.querySelector('[data-action=confirmVoice]').click()")
         try await expect("pickedVoice && voiceBy(pickedVoice).name==='我的旁白' && !voiceBy(pickedVoice).shared && sharedVoices().length===0")
         try await perform("window.qaID=pickedVoice;manageVoices();document.querySelector('[data-share]').click()")
         try await expect("voiceBy(qaID).shared && sharedVoices().length===1")

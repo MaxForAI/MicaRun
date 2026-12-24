@@ -1,7 +1,7 @@
 "use strict";
 const notebook={items:[],current:null,tab:"highlights",page:0,query:"",hits:[],damaged:0,
   model:"auto",question:"",answer:null,waiting:"",searchTimer:0};
-const notePost=(action,args={})=>post("notes",{action,...args});
+const notePost=(action,args={})=>ready&&post("notes",{action,...args});
 const noteKind=k=>({document:L("文档"),meeting:L("会议"),chat:L("对话")})[k]||"";
 const notePageSize=48;
 function noteRef(n,i){
@@ -35,7 +35,7 @@ function noteIndex(){
 }
 function noteSearch(){
   const box=$("noteQuery");
-  if(!box||composing===box)return;
+  if(!ready||!box||composing===box)return;
   const s=notebook;
   clearTimeout(s.searchTimer);
   s.query=box.value;
@@ -107,7 +107,7 @@ function renderNoteReply(){
   if(!$("noteReply")||!s.current)return;
   const busy=running(t);
   setMarkup($("noteAskAction"),busy?button("cancel",L("停止"),"stop","control",`data-id="${t.id}"`):
-    button("askNote",L("提问"),"send","primary",state.paused||s.waiting?"disabled":""));
+    button("askNote",L("提问"),"send","primary",!ready||state.paused||s.waiting||composing===$("noteQuestion")||!s.question.trim()?"disabled":""));
   const result=t?.text||statusText(t?.error)||(busy?statusText(t.label):"");
   setText($("noteReply"),result||"");
   setMarkup($("noteSources"),(t?.references||[]).map(i=>noteLine(s.current,i)).join(""));
@@ -137,8 +137,12 @@ function notesView(){
     ${s.current?noteTabs():""}<div id="noteList">${s.current?noteBody():noteIndex()}</div>
     ${!s.current&&s.damaged?`<p class="description">${L("部分资料无法读取，原文件已保留。")}</p>`:""}
     ${!s.current?`<p class="description noteExplanation">${L("支持 PDF、Markdown 和 UTF-8 文本。PDF 最多 512 页，正文最多 1 MB。")}</p>`:""}</section>`);
+  if(!ready){
+    for(const control of $("page").querySelectorAll('#noteQuery,#noteModel,[data-note-check],[data-action="importNote"],[data-action="saveNote"],[data-action="deleteNote"],[data-action="hearNote"],[data-action="viewNote"]'))
+      setDisabled(control,true);
+  }
   $("noteQuery").oninput=noteSearch;
-  $("noteQuery").oncompositionend=()=>requestAnimationFrame(noteSearch);
+  $("noteQuery").addEventListener("compositionend",noteSearch);
   $("noteList").onchange=e=>{
     const i=e.target.dataset.noteCheck;
     if(i!=null)notePost("toggle",{key:s.current.key,index:Number(i)});
@@ -150,10 +154,8 @@ function bindQuestion(){
   const s=notebook;
   s.model=$("noteModel").value;
   $("noteModel").onchange=e=>s.model=e.target.value;
-  $("noteQuestion").oninput=e=>{if(!inIME(e))s.question=e.target.value;};
-  $("noteQuestion").oncompositionend=e=>s.question=e.target.value;
-  $("noteQuestion").onkeydown=e=>{if(submitKey(e))actions.askNote();};
   renderNoteReply();
+  bindRequiredText($("noteQuestion"),"askNote",value=>s.question=value,()=>state.paused||s.waiting||running(s.answer));
 }
 function noteFocus(index){
   const el=$("passage-"+index);
@@ -224,7 +226,7 @@ function noteRetention(n){
     <p>${L("只在本机保存。到期后打开应用或访问资料时清除。可以随时提前移除。")}</p>
     <div class="row dialogEnd"><div class="spacer"></div>${button("close",L("取消"))}
       ${button("commitNote",L("保存"),"","primary",`data-key="${n.key}"`)}</div>`);
-  $("noteTitle").onkeydown=e=>{if(submitKey(e))$("dialog").querySelector('[data-action="commitNote"]').click();};
+  bindRequiredText($("noteTitle"),"commitNote");
 }
 function stopNoteAudio(){
   if(audioPlaying.startsWith("note-"))post("stop");
@@ -257,14 +259,14 @@ const noteActions={
   },
   askNote:()=>{
     const s=notebook,el=$("noteQuestion");
-    if(!el||!s.current||el===composing||s.waiting||running(s.answer)||state.paused||!el.value.trim())return;
+    if(!ready||!el||!s.current||el===composing||s.waiting||running(s.answer)||state.paused||!el.value.trim())return;
     s.waiting=el.value.trim();s.question=el.value;
     notePost("select",{key:s.current.key,question:s.waiting});
     renderNoteReply();
   },
   saveNote:()=>noteRetention(notebook.current),
   commitNote:b=>{
-    if(composing)return;
+    if(!ready||composing)return;
     const n=notebook.current;
     if(!n||n.key!==b.dataset.key)return;
     const title=$("noteTitle").value.trim(),choice=$("noteDays").value,audio=!!$("noteAudio")?.checked;

@@ -70,6 +70,7 @@ final class Bridge {
         process.terminationHandler = { [weak self] process in
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.closed else { return }
+                self.close()
                 self.exited?(process.terminationStatus)
             }
         }
@@ -85,7 +86,11 @@ final class Bridge {
                     let line = buffer.prefix(upTo: index)
                     buffer.removeSubrange(...index)
                     if let msg = try? JSONSerialization.jsonObject(with: line) as? Message {
-                        DispatchQueue.main.async { [weak self] in self?.receive?(msg) }
+                        DispatchQueue.main.async { [weak self] in
+                            // A final buffered snapshot must not revive a disconnected window.
+                            guard let self, !self.closed else { return }
+                            self.receive?(msg)
+                        }
                     }
                 }
             }
